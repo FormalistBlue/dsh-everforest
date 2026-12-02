@@ -25,6 +25,7 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 | 1.6.2 | 2026-11-15 | GitHub Actions + Trusted Publishing（tag `v1.6.2`，run `43730942050`） | `latest` | `342c3989605ea72a518df4242b3c7a57d2b6b459` | 有（SLSA v1） |
 | 1.7.0 | 2026-11-19 | GitHub Actions + Trusted Publishing（tag `v1.7.0`，run `44537778692`） | `latest` | `5bb76608a2db125bb145d8ad9b69e19e9ec5ebed` | 有（SLSA v1） |
 | 1.7.2 | 2026-11-25 | GitHub Actions + Trusted Publishing（tag `v1.7.2`，run `45639676750`） | `latest` | `c482ff617bb9fb54a8c666a6b1218501f41a3d43` | 有（SLSA v1） |
+| 1.7.3 | 2026-12-02 | GitHub Actions + Trusted Publishing（tag `v1.7.3`，run `46915308017`） | `latest` | `c81cb182506386bdb93265c070da14d74c63338f` | 有（SLSA v1） |
 
 - 新包名首次发布会进入 npm 的 **staged publishing** 队列：registry 先出现占位版本 `0.0.0-stage`（description = `Temporary package placeholder for staged publishing`），约 1 分钟后 `0.1.0` 生效并接管 `latest`。看到占位版本不要重复发布。
 - 发布后安装验证要使用**空缓存**，否则发布前缓存的 404 packument 会导致 `ETARGET`：`npm install dsh-everforest@0.2.0 --registry=https://registry.npmjs.org --cache <fresh-dir>`。本机 npm 默认 registry 是 `registry.npmmirror.com`（镜像同步有延迟），验证时务必显式指定 npmjs.org。
@@ -137,6 +138,16 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 > - **1.7.1 未发布**：本次直接发 1.7.2（补丁版本，无 token/API 变化，用过的版本号不回收）。
 > - **验收口径**：`node --test` **403/403**；`npm run check`（palette / build / contrast）全绿；`release-notes --version 1.7.2 --check` 818 字节（中文 + English 合计），远低于市场 4096 字符截断线；`npm pack --dry-run` 16 个文件（174.4 kB packed，583.0 kB unpacked）。
 > - **2026-11-25 已发布**：tag `v1.7.2`（commit `a2efca3`）→ publish run `45639676750` → npm `latest` = `1.7.2`（`dist.shasum` `c482ff617bb9fb54a8c666a6b1218501f41a3d43`，SLSA provenance v1，transparency log index `4104976115`），GitHub Release `v1.7.2` 已由 workflow 自动创建（正文取自 CHANGELOG 1.7.2 小节，818 字节）；verify run `45639659763` 在 Linux / Windows × Node 20/22/24 全绿。发布瞬间 `npm view` 仍读到 1.7.0（CDN 缓存），用 `registry.npmjs.org/dsh-everforest/1.7.2?cb=…` 复核已 200、`dist-tags` 已是 `latest: 1.7.2`。
+
+> **1.7.3 发布注意（已发布，2026-12-02）**
+>
+> - **只改 Client 半部，升级不需要重启 DSH**：浅色三档聊天气泡改为浅绿纸面 + 深石板墨，引用改为深绿凹槽 + 左右 2.5px 绿竖线，文件名改为奶油胶囊 + 海洋蓝；深色三档的引用改为向 `bg_green` 压 18% 的同极性凹槽 + 2px 森林绿双竖线 + 正文墨，文件名改为 `bg0` → `bg_blue` 30% 的暗画布洞 + palette 蓝与 aqua 图标。全部是 `src/chat-bubble.js` 的常驻样式表，Host 半部与 `Config` schema 未变，插件升级后刷新页面即可（HMR 会热替换）。1.7.3 还包含 2026-12-02 已入库未发的 bundle 精简（commit `bc7916a`），同样是 Client 侧。
+> - **升级版本必须重建 `client.js`**：`scripts/build.mjs` 把 `package.json#version` 写进 `client.js` 第一行注释；只改版本号不重建会让 `build.mjs -C` 判陈旧、`npm run check` 失败（本次已在发布提交 `d9a68d8` 里重建，178,956 字节 / 5,303 行）。
+> - **token / API 契约不变**：244 个颜色 token 与 `engines.dsh`（`>=0.2.1-rc.2`，不设上限）均未变；气泡内新增的 `--everforest-bubble-chip-icon` 是样式表私有变量，不进 token 层。`--dsw-specific-bubble` 仍是浅色苔纸 / 深色 `bg1` 的可读回落，未改。
+> - **验收口径**：`node --test` **410/410**；`npm run check`（palette / build / contrast）全绿；`release-notes --version 1.7.3 --check` 593 字节（中文 + English 合计），远低于市场 4096 字符截断线；`npm pack` 16 个文件（83.7 kB packed，312.9 kB unpacked）。
+> - **市场「更新内容」**：1.7.3 小节是按 2026-11-18 口径写的（不写开头总述、直接 `###`），Release 正文即该小节；市场冷静期同前（发布后 24 小时内市场可能仍装 1.7.2，§8.6）。
+> - **registry 传播**：publish run 成功后约 2 分钟，`registry.npmjs.org/dsh-everforest/1.7.3` 与 tarball 才 200（此前版本端点也 404，不只是 tarball）；`registry.npmmirror.com` 同步更慢，复核用 npmjs.org 并加 `?cb=…`。workflow 的「Verify published version」步骤发布瞬间读到的是 1.7.2（CDN 缓存），以 run 日志里的 `+ dsh-everforest@1.7.3` 与 `dist.shasum` 为准。
+> - **2026-12-02 已发布**：tag `v1.7.3`（commit `d9a68d8`）→ publish run `46915308017` → npm `latest` = `1.7.3`（`dist.shasum` `c81cb182506386bdb93265c070da14d74c63338f`，SLSA provenance v1，transparency log index `4218346587`），GitHub Release `v1.7.3` 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.7.3>，正文取自 CHANGELOG 1.7.3 小节，593 字节）；verify run `46915307790` 在 Linux / Windows × Node 20/22/24 全绿。
 
 ## 0. 发布前必须确认
 
