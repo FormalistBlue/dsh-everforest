@@ -50,13 +50,13 @@
 // title's CSS-module local name `title` on a direct child of the row — never the
 // hashed prefix.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } from './css-utils.js'
 import { mix } from './color.js'
 
 /** The running session rows of the sidebar tree (selected rows excluded). */
 export const RUNNING_SESSION_ROW =
-  '[role="treeitem"][data-row-key^="session:"]:has([data-state="ongoing"]):not([aria-selected="true"])'
+  `${DSH_ANCHORS.sessionRow}:has([data-state="ongoing"]):not([aria-selected="true"])`
 
 /**
  * The row's title cell. `ui-workspace` renders the row as
@@ -64,7 +64,7 @@ export const RUNNING_SESSION_ROW =
  * `span` whose CSS-module local name is `title` (the hover card's `hoverTitle`
  * and the search rows' `searchResultTitle` are not children of a session row).
  */
-export const RUNNING_SESSION_TITLE = `${RUNNING_SESSION_ROW} > span[class*="title"]`
+export const RUNNING_SESSION_TITLE = `${RUNNING_SESSION_ROW} > ${DSH_ANCHORS.sessionTitle}`
 
 /** One full glare cycle: a 1.08s sweep followed by a 1.32s rest. */
 export const RUNNING_TITLE_CYCLE_MS = 2400
@@ -91,8 +91,8 @@ export const RUNNING_TITLE_LIGHT_DEEPEN = 0.28
  */
 export const RUNNING_TITLE_DARK_LIFT = 0.5
 
-/** The three rules each variant emits: fallback, glare, reduced motion. */
-export const RUNNING_TITLE_RULES_PER_VARIANT = 3
+/** The three shared rules the sheet emits: fallback, glare, reduced motion. */
+export const RUNNING_TITLE_SHARED_RULES = 3
 
 /**
  * Measured resting-title floor of the light schemes: the palette text green on
@@ -140,75 +140,48 @@ function runningTitleFor (scheme, strength) {
  * @returns {Record<string, { rest: string, band: string }>} keyed `light-hard` … `dark-soft`.
  */
 export function runningTitleRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = runningTitleFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(runningTitleFor)
 }
 
-/**
- * The scope of one variant: the strength attribute the token layer writes on
- * `<html>` plus DSH's own dark-theme flag on `<body>`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+/** Custom properties emitted per scheme (`light` / `dark`). */
+const REST_VAR = '--everforest-running-title-rest'
+const BAND_VAR = '--everforest-running-title-band'
 
 /**
- * The gradient of one variant: solid green, a band, solid green — drawn on a
- * tile wider than the text box so the band can travel edge to edge.
- * @param {string} rest solid palette green.
- * @param {string} band the glare (deepened in light, lifted in dark).
- * @returns {string}
- */
-function gradientOf (rest, band) {
-  return `linear-gradient(100deg, ${rest} 0%, ${rest} 36%, ${band} 44%, ${band} 54%, ${rest} 62%, ${rest} 100%)`
-}
-
-/**
- * The three rules of one variant:
+ * The three shared rules:
  *   1. the resting green on the title (also the no-`background-clip` fallback);
  *   2. the glare itself, emitted only where text clipping exists;
  *   3. the reduced-motion opt-out back to the resting green.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ rest: string, band: string }} role
- * @returns {string}
+ * @returns {string[]}
  */
-function runningTitleRules (scheme, strength, role) {
-  const title = `${scopeFor(scheme, strength)} ${RUNNING_SESSION_TITLE}`
-  const fallback = `${title} {\n  color: ${role.rest};\n}`
-  const glare = `@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+function runningTitleSharedRules () {
+  const title = `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`
+  const gradient = `linear-gradient(100deg, var(${REST_VAR}) 0%, var(${REST_VAR}) 36%, var(${BAND_VAR}) 44%, var(${BAND_VAR}) 54%, var(${REST_VAR}) 62%, var(${REST_VAR}) 100%)`
+  return [
+    `${title} {\n  color: var(${REST_VAR});\n}`,
+    `@supports ((-webkit-background-clip: text) or (background-clip: text)) {
   ${title} {
     color: transparent;
-    background-image: ${gradientOf(role.rest, role.band)};
+    background-image: ${gradient};
     background-size: ${RUNNING_TITLE_TILE_PERCENT}% 100%;
     background-repeat: no-repeat;
     -webkit-background-clip: text;
     background-clip: text;
     animation: ${RUNNING_TITLE_KEYFRAMES} ${RUNNING_TITLE_CYCLE_MS}ms linear infinite;
   }
-}`
-  const still = `@media (prefers-reduced-motion: reduce) {
+}`,
+    `@media (prefers-reduced-motion: reduce) {
   ${title} {
-    color: ${role.rest};
+    color: var(${REST_VAR});
     background-image: none;
     animation: none;
   }
 }`
-  return [fallback, glare, still].join('\n\n')
+  ]
 }
 
 /**
- * The single keyframe pair shared by all six variants: the band enters from the
+ * The single keyframe pair shared by both schemes: the band enters from the
  * left (the tile's far edge) and parks off-box for the rest of the cycle.
  * @returns {string}
  */
@@ -221,13 +194,15 @@ function runningTitleKeyframes () {
 }
 
 /**
- * The complete running-title stylesheet: six variants × three rules, plus the
- * shared keyframes block.
+ * The complete running-title stylesheet: two scheme variable blocks + three
+ * shared rules + one keyframes block.
  * @returns {string}
  */
 export function runningTitleStyles () {
   const roles = runningTitleRoles()
-  const rules = SCHEMES.flatMap((scheme) => STRENGTHS.map((strength) =>
-    runningTitleRules(scheme, strength, roles[`${scheme}-${strength}`])))
-  return [...rules, runningTitleKeyframes()].join('\n\n')
+  const vars = schemeVarBlocks(roles, (role) => [
+    [REST_VAR, role.rest],
+    [BAND_VAR, role.band],
+  ])
+  return [...vars, ...runningTitleSharedRules(), runningTitleKeyframes()].join('\n\n')
 }

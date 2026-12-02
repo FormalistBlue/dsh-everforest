@@ -122,6 +122,14 @@ export function installTableScrollbarHover (options = {}) {
   /** The leg in flight: `{ from, to, startedAt }`, or null when settled. */
   let leg = null
   let frame = 0
+  /**
+   * 1-slot ancestry cache for continuous pointer movement over the same target.
+   * Skips repeated `closest('[class*="tableScroll"]')` / `closest('[class*="markdown"]')`
+   * tree walks while keeping live geometry reads (`scrollWidth`, `getBoundingClientRect`)
+   * uncached so resizes take effect immediately.
+   */
+  let lastTarget = null
+  let lastWrapper = null
 
   /**
    * Write the inset onto `element`; the resting value is expressed by removing
@@ -209,6 +217,24 @@ export function installTableScrollbarHover (options = {}) {
     moveTo(shown, REST_SCROLLBAR_INSET)
   }
 
+  /** Resolve the in-scope table wrapper for `target`, reusing the 1-slot cache. */
+  function resolveWrapper (target) {
+    if (target === lastTarget && (lastWrapper === null || lastWrapper.isConnected !== false)) {
+      return lastWrapper
+    }
+    let resolved = null
+    const element = target.closest(FRAME_SELECTOR)
+    if (element !== null) {
+      const markdown = element.closest(MARKDOWN_SELECTOR)
+      if (markdown !== null && markdown.getAttribute('data-markdown-variant') !== 'compact') {
+        resolved = element
+      }
+    }
+    lastTarget = target
+    lastWrapper = resolved
+    return resolved
+  }
+
   /**
    * The table wrapper under the pointer, if the pointer is on its horizontal
    * scrollbar. Requires real horizontal overflow: fractional layout can make
@@ -220,12 +246,11 @@ export function installTableScrollbarHover (options = {}) {
   function hitWrapper (event) {
     const target = event.target
     if (!target || typeof target.closest !== 'function') return null
-    const element = target.closest(FRAME_SELECTOR)
+    const element = resolveWrapper(target)
     if (element === null) return null
-    const markdown = element.closest(MARKDOWN_SELECTOR)
-    if (markdown === null || markdown.getAttribute('data-markdown-variant') === 'compact') return null
     if (!(element.scrollWidth > element.clientWidth)) return null
     const thickness = element.offsetHeight - element.clientHeight
+    if (!(thickness > 0)) return null
     const rect = element.getBoundingClientRect()
     return isScrollbarPoint(rect, thickness, event.clientX, event.clientY) ? element : null
   }
@@ -238,10 +263,14 @@ export function installTableScrollbarHover (options = {}) {
   }
 
   function onPointerLeave () {
+    lastTarget = null
+    lastWrapper = null
     collapse()
   }
 
   function onWindowBlur () {
+    lastTarget = null
+    lastWrapper = null
     collapse()
   }
 
@@ -261,5 +290,7 @@ export function installTableScrollbarHover (options = {}) {
     shown = null
     shownInset = REST_SCROLLBAR_INSET
     goal = REST_SCROLLBAR_INSET
+    lastTarget = null
+    lastWrapper = null
   }
 }

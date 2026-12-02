@@ -34,9 +34,10 @@
 // `._card_l6gf9_9` (0,1,0) in the cascade.
 
 import { COLOR_MODE_ON } from './color-mode.js'
+import { DSH_ANCHORS } from './css-utils.js'
 
 /** The hover content root shared by the workspace and session previews. */
-export const HOVER_CARD_CONTENT = '[class*="hoverContent"]'
+export const HOVER_CARD_CONTENT = DSH_ANCHORS.hoverContent
 
 /** The portalled card that wraps the hover content root. */
 export const HOVER_CARD_CARD = `${COLOR_MODE_ON} div:has(> ${HOVER_CARD_CONTENT})`

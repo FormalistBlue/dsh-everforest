@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS, colorModeRoles } from '../src/color-mode.js'
+import { CHROME_SCOPE } from '../src/css-utils.js'
 import { contrastRatio } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import {
-  ACTIVE_SESSION_RULES_PER_VARIANT,
+  ACTIVE_SESSION_SHARED_RULES,
   ACTIVE_SESSION_ROW,
   activeSessionRoles,
   activeSessionStyles
@@ -135,92 +136,70 @@ test('the selected green band stays clear of the color-mode status rows', () => 
   }
 })
 
-test('every variant emits the band rule, the child-ink rule and the button hover wash', () => {
+test('the sheet emits six variant variable blocks plus three shared rules (band, child ink, hover wash)', () => {
   const css = activeSessionStyles()
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * ACTIVE_SESSION_RULES_PER_VARIANT)
-  assert.equal(ACTIVE_SESSION_RULES_PER_VARIANT, 3)
+  assert.equal(ACTIVE_SESSION_SHARED_RULES, 3)
+  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length + ACTIVE_SESSION_SHARED_RULES)
   assert.equal(ACTIVE_SESSION_ROW, '[role="treeitem"][data-row-key^="session:"][aria-selected="true"]')
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
       const variant = `${scheme}-${strength}`
       const scope = scopeOf(scheme, strength)
-      const row = `${scope} ${ACTIVE_SESSION_ROW}`
-      const band = rules.find((rule) => rule.startsWith(`${row} {`))
-      assert.ok(band, `${variant}: missing the selection band rule`)
+      const vars = rules.find((rule) => rule.startsWith(`${scope} {`))
+      assert.ok(vars, `${variant}: missing variant variable block`)
       assert.ok(
-        band.includes(`background-color: ${EXPECTED[variant].fill}`) ||
-          band.includes(`background-color: ${EXPECTED[variant].fill.toUpperCase()}`),
+        vars.toLowerCase().includes(`--everforest-active-row-fill: ${EXPECTED[variant].fill};`),
         `${variant}: wrong fill`
       )
       assert.ok(
-        band.includes(`color: ${EXPECTED[variant].ink}`) ||
-          band.includes(`color: ${EXPECTED[variant].ink.toUpperCase()}`),
+        vars.toLowerCase().includes(`--everforest-active-row-ink: ${EXPECTED[variant].ink};`),
         `${variant}: wrong ink`
       )
-      // DSH's own row children (status slot, time, pin, action buttons) carry
-      // label-tertiary / label-caption greys that would vanish on the solid
-      // band, and the nested cells sit inside wrappers that restate those greys,
-      // so the ink is written out explicitly (an `inherit` chain stops at
-      // `rowResting`). The trailing time is a nested span inside DSH's
-      // `rowResting` cell (0.2.2-rc.1), so it needs its own class hook.
-      const inkRule = rules.find((rule) =>
-        rule.startsWith(row) && rule.includes('> span') && rule.toLowerCase().includes(`color: ${EXPECTED[variant].ink}`))
-      assert.ok(inkRule, `${variant}: missing the child-ink rule`)
-      assert.ok(!inkRule.includes('color: inherit'), `${variant}: the ink must be explicit, not inherited`)
-      for (const hook of ['> span', '[class*="time"]', '[class*="pinIndicator"]', '[class*="iconButton"]', 'button', 'svg:not([data-state])', '[data-state="ongoing"]']) {
-        assert.ok(inkRule.includes(`${row} ${hook}`), `${variant}: the ${hook} cell must get the ink`)
-      }
-      // Regression (2026-11-08): the selector list used to re-prefix every entry
-      // (`row row [class*="time"]`), which matched nothing — only `> span` was
-      // live, so the time / pin / action cells stayed grey on the band.
-      const selectors = inkRule.split('{')[0].split(',').map((line) => line.trim()).filter(Boolean)
-      assert.equal(selectors.length, 7, `${variant}: unexpected selector count`)
-      for (const selector of selectors) {
-        assert.ok(selector.startsWith(row), `${variant}: selector lost its scope: ${selector}`)
-        assert.ok(!selector.includes(`${scope} ${scope}`), `${variant}: doubled scope in ${selector}`)
-        assert.equal(selector.split(ACTIVE_SESSION_ROW).length - 1, 1, `${variant}: row anchor appears twice in ${selector}`)
-      }
-      // Row action buttons: DSH / third-party ghost buttons use a SOLID surface
-      // token on hover (`bg2`), which turns into an opaque slate square on the
-      // band and swallows the ink glyph (2026-11-08 user report about the bell
-      // action). The wash must be the band ink at 16% with the focus ring on the
-      // ink as well.
-      const hoverRule = rules.find((rule) => rule.includes('button:hover') && rule.includes(row))
-      assert.ok(hoverRule, `${variant}: missing the button hover rule`)
-      for (const selector of [`${row} button:hover`, `${row} button:focus-visible`]) {
-        assert.ok(hoverRule.includes(selector), `${variant}: ${selector} must be covered`)
-      }
-      assert.ok(!hoverRule.includes('button-ghost-active-fill'), `${variant}: the solid surface fill must be replaced`)
-      const wash = hoverRule.match(/background-color: (#[0-9a-f]{8})/i)
+      const wash = vars.match(/--everforest-active-row-wash: (#[0-9a-f]{8})/i)
       assert.ok(wash, `${variant}: the hover wash must be a translucent ink colour`)
       assert.equal(wash[1].slice(0, 7).toLowerCase(), EXPECTED[variant].ink, `${variant}: the wash must be derived from the band ink`)
       assert.equal(parseInt(wash[1].slice(7, 9), 16), 41, `${variant}: the wash alpha must stay at 16%`)
-      assert.ok(
-        hoverRule.toLowerCase().includes(`outline-color: ${EXPECTED[variant].ink}`),
-        `${variant}: the focus ring must use the band ink`
-      )
     }
   }
+  const row = `${CHROME_SCOPE} ${ACTIVE_SESSION_ROW}`
+  const band = rules.find((rule) => rule.startsWith(`${row} {`))
+  assert.ok(band, 'missing the selection band rule')
+  assert.ok(band.includes('background-color: var(--everforest-active-row-fill);'))
+  assert.ok(band.includes('color: var(--everforest-active-row-ink);'))
+
+  const inkRule = rules.find((rule) =>
+    rule.startsWith(row) && rule.includes('> span') && rule.includes('color: var(--everforest-active-row-ink);'))
+  assert.ok(inkRule, 'missing the child-ink rule')
+  assert.ok(!inkRule.includes('color: inherit'), 'the ink must be explicit, not inherited')
+  for (const hook of ['> span', '[class*="_time"]', '[class*="_pinIndicator"]', '[class*="_iconButton"]', 'button', 'svg:not([data-state])', '[data-state="ongoing"]']) {
+    assert.ok(inkRule.includes(`${row} ${hook}`), `the ${hook} cell must get the ink`)
+  }
+  const selectors = inkRule.split('{')[0].split(',').map((line) => line.trim()).filter(Boolean)
+  assert.equal(selectors.length, 7, 'unexpected selector count')
+  for (const selector of selectors) {
+    assert.ok(selector.startsWith(row), `selector lost its scope: ${selector}`)
+    assert.equal(selector.split(ACTIVE_SESSION_ROW).length - 1, 1, `row anchor appears twice in ${selector}`)
+  }
+
+  const hoverRule = rules.find((rule) => rule.includes('button:hover') && rule.includes(row))
+  assert.ok(hoverRule, 'missing the button hover rule')
+  for (const selector of [`${row} button:hover`, `${row} button:focus-visible`]) {
+    assert.ok(hoverRule.includes(selector), `${selector} must be covered`)
+  }
+  assert.ok(!hoverRule.includes('button-ghost-active-fill'), 'the solid surface fill must be replaced')
+  assert.ok(hoverRule.includes('background-color: var(--everforest-active-row-wash);'))
+  assert.ok(hoverRule.includes('outline-color: var(--everforest-active-row-ink);'))
 })
 
 test('the neutral loading spinner is inked; the semantic state dots keep their hue', () => {
   const css = activeSessionStyles()
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const row = `${scopeOf(scheme, strength)} ${ACTIVE_SESSION_ROW}`
-      // ui-primitives' `StateDot(state="ongoing")` is `<svg data-state="ongoing">`
-      // painted `label-tertiary` — a grey, so it vanished on the band (2026-11-08
-      // user report). It must be in the ink selector list with the band ink.
-      assert.ok(css.includes(`${row} [data-state="ongoing"]`), `${scheme}-${strength}: the spinner must get the band ink`)
-      // The semantic dots are the state carriers, not chrome: the sheet must not
-      // recolour them (color-mode owns their hues).
-      for (const state of ['done', 'warning', 'error', 'idle']) {
-        assert.ok(!css.includes(`[data-state="${state}"]`), `${scheme}-${strength}: the ${state} dot must keep its semantic hue`)
-      }
-      assert.ok(!css.includes(`${row} [data-state]`), `${scheme}-${strength}: the ink must not target bare [data-state]`)
-    }
+  const row = `${CHROME_SCOPE} ${ACTIVE_SESSION_ROW}`
+  assert.ok(css.includes(`${row} [data-state="ongoing"]`), 'the spinner must get the band ink')
+  for (const state of ['done', 'warning', 'error', 'idle']) {
+    assert.ok(!css.includes(`[data-state="${state}"]`), `the ${state} dot must keep its semantic hue`)
   }
+  assert.ok(!css.includes(`${row} [data-state]`), 'the ink must not target bare [data-state]')
 })
 
 test('the active-row sheet is independent of the color mode', () => {

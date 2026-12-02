@@ -79,20 +79,21 @@
 // hashed `wnFoaW_*` classes: `aria-selected` is an accessibility contract, the
 // class names are CSS-module build output.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 import { alpha } from './color.js'
 
 /** The row that carries the workspace's open session. */
 export const ACTIVE_SESSION_ROW =
-  '[role="treeitem"][data-row-key^="session:"][aria-selected="true"]'
+  `${DSH_ANCHORS.sessionRow}[aria-selected="true"]`
 
 /**
- * The always-on (color-mode independent) stylesheet's rules are the three blocks
- * emitted per variant: the row band itself, the ink for the children DSH gives
- * its own grey colours, and the hover / focus paint of the row's action buttons.
+ * The shared element rules the always-on (color-mode independent) stylesheet
+ * emits after its six variable blocks: the row band itself, the ink for the
+ * children DSH gives its own grey colours, and the hover / focus paint of the
+ * row's action buttons.
  */
-export const ACTIVE_SESSION_RULES_PER_VARIANT = 3
+export const ACTIVE_SESSION_SHARED_RULES = 3
 
 /**
  * Opacity of the row buttons' hover / focus wash on the accent band. DSH paints
@@ -129,81 +130,49 @@ function activeRowFor (scheme, strength) {
  * @returns {Record<string, { fill: string, ink: string }>} keyed `light-hard` … `dark-soft`.
  */
 export function activeSessionRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = activeRowFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(activeRowFor)
 }
 
-/**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body>.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+/** Custom properties emitted per variant for the active session band. */
+const FILL_VAR = '--everforest-active-row-fill'
+const INK_VAR = '--everforest-active-row-ink'
+const WASH_VAR = '--everforest-active-row-wash'
 
 /**
- * The three rules of one variant: the solid band, the canvas ink for the
- * grey-coloured children, and the hover / focus paint of the row buttons.
- * `time` is a nested span inside DSH's `rowResting` cell (verified against the
- * installed 0.2.2-rc.1 bundle), so the trailing time cell needs its own class
- * hook next to the direct-child spans.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ fill: string, ink: string }} role
- * @returns {string}
- */
-function activeSessionRules (scheme, strength, role) {
-  const row = `${scopeFor(scheme, strength)} ${ACTIVE_SESSION_ROW}`
-  // The prefix is already part of every selector: build the suffixes and join
-  // them *as a selector list* (2026-11-08: the first version re-prefixed each
-  // entry, which produced `row row [class*="time"]` and matched nothing — only
-  // the direct-child rule survived, so the nested time/pin/action cells stayed
-  // `label-tertiary` grey on the band).
-  const inkSelectors = [
-    '> span',
-    '[class*="time"]',
-    '[class*="pinIndicator"]',
-    '[class*="iconButton"]',
-    'button',
-    'svg:not([data-state])',
-    // The "running" loading spinner is ui-primitives' `StateDot(state="ongoing")`:
-    // an `<svg data-state="ongoing">` whose ring / arc are `label-tertiary` greys.
-    // `svg:not([data-state])` deliberately leaves the semantic dots alone, so the
-    // neutral spinner needs its own hook (2026-11-08: faint on the solid band).
-    '[data-state="ongoing"]'
-  ].map((suffix) => `${row} ${suffix}`)
-  const hoverSelectors = ['button:hover', 'button:focus-visible'].map((suffix) => `${row} ${suffix}`)
-  return [
-    `${row} {\n  background-color: ${role.fill};\n  color: ${role.ink};\n}`,
-    // The ink is written out instead of `inherit`: the cells sit inside DSH's
-    // `rowResting` / `rowActions` wrappers which restate `label-tertiary`, and
-    // only an explicit value is independent of that inheritance chain.
-    `${inkSelectors.join(',\n')} {\n  color: ${role.ink};\n}`,
-    // Hover / focus: a wash of the ink instead of DSH's solid surface fill (which
-    // reads as an opaque slate box on the band and hides the ink glyph), plus an
-    // ink-coloured focus ring (DSH's ring defaults to the accent, invisible here).
-    `${hoverSelectors.join(',\n')} {\n  background-color: ${alpha(role.ink, ROW_BUTTON_WASH)};\n  outline-color: ${role.ink};\n}`
-  ].join('\n\n')
-}
-
-/**
- * The complete active-row stylesheet (six variants × three rules).
+ * The complete active-row stylesheet: six variant variable blocks + three
+ * shared rules (solid band, explicit child ink, button hover/focus wash).
  * @returns {string}
  */
 export function activeSessionStyles () {
   const roles = activeSessionRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      activeSessionRules(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = variantVarBlocks(roles, (role) => [
+    [FILL_VAR, role.fill],
+    [INK_VAR, role.ink],
+    [WASH_VAR, alpha(role.ink, ROW_BUTTON_WASH)],
+  ])
+  const row = `${CHROME_SCOPE} ${ACTIVE_SESSION_ROW}`
+  const inkSelectors = [
+    '> span',
+    DSH_ANCHORS.sessionTime,
+    DSH_ANCHORS.sessionPinIndicator,
+    DSH_ANCHORS.sessionIconButton,
+    'button',
+    'svg:not([data-state])',
+    '[data-state="ongoing"]'
+  ].map((suffix) => `${row} ${suffix}`)
+  const hoverSelectors = ['button:hover', 'button:focus-visible'].map((suffix) => `${row} ${suffix}`)
+  return [
+    ...vars,
+    cssRule(row, [
+      ['background-color', `var(${FILL_VAR})`],
+      ['color', `var(${INK_VAR})`],
+    ]),
+    cssRule(inkSelectors, [
+      ['color', `var(${INK_VAR})`],
+    ]),
+    cssRule(hoverSelectors, [
+      ['background-color', `var(${WASH_VAR})`],
+      ['outline-color', `var(${INK_VAR})`],
+    ]),
+  ].join('\n\n')
 }

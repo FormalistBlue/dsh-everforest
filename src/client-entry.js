@@ -310,16 +310,27 @@ export function apply(ctx) {
 
   ctx.effect(() => () => spotlight.dispose(), 'everforest: theme spotlight unload')
 
+  /**
+   * Mount one static `<style>` tag into `<head>` inside a `ctx.effect` so it is
+   * removed cleanly on plugin unload.
+   * @param {string} owner - `data-plugin-css` identifier.
+   * @param {string} css - stylesheet text.
+   * @param {string} label - effect label.
+   */
+  function mountStyleSheet(owner, css, label) {
+    ctx.effect(() => {
+      if (typeof document === 'undefined' || !document.head) return undefined
+      const tag = document.createElement('style')
+      tag.dataset.plugin = PACKAGE_ID
+      tag.dataset.pluginCss = owner
+      tag.textContent = css
+      document.head.appendChild(tag)
+      return () => tag.remove()
+    }, label)
+  }
+
   // 0a. Pseudo-element stylesheet that disables the UA cross-fade.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/theme-spotlight'
-    tag.textContent = themeSpotlightStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: theme spotlight styles')
+  mountStyleSheet(PACKAGE_ID + '/theme-spotlight', themeSpotlightStyles(), 'everforest: theme spotlight styles')
 
   // 0b. Remember the click position: the reveal grows out of it.
   const stopTrackingOrigin = spotlight.trackOrigin()
@@ -422,188 +433,38 @@ export function apply(ctx) {
     }
   }, 'everforest: token layer')
 
-  // 1b. Color-mode stylesheet. Installed independently of the Settings UI so
-  // the mode keeps working when `slots` / `locale` are absent or arrive later.
-  // The CSS is static and every rule is scoped under
-  // `html[data-everforest-color-mode="on"]`, the attribute `applyLayer()`
-  // always writes: color mode is a shipped default, not a toggle, and it never
-  // touches the token layer.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/color-mode'
-    tag.textContent = colorModeStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: color mode styles')
-
-  // 1c. Text-selection stylesheet. DSH declares
-  // `--dsw-alias-bg-document-selection` but never reads it with a `::selection`
-  // rule (verified against the installed 0.2.1-rc.3 bundles), so without this
-  // the browser's native blue wins (2026-10-24 user report). Always-on and
-  // independent of the color mode: the six rules only need the strength
-  // attributes the layer above writes on <html> plus DSH's own
-  // `body[data-ds-dark-theme]` flag.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/selection'
-    tag.textContent = selectionStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: selection styles')
-
-  // 1d. Active-session stylesheet. DSH paints the selected workspace row with
-  // the same `interactive-bg-hover` token as hover, which in Everforest's ramps
-  // is only a ~2.6 L* step from the sidebar — the open session is hard to find
-  // (2026-10-24 user report). No dedicated token exists, so one rule on the
-  // row's stable `aria-selected` anchor paints the solid accent band with the
-  // canvas colour as ink (2026-11-08 reference-tab look), a second rule inks the
-  // row's grey child cells (including the neutral `ongoing` loading spinner,
-  // 2026-11-08: "转圈图标显示不明显"), and a third replaces the row buttons'
-  // solid hover fill with an ink wash (2026-11-08: "铃铛 hover" grey block). Also
-  // always-on and color-mode independent: this is navigation, not content.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/active-session'
-    tag.textContent = activeSessionStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: active session styles')
-
-  // 1e. Selected navigation rows. Two chrome surfaces are marked current by
-  // DSH but read as "nothing selected": the Settings dialog's active nav cell
-  // (`--dsw-specific-sidebar-nav-item-active` maps to the panel fill, so the
-  // selection vanishes — 2026-11-09: "选中某一项过后，目录栏的高亮显示没有了")
-  // and the sidebar panel list's active row (`.panelActive` reuses the *hover*
-  // token — 2026-11-09: "帮我把这里也加上选中变色"). No token value can fix
-  // the first one (a visible fill would drop `label-primary` under 4.5:1 on the
-  // light panel) and the second has no token at all, so the chrome sheet paints
-  // both with the pairing used by every other selected surface in the theme:
-  // the solid `statusline1` band with the canvas `bg0` as ink. Anchors are
-  // DSH's contracts (`data-shortcut-modal` + `aria-current="true"` for the
-  // settings cell, `[data-slot="sidebar"]` + `aria-current="page"` for the
-  // panel row), never the CSS-module hashes.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/nav-accent'
-    tag.textContent = navAccentStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: navigation selection')
-
-  // 1f. Workspace folder-name stylesheet. DSH paints every project row title
-  // with `label-primary` (`ui-workspace` `.projectRow`; only the active folder
-  // glyph gets the business accent), while the 2026-11-08 user asked for green
-  // directory names ("工作区的每个目录名称也用绿色显示"). One rule paints
-  // `[data-row-key^="workspace:"] [class*="projectText"]` with the palette text
-  // green `green` (upstream: Function Names / Strings / Search Highlights; same
-  // hex as `statusline1` in the dark schemes, the deeper `#8DA101` in the light
-  // ones — the user confirmed the text green is the deeper of the two), no
-  // contrast guard: the light palette cannot go higher, so the measured floor
-  // is pinned in contrast.md §2h (G18). The 2026-11-13 request added the 600
-  // weight on that name and a second rule per variant for the folder glyph DSH
-  // marks `folderActive` (the workspace containing the open session): DSH's own
-  // accent there is `statusline1` — the lighter `#93B259` in the light schemes —
-  // so re-inking it with `fg.green` makes the icon and the bold name read as one
-  // green (no change in the dark schemes, where both roles are `#A7C080`).
-  // Always-on, same injection pattern — navigation chrome, not markdown content.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/workspace-labels'
-    tag.textContent = workspaceLabelStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: workspace folder names')
-
-  // 1g. Chrome accent stylesheet. Every dropdown's selected option is a
-  // `statusline1` solid fill with the scheme canvas `bg0` as its label / check
-  // ink — upstream `palette.md` defines `statusline1` as a *background* colour
-  // ("Menu Selection Background"), which is what the palette review (A7)
-  // aligned the dropdown to. The option's
-  // nested cells (leading icon, second line, shortcut, path suffix) restate
-  // their own `--dsw-alias-menu-icon` / `label-*` tokens instead of inheriting
-  // a colour, so the rule re-points those tokens at the same ink for the
-  // selected option's subtree (2026-11-08 follow-up: "第一个图中 icon 颜色不对，
-  // 第二个图中文字的颜色不对"). The conversation title is *not* painted here:
-  // it took the text green until 2026-11-09, when the user asked for it back to
-  // neutral ("标题不需要绿色显示了") — DSH's own `label-primary` now wins.
-  // Always-on navigation chrome, same pattern.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/ui-accents'
-    tag.textContent = uiAccentStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: chrome accent styles')
-
-  // 1h. Plugin-update dialog. 2026-11-08 user report on the “更新 dsh-ops”
-  // dialog: the step rows read in DSH's info blue instead of the success green,
-  // and the finished steps' badges only get a 12% success tint, which looks
-  // washed out on the dark dialog. `src/plugin-update.js` paints the finished
-  // step labels with the semantic success green, failed ones with the semantic
-  // red, and fills the done badge / the large outcome glyph solid with the
-  // scheme canvas as ink. Always-on chrome, same injection pattern as 1d–1g.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/plugin-update'
-    tag.textContent = pluginUpdateStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: plugin update dialog')
-
-  // 1i. Chat-bubble paint. DSH paints the user-message bubble with
-  // `label-primary`, so the accent paint cannot ride the token layer without
-  // recolouring every primary label. `src/chat-bubble.js` owns the rules: the
-  // 2026-11-10 requests moved the bubble onto the selected-row accent pair in
-  // both schemes ("试试直接改成侧边栏选中那种绿色和文字颜色" / "浅色气泡的也和侧边栏
-  // 颜色保持一致"); a deep-ink experiment for the light long-message case was
-  // reverted the same day ("文字还是换回白色吧"). 2026-11-13 the bubble also got
-  // a bubble-scoped text-selection ink: the inherited colour is unreadable on the
-  // global highlight in both schemes (cream on the light bands 1.36-1.38:1; the dark
-  // ink on the dark plum 1.22-1.27:1). The user asked to keep the highlight colour
-  // identical on every surface ("保持勾选颜色各处都统一") and let option C repaint
-  // only the selected text — so the sheet writes `color` only and leaves the
-  // global `bg_visual` band alone. The token layer still keeps `label-primary`
-  // readable on the fallback surface, so the sheet is a hue/ink upgrade, not the
-  // AA guarantee. Always-on, same injection pattern as 1c–1g.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/chat-bubble'
-    tag.textContent = chatBubbleStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: chat bubble paint')
-
-  // 1j. New-session hero ink. DSH's welcome screen paints the whale brand mark
-  // and the "探索未至之境" title with the same `label-primary`; the 2026-11-09
-  // user annotated that pair and asked for green ("帮我把这里的也改成绿色").
-  // `src/hero-title.js` re-inks the headline plus the mark (the SVG restates
-  // its own colour) with the palette text green — the same role the workspace
-  // folder names use. Always-on chrome, same injection pattern as 1c–1i.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/hero-title'
-    tag.textContent = heroTitleStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: hero title ink')
+  // 1b–1t. Always-on content and chrome stylesheets, installed independently of
+  // the Settings UI so they keep working when `slots` / `locale` arrive later.
+  //
+  // The order mirrors the one-sheet-per-effect installation this list replaced:
+  // color-mode stays first (later chrome sheets read its tokens), `selection`
+  // comes before `chat-bubble`. No pair today depends on source order — the
+  // bubble-scoped `::selection` outranks the global rule on specificity
+  // (verified in Chromium) — but keeping the historical order means a future
+  // tie still resolves the way it did before this list existed. Per-sheet
+  // rationale (DSH surface, user report, token) lives in `docs/design.md`.
+  const staticSheets = [
+    [PACKAGE_ID + '/color-mode', colorModeStyles, 'everforest: color mode styles'],
+    [PACKAGE_ID + '/selection', selectionStyles, 'everforest: selection styles'],
+    [PACKAGE_ID + '/active-session', activeSessionStyles, 'everforest: active session styles'],
+    [PACKAGE_ID + '/nav-accent', navAccentStyles, 'everforest: navigation selection'],
+    [PACKAGE_ID + '/workspace-labels', workspaceLabelStyles, 'everforest: workspace folder names'],
+    [PACKAGE_ID + '/ui-accents', uiAccentStyles, 'everforest: chrome accent styles'],
+    [PACKAGE_ID + '/plugin-update', pluginUpdateStyles, 'everforest: plugin update dialog'],
+    [PACKAGE_ID + '/chat-bubble', chatBubbleStyles, 'everforest: chat bubble paint'],
+    [PACKAGE_ID + '/hero-title', heroTitleStyles, 'everforest: hero title ink'],
+    [PACKAGE_ID + '/work-steps', workStepStyles, 'everforest: work-step ink'],
+    [PACKAGE_ID + '/home-whale', homeWhaleStyles, 'everforest: home whale ink'],
+    [PACKAGE_ID + '/turn-rail', turnRailStyles, 'everforest: turn rail'],
+    [PACKAGE_ID + '/running-title', runningTitleStyles, 'everforest: running session title'],
+    [PACKAGE_ID + '/running-spinner', runningSpinnerStyles, 'everforest: running session spinner'],
+    [PACKAGE_ID + '/question-choices', questionChoiceStyles, 'everforest: question choices'],
+    [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
+    [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
+  ]
+  for (const [owner, buildStyles, label] of staticSheets) {
+    mountStyleSheet(owner, buildStyles(), label)
+  }
 
   // 1k. Table column resize: stylesheet + the DOM interaction. DSH renders a
   // markdown table as a scroll wrapper around a bare table with no React
@@ -612,14 +473,6 @@ export function apply(ctx) {
   // edges only through DOM-level events. The module owns its listeners and
   // restores the renderer's automatic layout on unload; the stylesheet is
   // installed first so a drag started in the same tick already has its rules.
-  //
-  // The widths are remembered in a browser-local `localStorage` cache
-  // (`src/colwidth-store.js`, design.md §18.6): a table is remounted when the
-  // user switches sessions and on every reload, and the renderer's auto layout
-  // would otherwise forget what the user dragged. The cache is independent of
-  // the Host-backed strength preference — column widths are a per-browser
-  // layout fact, not a shared preference — so this effect never waits for the
-  // settings form and needs no Host half.
   ctx.effect(() => {
     if (typeof document === 'undefined' || !document.head) return undefined
     const tag = document.createElement('style')
@@ -643,15 +496,7 @@ export function apply(ctx) {
     }
   }, 'everforest: table column resize')
 
-  // 1l. Table scrollbar hover animation. The color-mode sheet reserves a 10px
-  // scrollbar track and paints a 5px inset pill; this controller grows the pill
-  // to the full track while the pointer is on the bar. Chromium never runs CSS
-  // transitions on scrollbar pseudo-elements (verified 2026-10-29), so the inset
-  // is animated from pointer events — which the scroll wrapper receives while
-  // the pointer is over its native scrollbar — with requestAnimationFrame. The
-  // module owns no stylesheet: the resting look is entirely the color-mode
-  // sheet, so an unloaded or failed module leaves every table exactly as the
-  // theme paints it.
+  // 1l. Table scrollbar hover animation.
   ctx.effect(() => {
     if (typeof document === 'undefined') return undefined
     let dispose = null
@@ -667,165 +512,6 @@ export function apply(ctx) {
       if (typeof dispose === 'function') dispose()
     }
   }, 'everforest: table scrollbar hover')
-
-  // 1m. Work-step rows. DSH paints every chat process row (ui-primitives'
-  // `DisclosureRow`) and the process group header with `label-tertiary`; the
-  // palette maps that to the muted `grey0` — 1.88–3.54:1 on the canvas, i.e. the
-  // whole step list reads as one faint block (2026-11-10 user report: "现在颜色
-  // 太浅了，看不清楚，改成和正常文字差不多的深浅"). `src/work-steps.js` repaints
-  // the chat-flow rows and their group header with the scheme's normal text ink
-  // (`label-primary` = palette `fg`, WCAG AA in all six variants). Always-on
-  // chat chrome, independent of the color mode, the same injection pattern as
-  // 1c–1j.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/work-steps'
-    tag.textContent = workStepStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: work-step ink')
-
-  // 1n. Home-whale ink. DSH's blank new-session home plays a click-triggered
-  // "pixel whale" (official `dsh-client-ui-brand-official`, occupant
-  // `pixel-whale` of the `conversation.hero.frame` layer). Its canvas is
-  // desaturated by `filter: grayscale(1)` and takes `label-primary` (code
-  // lettering) / `label-secondary` (dots) as ink, so the breach always reads as
-  // a grey texture. The 2026-11-13 request ("可以把这个改个颜色吗？") picked the
-  // palette text green — the colour the hero mark and its headline already take
-  // — so `src/home-whale.js` cancels the grayscale and re-inks both fills; the
-  // official 0.18 layer opacity stays as approved ("保持 0.18 不变"). Always-on
-  // chrome, same injection pattern as 1c–1m.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/home-whale'
-    tag.textContent = homeWhaleStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: home whale ink')
-
-  // 1o. Turn-navigator rail. DSH's chat view draws a vertical column of dashes
-  // down the right edge of the conversation, one per turn ("目录导航", the
-  // `TurnNavigator` of `dsh-client-ui-chat`): resting `border-l4`, hover
-  // `label-tertiary`, the current turn `label-primary`. The 2026-11-15 request
-  // ("这里的样式可以调整吗？") chose scheme D of the comparison demo: resting dashes
-  // stay neutral, the current turn takes the palette text green, the bar grows
-  // from 2×20px to 3×22px, and the 140ms snap becomes a 240ms settle.
-  // `src/turn-rail.js` owns the rules; the anchor is DSH's
-  // `[data-conversation-scroll]` contract plus `button[data-index]`, never the
-  // hashed CSS-module prefix. Always-on chrome, same injection pattern as 1c–1n.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/turn-rail'
-    tag.textContent = turnRailStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: turn rail')
-
-  // 1p. Running-session title glare. DSH paints every session title with
-  // `label-primary`; while a Session is live its row carries a neutral
-  // `[data-state="ongoing"]` spinner, and the 2026-11-15 request ("给正在进行中的
-  // 对话的左侧工作区里面的对话标题增加一下样式，文字颜色改为主题绿，并且带有光影动画")
-  // wanted that title to read as the theme's text green with a light sweeping
-  // across it. The selected row is excluded — it already carries the solid
-  // accent band, where green text would be invisible. `src/running-title.js`
-  // owns the rules: a green gradient clipped to the glyphs (no DOM change, no
-  // line-height / truncation change) whose band travels right for ~1.1s every
-  // 2.4s, and it always moves away from the canvas — a shadow pass in the light
-  // schemes, a pale glint in the dark ones. Round one swept a white glare in
-  // the light schemes and the user sent it back ("浅色模式的需要调整一下，白光会让
-  // 文字看不清楚"), so the light band deepens the green instead (2.68 → ~4.4:1).
-  // Always-on chrome, same injection pattern as 1c–1o.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/running-title'
-    tag.textContent = runningTitleStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: running session title')
-
-  // 1q. Running-session spinner ink. The same rows carry ui-primitives'
-  // `StateDot(state="ongoing")` ring in the leading slot, painted
-  // `label-tertiary` grey (`._spinner_…{color: var(--dsw-alias-label-tertiary)}`,
-  // both circles `stroke: currentColor`). The 2026-11-18 request ("没有选中，正在
-  // 进行的对话，前面的转圈的icon，帮我改成主题绿色试试，dark和light都改") wanted it
-  // in the theme green next to the now-green title. The selected row is excluded —
-  // it is the solid accent band and `src/active-session.js` already inks its whole
-  // slot. `src/running-spinner.js` emits one `color` per variant (the palette text
-  // green), so DSH keeps the ring's stroke width, dash pattern and animation.
-  // Always-on chrome, same injection pattern as 1c–1p.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/running-spinner'
-    tag.textContent = runningSpinnerStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: running session spinner')
-
-  // 1r. Multi-select checkbox. DSH's question composer paints a checked
-  // multi-select box with `label-primary` (a dark charcoal square in the light
-  // schemes) and its tick with `label-primary-foreground`; the 2026-11-15 request
-  // ("对话中提问的时候，多选按钮的样式可以调整一下吗？按主题的绿色调整") asked for the
-  // theme's green instead. `src/question-choices.js` re-inks that pair with the
-  // interaction accent — `statusline1` solid fill plus the scheme canvas `bg0`
-  // tick — the same pair the selected session row, the dropdown option and the
-  // chat bubble already carry, and it lifts the idle hairline to that fill while
-  // an option row is hovered. The anchors are DSH's `data-question-key` frame and
-  // `data-option-row` rows plus the `_checkbox` local-name fragment, never the
-  // hashed CSS-module prefix. Always-on chrome, same injection pattern as 1c–1p.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/question-choices'
-    tag.textContent = questionChoiceStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: question choices')
-
-  // 1s. Native form checkbox. The shared `Checkbox` component (the 「确认启用完全
-  // 权限？」 dialog's acknowledgement, and any other form checkbox) lets Chromium
-  // paint a native control from `accent-color: var(--dsw-alias-brand-primary)`;
-  // with the theme's light green accent the browser derives a BLACK tick (2026-11-20
-  // report: 「浅色模式下对话里面的勾勾没问题了，这里看到还是黑色的」). `src/form-checkbox.js`
-  // redraws the box with the accent fill and the scheme canvas tick, the pair the
-  // markdown task list and the question composer already carry. Always-on chrome,
-  // same injection pattern as 1c–1r.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/form-checkbox'
-    tag.textContent = formCheckboxStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: form checkbox')
-
-  // 1t. Hover-card rim. DSH's floating session / schedule preview relies on its
-  // own `shadow-lv3` for the edge, and the theme's paper surface sits close to
-  // the canvas in both schemes (2026-11-25 follow-up report: 「浅色和深色模式下
-  // 看着感觉和背景有点融到一起了」). `src/hover-card.js` lays a 1px token
-  // hairline around DSH's elevation; the anchor is the preview content's stable
-  // `hoverContent` local class, never the card's CSS-module hash. Always-on
-  // chrome, same injection pattern as 1c–1s.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/hover-card'
-    tag.textContent = hoverCardStyles()
-    document.head.appendChild(tag)
-    return () => tag.remove()
-  }, 'everforest: hover card rim')
 
   // Keep the Settings page's "current" row in sync with DSH's Appearance and
   // font changes. `theme/change` also fires for font changes, so listeners must
@@ -1194,15 +880,7 @@ export function apply(ctx) {
       // A plain `<style data-plugin>` element: the model-authored `styles.insert`
       // helper does not exist for installed bundles. Removing it in the cleanup
       // keeps unload clean.
-      ctx.effect(() => {
-        if (typeof document === 'undefined' || !document.head) return undefined
-        const tag = document.createElement('style')
-        tag.dataset.plugin = PACKAGE_ID
-        tag.dataset.pluginCss = PACKAGE_ID
-        tag.textContent = SETTINGS_STYLES
-        document.head.appendChild(tag)
-        return () => tag.remove()
-      }, 'everforest: settings styles')
+      mountStyleSheet(PACKAGE_ID, SETTINGS_STYLES, 'everforest: settings styles')
 
       const Section = createSettingsComponent({
         React,

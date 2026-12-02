@@ -820,3 +820,130 @@ test('a table unmounted with its session is released instead of retained', () =>
     globalThis.MutationObserver = previousObserver
   }
 })
+
+test('empty memory skips MutationObserver until a table is locked, and stops it once cleared', () => {
+  const table = createFakeTable({ cellWidths: [300, 400] })
+  let saved = null
+  const memory = {
+    hasEntries: () => saved !== null,
+    read: () => saved,
+    write(_key, widths) {
+      saved = widths.slice()
+      return true
+    },
+    forget() {
+      saved = null
+      return true
+    },
+  }
+  let initialQueries = 0
+  const document = createFakeDocument([table])
+  const baseQueryAll = document.querySelectorAll
+  document.querySelectorAll = (selector) => {
+    initialQueries += 1
+    return baseQueryAll(selector)
+  }
+  const previousObserver = globalThis.MutationObserver
+  const previousElement = globalThis.Element
+  const instances = []
+  class FakeObserver {
+    constructor(callback) {
+      this.callback = callback
+      this.disconnected = false
+      instances.push(this)
+    }
+
+    observe() {}
+
+    disconnect() {
+      this.disconnected = true
+    }
+  }
+  globalThis.MutationObserver = FakeObserver
+  globalThis.Element = FakeElement
+  try {
+    const dispose = installColumnResize({ document, window: createFakeWindow(), memory })
+    assert.equal(initialQueries, 0, 'empty memory skips the initial DOM scan')
+    assert.equal(instances.length, 0, 'empty memory installs no MutationObserver')
+
+    // Dragging locks the table and starts the observer lazily.
+    const down = edgePress(table)
+    dispatchPointer(document, 'pointerdown', down)
+    assert.equal(instances.length, 1, 'locking a table starts the observer lazily')
+    assert.equal(instances[0].disconnected, false)
+    dispatchPointer(document, 'pointermove', { pointerType: 'mouse', clientX: down.clientX + 20, target: down.target })
+    dispatchPointer(document, 'pointerup', {})
+
+    // Double press releases the table and forgets the only entry -> observer stops.
+    dispatchPointer(document, 'pointerdown', down)
+    dispatchPointer(document, 'pointerup', {})
+    dispatchPointer(document, 'pointerdown', down)
+    assert.equal(instances[0].disconnected, true, 'observer disconnects once no locked or remembered tables remain')
+    dispose()
+  } finally {
+    globalThis.MutationObserver = previousObserver
+    globalThis.Element = previousElement
+  }
+})
+
+test('onMutations skips CSS queries for text nodes and leaf inline elements, and pointermove caches non-header targets', () => {
+  const memory = {
+    hasEntries: () => true,
+    read: () => null,
+    write: () => true,
+    forget: () => true,
+  }
+  const document = createFakeDocument([])
+  const previousObserver = globalThis.MutationObserver
+  const previousElement = globalThis.Element
+  const instances = []
+  class FakeObserver {
+    constructor(callback) {
+      this.callback = callback
+      instances.push(this)
+    }
+
+    observe() {}
+
+    disconnect() {}
+  }
+  globalThis.MutationObserver = FakeObserver
+  globalThis.Element = FakeElement
+  try {
+    const dispose = installColumnResize({ document, window: createFakeWindow(), memory })
+    assert.equal(instances.length, 1)
+
+    let leafQueries = 0
+    const leafSpan = {
+      nodeType: 1,
+      tagName: 'SPAN',
+      childElementCount: 0,
+      matches() {
+        leafQueries += 1
+        return false
+      },
+      querySelectorAll() {
+        leafQueries += 1
+        return []
+      },
+    }
+    const textNode = { nodeType: 3 }
+    instances[0].callback([{ addedNodes: [textNode, leafSpan] }])
+    assert.equal(leafQueries, 0, 'streamed text nodes and leaf spans trigger zero CSS queries')
+
+    let closestCalls = 0
+    const paragraph = new FakeElement()
+    paragraph.closest = () => {
+      closestCalls += 1
+      return null
+    }
+    for (let step = 0; step < 5; step += 1) {
+      dispatchPointer(document, 'pointermove', { pointerType: 'mouse', clientX: 50 + step, target: paragraph })
+    }
+    assert.equal(closestCalls, 1, 'repeated pointermove over the same non-header element checks closest("th") once')
+    dispose()
+  } finally {
+    globalThis.MutationObserver = previousObserver
+    globalThis.Element = previousElement
+  }
+})

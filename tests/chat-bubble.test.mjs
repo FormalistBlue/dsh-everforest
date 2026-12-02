@@ -90,54 +90,32 @@ test('bubble rules cover every surface DSH paints a user message on', () => {
   ])
   for (const selector of CHAT_BUBBLE_SELECTORS) {
     assert.ok(css.includes(selector), `${selector}: anchor is painted`)
-    // Each anchor has to carry the variant scope itself: a comma list after one
-    // scope would only scope the first selector.
+    // Each anchor appears in the four shared rules (paint + selection + link + quote).
     assert.equal(
       css.split(selector).length - 1,
-      VARIANTS.length * 4,
-      `${selector}: paint + selection + link + quote rule per variant`
+      4,
+      `${selector}: paint + selection + link + quote rule`
     )
   }
   assert.ok(!css.includes('!important'))
-  // Four rules per variant since 2026-11-25: the accent paint (with the muted
-  // question token and the link token), its bubble-scoped `::selection`, the
-  // link rule and the quote-chip rule. The question paper that used to add a
-  // rule per variant is gone — the card is one surface.
-  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length * 4, 'paint + selection + link + quote per variant')
+  // Six variant variable blocks + four shared rules (paint, selection, link, quote).
+  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 4, 'six variable blocks + four shared rules')
   assert.equal(
     (css.match(/::selection/g) ?? []).length,
-    VARIANTS.length * CHAT_BUBBLE_SELECTORS.length,
+    CHAT_BUBBLE_SELECTORS.length,
     'every bubble anchor is covered by the selection rule'
   )
-  // Nested session-reference chips restate their own colour token, and the
-  // question-reply card paints its question line with the muted label token; the
-  // paint rule re-points both inside every bubble subtree.
-  assert.equal(
-    (css.match(/--dsw-alias-state-business-primary/g) ?? []).length,
-    VARIANTS.length,
-    'every rule re-points the reference-chip ink token'
-  )
+  // The shared paint rule re-points reference-chip, question-ink and link tokens.
+  assert.equal((css.match(/--dsw-alias-state-business-primary/g) ?? []).length, 1)
   assert.equal(CHAT_BUBBLE_QUESTION_INK_TOKEN, '--dsw-alias-label-secondary')
-  assert.equal(
-    (css.match(new RegExp(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}:`, 'g')) ?? []).length,
-    VARIANTS.length,
-    'every rule re-points the muted question ink'
-  )
-  // The canvas link ink (`--dsw-alias-link`) collapses on the accent fill, so the
-  // paint rule re-points it inside the bubble subtree (2026-11-19).
+  assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}:`, 'g')) ?? []).length, 1)
   assert.equal(CHAT_BUBBLE_LINK_TOKEN, '--dsw-alias-link')
-  assert.equal(
-    (css.match(new RegExp(`  ${CHAT_BUBBLE_LINK_TOKEN}:`, 'g')) ?? []).length,
-    VARIANTS.length,
-    'every rule re-points the link token'
-  )
-  // No second fill on the card: the pencil-down rules that used to paint a paper
-  // block (`[data-question-reply] [class*="_question"]`) must not come back.
+  assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_LINK_TOKEN}:`, 'g')) ?? []).length, 1)
   assert.ok(!css.includes('_question'), 'the reply card no longer paints a question block')
   assert.ok(!css.includes('border-radius: var(--dsw-radius-md, 12px)'))
   for (const { scheme, strength } of VARIANTS) {
     const { fill } = chatBubbleRole(scheme, strength)
-    assert.ok(css.includes(fill), `${scheme}-${strength}: fill is painted`)
+    assert.ok(css.includes(`--everforest-bubble-fill: ${fill};`), `${scheme}-${strength}: fill is painted`)
   }
 })
 
@@ -185,13 +163,14 @@ test('the reply card is one surface and the question recedes by its ink', () => 
     assert.equal(Math.round(questionRatio * 100) / 100, pinned[1], `${scheme}-${strength}: measured question ratio`)
   }
   const css = chatBubbleStyles()
-  // The token is the only lever: one declaration per variant, and the value is
-  // the softened ink rather than the answer ink.
+  // The token points at the softened-question variable, and every variant block
+  // carries the softened ink rather than the answer ink.
+  assert.ok(css.includes(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}: var(--everforest-bubble-question);`))
   for (const { scheme, strength } of VARIANTS) {
     const question = chatBubbleQuestionInk(scheme, strength)
     const { ink } = chatBubbleRole(scheme, strength)
-    assert.ok(css.includes(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}: ${question};`), `${scheme}-${strength}: question token carries the softened ink`)
-    assert.ok(!css.includes(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}: ${ink};`), `${scheme}-${strength}: the question is not the answer ink`)
+    assert.ok(css.includes(`  --everforest-bubble-question: ${question};`), `${scheme}-${strength}: question var carries the softened ink`)
+    assert.ok(!css.includes(`  --everforest-bubble-question: ${ink};`), `${scheme}-${strength}: the question is not the answer ink`)
   }
 })
 
@@ -228,9 +207,10 @@ test('bubble text selection keeps the one global highlight and re-inks only the 
   // `bg_visual` band, so none of the `::selection` rules in this sheet may paint
   // a background.
   const selectionRules = css.split('\n\n').filter((rule) => rule.includes('::selection'))
-  assert.equal(selectionRules.length, VARIANTS.length)
+  assert.equal(selectionRules.length, 1)
   for (const rule of selectionRules) {
-    assert.ok(!rule.includes('background'), 'selection rules leave the global band alone')
+    assert.ok(!rule.includes('background'), 'selection rule leaves the global band alone')
+    assert.ok(rule.includes('color: var(--everforest-bubble-selection-ink);'))
   }
   for (const { scheme, strength } of VARIANTS) {
     const ink = CHAT_BUBBLE_SELECTION_INK[scheme]
@@ -246,7 +226,7 @@ test('bubble text selection keeps the one global highlight and re-inks only the 
     assert.ok(bandStep >= bandFloor, `${scheme}-${strength}: shared selection band vanished on the bubble (${bandStep.toFixed(2)}:1 < ${bandFloor})`)
     const rule = `${CHAT_BUBBLE_SELECTORS[0]} ::selection`
     assert.ok(css.includes(rule), `${scheme}-${strength}: bubble-scoped selection rule missing`)
-    assert.ok(css.includes(`color: ${ink}`), `${scheme}-${strength}: selected text is re-inked`)
+    assert.ok(css.includes(`--everforest-bubble-selection-ink: ${ink};`), `${scheme}-${strength}: selected text is re-inked`)
   }
   // Pinned measured pairs: option C's ink over the global bands.
   assert.equal(contrastRatio(CHAT_BUBBLE_SELECTION_INK.light, RAMPS.light.hard.bgVisual).toFixed(2), '8.33')
@@ -278,7 +258,8 @@ test('bubble links keep their blue but move to a readable step on the accent fil
     // Same hue family: the link still reads as a blue, not as body ink.
     assert.ok(ink.startsWith('#') && ink.length === 7, `${scheme}: link ink is a literal #RRGGBB`)
     // The rule anchors on every bubble and carries the underline affordance.
-    assert.ok(css.includes(`  color: ${ink};`), `${scheme}-${strength}: link ink is painted`)
+    assert.ok(css.includes(`--everforest-bubble-link-ink: ${ink};`), `${scheme}-${strength}: link ink is painted`)
+    assert.ok(css.includes('  color: var(--everforest-bubble-link-ink);'), `${scheme}-${strength}: link reads the ink var`)
     assert.ok(css.includes('  text-decoration: underline solid;'), `${scheme}-${strength}: link carries the underline`)
     assert.ok(css.includes('  text-decoration-color: currentColor;'), `${scheme}-${strength}: underline follows the ink`)
   }
@@ -324,7 +305,8 @@ test('the quoted excerpt becomes a blue chip with readable ink', () => {
     assert.ok(chipStep < 1.5, `${scheme}-${strength}: quote chip became a second filled surface (${chipStep.toFixed(2)}:1 >= 1.5)`)
     assert.notEqual(CHAT_BUBBLE_QUOTE_CHIP, fill, `${scheme}-${strength}: the chip is not the bubble itself`)
     // The rule carries the approved shape and is anchored on every bubble anchor.
-    assert.ok(css.includes(`  color: ${ink};`), `${scheme}-${strength}: quote chip ink is painted`)
+    assert.ok(css.includes(`--everforest-bubble-quote-ink: ${ink};`), `${scheme}-${strength}: quote chip ink is painted`)
+    assert.ok(css.includes('  color: var(--everforest-bubble-quote-ink);'), `${scheme}-${strength}: quote reads the ink var`)
     assert.ok(css.includes(`  background-color: ${CHAT_BUBBLE_QUOTE_CHIP};`), `${scheme}-${strength}: quote chip is filled`)
     assert.ok(css.includes('  border-radius: 6px;'), `${scheme}-${strength}: quote chip keeps its radius`)
     assert.ok(css.includes('  padding: 0 7px;'), `${scheme}-${strength}: quote chip keeps its padding`)
@@ -332,7 +314,7 @@ test('the quoted excerpt becomes a blue chip with readable ink', () => {
   // Scoped inside the bubble and only there: the rule repeats every bubble anchor
   // and the composer's own quote chip keeps DSH's blue-on-canvas look.
   const quoteRules = css.split('\n\n').filter((rule) => rule.includes(CHAT_BUBBLE_QUOTE_SELECTOR))
-  assert.equal(quoteRules.length, VARIANTS.length, 'one quote rule per variant')
+  assert.equal(quoteRules.length, 1, 'one shared quote rule')
   for (const rule of quoteRules) {
     for (const selector of CHAT_BUBBLE_SELECTORS) {
       assert.ok(rule.includes(selector), 'the quote rule repeats the bubble anchor itself')

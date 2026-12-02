@@ -38,15 +38,15 @@
 // `body[data-ds-dark-theme]` pattern as the other always-on sheets. Chrome,
 // independent of the color mode; the token layer is untouched.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, SCHEMES, resolvePalette } from './palette.js'
+import { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } from './css-utils.js'
 
 /**
  * The home-whale canvas. `data-home-whale` is DSH's own marker on the element
  * (`<canvas data-home-whale aria-hidden="true">`); the class beside it is a
  * CSS-module hash and must not be pinned.
  */
-export const HOME_WHALE_CANVAS = 'canvas[data-home-whale]'
+export const HOME_WHALE_CANVAS = DSH_ANCHORS.homeWhale
 
 /** The custom property the code-letter fill reads off the canvas. */
 export const HOME_WHALE_CODE_INK = '--home-whale-code-ink'
@@ -86,58 +86,25 @@ function homeWhaleInkFor (scheme, strength) {
  * @returns {Record<string, string>} keyed `light-hard` … `dark-soft`.
  */
 export function homeWhaleRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = homeWhaleInkFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(homeWhaleInkFor)
 }
 
 /**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body> — the same pattern as
- * `src/hero-title.js` and `src/work-steps.js`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
-
-/**
- * One variant's rule: cancel the official desaturation, raise the layer opacity
- * and point both fills at the green. The custom property is declared on the
- * canvas itself, exactly where the official sheet declares it, so it wins on
- * specificity without `!important`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} ink
- * @returns {string}
- */
-function homeWhaleRule (scheme, strength, ink) {
-  return [
-    `${scopeFor(scheme, strength)} ${HOME_WHALE_CANVAS} {`,
-    '  filter: none;',
-    `  opacity: ${HOME_WHALE_OPACITY};`,
-    `  color: ${ink};`,
-    `  ${HOME_WHALE_CODE_INK}: ${ink};`,
-    '}'
-  ].join('\n')
-}
-
-/**
- * The complete home-whale ink stylesheet (six rules).
+ * The complete home-whale ink stylesheet: two scheme rules (one per scheme,
+ * since the text green is shared across `hard` / `medium` / `soft`).
  * @returns {string}
  */
 export function homeWhaleStyles () {
   const roles = homeWhaleRoles()
   return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      homeWhaleRule(scheme, strength, roles[`${scheme}-${strength}`])))
+    .map((scheme) => {
+      const ink = schemeRoleFor(roles, scheme)
+      return cssRule(`${schemeScope(scheme)} ${HOME_WHALE_CANVAS}`, [
+        ['filter', 'none'],
+        ['opacity', HOME_WHALE_OPACITY],
+        ['color', ink],
+        [HOME_WHALE_CODE_INK, ink],
+      ])
+    })
     .join('\n\n')
 }

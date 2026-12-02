@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { schemeScope } from '../src/css-utils.js'
 import { contrastRatio, hexToRgb, mix, rgbToHex } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -11,7 +12,7 @@ import {
   RUNNING_SPINNER_DARK_CONTRAST,
   RUNNING_SPINNER_LIGHT_CONTRAST,
   RUNNING_SPINNER_NEUTRAL_TOLERANCE,
-  RUNNING_SPINNER_RULES_PER_VARIANT,
+  RUNNING_SPINNER_RULES_PER_SCHEME,
   runningSpinnerRoles,
   runningSpinnerStyles
 } from '../src/running-spinner.js'
@@ -103,27 +104,23 @@ test('the ring is never weaker than the neutral label-tertiary ring it replaces'
   }
 })
 
-test('the sheet emits one colour-only rule per variant', () => {
+test('the sheet emits one colour-only rule per scheme', () => {
   const css = runningSpinnerStyles()
   const rules = styleRules(css)
-  assert.equal(RUNNING_SPINNER_RULES_PER_VARIANT, 1)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * RUNNING_SPINNER_RULES_PER_VARIANT)
+  assert.equal(RUNNING_SPINNER_RULES_PER_SCHEME, 1)
+  assert.equal(rules.length, SCHEMES.length * RUNNING_SPINNER_RULES_PER_SCHEME)
   for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const selector = `${scopeOf(scheme, strength)} ${RUNNING_SPINNER}`
-      const rule = rules.find((entry) => entry.startsWith(`${selector} {`))
-      assert.ok(rule, `missing rule for ${variant}`)
-      assert.equal(
-        rule,
-        `${selector} {\n  color: ${runningSpinnerRoles()[variant]};\n}`,
-        `${variant}: the rule must be the ink alone`
-      )
-      // DSH owns the ring geometry: the sheet must not restate stroke, opacity or
-      // the dash animation (the circles already paint `stroke: currentColor`).
-      for (const property of ['stroke', 'stroke-width', 'stroke-dasharray', 'opacity', 'animation', 'transform', 'width', 'height', 'display']) {
-        assert.ok(!new RegExp(`(^|[\\s;{])${property}:`, 'm').test(rule), `${variant}: must not set ${property}`)
-      }
+    const scope = schemeScope(scheme)
+    const selector = `${scope} ${RUNNING_SPINNER}`
+    const rule = rules.find((entry) => entry.startsWith(`${selector} {`))
+    assert.ok(rule, `missing rule for ${scheme}`)
+    assert.equal(
+      rule,
+      `${selector} {\n  color: ${runningSpinnerRoles()[`${scheme}-hard`]};\n}`,
+      `${scheme}: the rule must be the ink alone`
+    )
+    for (const property of ['stroke', 'stroke-width', 'stroke-dasharray', 'opacity', 'animation', 'transform', 'width', 'height', 'display']) {
+      assert.ok(!new RegExp(`(^|[\\s;{])${property}:`, 'm').test(rule), `${scheme}: must not set ${property}`)
     }
   }
   assert.ok(!css.includes('!important'))

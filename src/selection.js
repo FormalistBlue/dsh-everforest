@@ -29,7 +29,7 @@
 // 2026-11-13 user choice ("保持勾选颜色各处都统一 ... 只变动修改文字颜色").
 
 import { RAMPS, SCHEMES, STRENGTHS } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { cssRule, variantScope } from './css-utils.js'
 
 /**
  * One `::selection` block for a scheme + strength.
@@ -39,10 +39,10 @@ import { COLOR_MODE_ATTRS } from './color-mode.js'
  */
 function selectionRule(scheme, strength) {
   const ramp = RAMPS[scheme][strength]
-  const scope = scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-  return `${scope} ::selection {\n  background-color: ${ramp.bgVisual};\n  color: inherit;\n}`
+  return cssRule(`${variantScope(scheme, strength)} ::selection`, [
+    ['background-color', ramp.bgVisual],
+    ['color', 'inherit'],
+  ])
 }
 
 /**

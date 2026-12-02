@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE, schemeScope } from '../src/css-utils.js'
 import { contrastRatio } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -93,23 +94,22 @@ test('the two documented floors are pinned to literals', () => {
   assert.equal(HERO_TITLE_LIGHT_CONTRAST, 2.3)
 })
 
-test('the sheet emits one rule per variant for the headline and its brand mark', () => {
+test('the sheet emits scheme variables and one shared rule for the headline and its brand mark', () => {
   const css = heroTitleStyles()
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length)
+  assert.equal(rules.length, SCHEMES.length + 1)
   assert.equal(HERO_HEADLINE, '[class*="headline"]:has([class*="fishHitbox"])')
   assert.equal(HERO_BRAND_MARK, `${HERO_HEADLINE} [class*="fish"]`)
   for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const scope = scopeOf(scheme, strength)
-      const rule = rules.find((entry) => entry.startsWith(`${scope} ${HERO_HEADLINE},`))
-      assert.ok(rule, `missing rule for ${variant}`)
-      assert.ok(rule.includes(`${scope} ${HERO_BRAND_MARK} {`), `${variant}: the brand mark must be re-inked`)
-      assert.ok(rule.includes(`color: ${EXPECTED[variant]}`), `${variant}: wrong colour`)
-      assert.equal(rule.match(new RegExp(scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')).length, 2, `${variant}: each selector carries the scope once`)
-    }
+    const scope = schemeScope(scheme)
+    const vars = rules.find((entry) => entry.startsWith(`${scope} {`))
+    assert.ok(vars, `missing variable block for ${scheme}`)
+    assert.ok(vars.includes(`--everforest-hero-title-ink: ${EXPECTED[`${scheme}-hard`]};`), `${scheme}: wrong colour`)
   }
+  const rule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${HERO_HEADLINE},`))
+  assert.ok(rule, 'missing shared hero rule')
+  assert.ok(rule.includes(`${CHROME_SCOPE} ${HERO_BRAND_MARK} {`), 'the brand mark must be re-inked')
+  assert.ok(rule.includes('color: var(--everforest-hero-title-ink);'))
 })
 
 test('the selectors use the hero structure, never the hashed module prefix', () => {

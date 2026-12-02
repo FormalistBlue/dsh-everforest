@@ -489,3 +489,66 @@ test('the write path stays far below the payload guard at the entry cap', () => 
   assert.ok(raw.length < 200_000, `worst-case payload ${raw.length} characters`)
   assert.equal(Object.keys(readWidthTables(storage, 1000)).length, MAX_COLWIDTH_ENTRIES)
 })
+
+test('createColumnWidthMemory caches the parsed payload, exposes hasEntries, and tracks external edits', () => {
+  const storage = createMemoryStorage()
+  let clock = 50_000
+  const memory = createColumnWidthMemory({ storage, now: () => clock })
+
+  assert.equal(memory.hasEntries(), false, 'empty storage reports no entries')
+  assert.equal(memory.write('k1', [200, 300], { columns: 2, signature: 's1' }), true)
+  assert.equal(memory.hasEntries(), true)
+
+  const originalParse = JSON.parse
+  let parses = 0
+  JSON.parse = (...args) => {
+    parses += 1
+    return originalParse(...args)
+  }
+  try {
+    // Repeated reads against the unchanged raw payload reuse the in-memory table
+    // map instead of re-parsing and re-pruning JSON on every table lookup.
+    for (let index = 0; index < 10; index += 1) {
+      assert.deepEqual(memory.read('k1', { columns: 2, signature: 's1' }), [200, 300])
+      assert.equal(memory.hasEntries(), true)
+    }
+    assert.equal(parses, 0, 'reads after write reuse the cached table map without JSON.parse')
+
+    // An external write (e.g. another window) changes the raw string and is
+    // picked up on the very next read, parsing exactly once.
+    storage.values.set(COLWIDTH_STORAGE_KEY, JSON.stringify({
+      version: COLWIDTH_VERSION,
+      tables: {
+        k1: entry([200, 300], clock, 's1'),
+        k2: entry([240, 260], clock, 's2'),
+      },
+    }))
+    assert.deepEqual(memory.read('k2', { columns: 2, signature: 's2' }), [240, 260])
+    assert.deepEqual(memory.read('k1', { columns: 2, signature: 's1' }), [200, 300])
+    assert.equal(parses, 1, 'external storage change parses exactly once')
+  } finally {
+    JSON.parse = originalParse
+  }
+
+  // Expiry is checked against the live clock even on cached entries.
+  clock += COLWIDTH_TTL_MS + 1
+  assert.equal(memory.hasEntries(), false)
+  assert.equal(memory.read('k1', { columns: 2, signature: 's1' }), null)
+  assert.equal(memory.forget('k1'), false)
+
+  // A failed quota write never corrupts the cached state.
+  const quotaValues = new Map()
+  const quotaStorage = {
+    getItem: (key) => quotaValues.get(key) ?? null,
+    setItem: (key, value) => {
+      if (String(value).length > 140) throw new Error('QuotaExceededError')
+      quotaValues.set(key, String(value))
+    },
+    removeItem: (key) => quotaValues.delete(key),
+  }
+  const guarded = createColumnWidthMemory({ storage: quotaStorage, now: () => 1000 })
+  assert.equal(guarded.write('a', [200, 300], { columns: 2, signature: 'x' }), true)
+  assert.equal(guarded.write('very-long-second-key-that-exceeds-quota', [220, 280], { columns: 2, signature: 'y' }), false)
+  assert.deepEqual(guarded.read('a', { columns: 2, signature: 'x' }), [200, 300])
+  assert.equal(guarded.read('very-long-second-key-that-exceeds-quota', { columns: 2, signature: 'y' }), null)
+})

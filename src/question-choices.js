@@ -56,23 +56,23 @@
 // The module is a pure ESM source: no DOM, no state. `scripts/build.mjs` bundles
 // it into `client.js`; `src/client-entry.js` owns the `<style>` element.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 
 /** The question composer frame: DSH tags it with the pending batch key. */
-export const QUESTION_COMPOSER = '[data-question-key]'
+export const QUESTION_COMPOSER = DSH_ANCHORS.questionKey
 
 /** One choice row inside the composer. */
-export const QUESTION_OPTION_ROW = `${QUESTION_COMPOSER} [data-option-row]`
+export const QUESTION_OPTION_ROW = `${QUESTION_COMPOSER} ${DSH_ANCHORS.questionOptionRow}`
 
 /** The multi-select box (its `::before` is the visible 14px square). */
-export const QUESTION_CHECKBOX = `${QUESTION_COMPOSER} [class*="_checkbox"]`
+export const QUESTION_CHECKBOX = `${QUESTION_COMPOSER} ${DSH_ANCHORS.checkbox}`
 
 /** The checked box: DSH adds the `checkboxChecked` local-name class. */
-export const QUESTION_CHECKBOX_CHECKED = `${QUESTION_COMPOSER} [class*="_checkboxChecked"]`
+export const QUESTION_CHECKBOX_CHECKED = `${QUESTION_COMPOSER} ${DSH_ANCHORS.checkboxChecked}`
 
 /** A box whose row is hovered: its hairline previews the accent fill. */
-export const QUESTION_CHECKBOX_HOVER = `${QUESTION_OPTION_ROW}:hover [class*="_checkbox"]`
+export const QUESTION_CHECKBOX_HOVER = `${QUESTION_OPTION_ROW}:hover ${DSH_ANCHORS.checkbox}`
 
 /**
  * One variant's accent pair for the checked box: the interaction accent fill and
@@ -98,68 +98,37 @@ export function questionChoiceRole (scheme, strength) {
  * @returns {Record<string, { fill: string, ink: string }>}
  */
 export function questionChoiceRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = questionChoiceRole(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(questionChoiceRole)
 }
 
-/**
- * The variant scope: the strength attribute the token layer writes on `<html>`
- * plus DSH's own dark-theme flag on <body> — the pattern every always-on sheet
- * uses (`src/turn-rail.js`, `src/running-title.js`). The color-mode attribute is
- * deliberately NOT part of it: this is interactive chrome, not markdown content,
- * and gating it would make the box the only chrome sheet that stops being painted
- * if that anchor ever goes away (2026-11-15 review).
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const FILL_VAR = '--everforest-question-choice-fill'
+const INK_VAR = '--everforest-question-choice-ink'
+
+/** Rules emitted once for the question composer checkboxes. */
+export const QUESTION_CHOICE_SHARED_RULES = 3
 
 /**
- * One variant's three rules, in cascade order: checked ink → checked fill → the
- * hover preview. The hover rule comes last but only moves `border-color`, so a
- * checked box (border already the fill) keeps its look.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ fill: string, ink: string }} roles
- * @returns {string}
- */
-function questionChoiceVariantRules (scheme, strength, roles) {
-  const scope = scopeFor(scheme, strength)
-  return [
-    `${scope} ${QUESTION_CHECKBOX_CHECKED} {
-  color: ${roles.ink};
-}`,
-    `${scope} ${QUESTION_CHECKBOX_CHECKED}::before {
-  border-color: ${roles.fill};
-  background: ${roles.fill};
-}`,
-    `${scope} ${QUESTION_CHECKBOX_HOVER}::before {
-  border-color: ${roles.fill};
-}`
-  ].join('\n\n')
-}
-
-/** Rules emitted per variant (asserted by the unit tests). */
-export const QUESTION_CHOICE_RULES_PER_VARIANT = 3
-
-/**
- * The complete multi-select checkbox stylesheet: six variants × three rules.
+ * The complete multi-select checkbox stylesheet: six variant variable blocks +
+ * three shared rules in cascade order (checked ink → checked fill → hover).
  * @returns {string}
  */
 export function questionChoiceStyles () {
   const roles = questionChoiceRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      questionChoiceVariantRules(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = variantVarBlocks(roles, (role) => [
+    [FILL_VAR, role.fill],
+    [INK_VAR, role.ink],
+  ])
+  return [
+    ...vars,
+    cssRule(`${CHROME_SCOPE} ${QUESTION_CHECKBOX_CHECKED}`, [
+      ['color', `var(${INK_VAR})`],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${QUESTION_CHECKBOX_CHECKED}::before`, [
+      ['border-color', `var(${FILL_VAR})`],
+      ['background', `var(${FILL_VAR})`],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${QUESTION_CHECKBOX_HOVER}::before`, [
+      ['border-color', `var(${FILL_VAR})`],
+    ]),
+  ].join('\n\n')
 }

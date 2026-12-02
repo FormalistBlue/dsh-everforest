@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE } from '../src/css-utils.js'
 import { contrastRatio, labLightness, mix } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -112,10 +113,10 @@ test('the step ink keeps the documented contrast floors, per scheme', () => {
   assert.equal(WORK_STEP_LIGHT_CONTRAST, 3.5)
 })
 
-test('the sheet emits one rule per variant for the rows, header, summary and expanded body', () => {
+test('the sheet emits variant variables and one shared rule for the rows, header, summary and expanded body', () => {
   const css = workStepStyles()
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length)
+  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length + 1)
   assert.equal(WORK_STEP_ROW, '[data-chat-flow-key] [data-disclosure-row]')
   assert.equal(WORK_STEP_GROUP_HEADER, '[data-chat-flow-key] [data-process-activity]')
   assert.equal(WORK_STEP_FOLD_SUMMARY, '[data-chat-flow-key] [data-turn-process]')
@@ -124,15 +125,17 @@ test('the sheet emits one rule per variant for the rows, header, summary and exp
     for (const strength of STRENGTHS) {
       const variant = `${scheme}-${strength}`
       const scope = scopeOf(scheme, strength)
-      const rule = rules.find((entry) => entry.startsWith(`${scope} ${WORK_STEP_ROW},`))
-      assert.ok(rule, `missing rule for ${variant}`)
-      assert.ok(rule.includes(`${scope} ${WORK_STEP_GROUP_HEADER},`), `${variant}: the group header must be re-inked`)
-      assert.ok(rule.includes(`${scope} ${WORK_STEP_FOLD_SUMMARY},`), `${variant}: the fold summary must be re-inked`)
-      assert.ok(rule.includes(`${scope} ${WORK_STEP_EXPANDED_BODY} {`), `${variant}: the expanded reasoning body must be re-inked`)
-      assert.ok(rule.includes(`color: ${EXPECTED[variant]}`), `${variant}: wrong colour`)
-      assert.equal(rule.match(new RegExp(scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')).length, 4, `${variant}: each selector carries the scope once`)
+      const vars = rules.find((entry) => entry.startsWith(`${scope} {`))
+      assert.ok(vars, `missing variable block for ${variant}`)
+      assert.ok(vars.includes(`--everforest-work-step-ink: ${EXPECTED[variant]};`), `${variant}: wrong colour`)
     }
   }
+  const rule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORK_STEP_ROW},`))
+  assert.ok(rule, 'missing shared work-step rule')
+  assert.ok(rule.includes(`${CHROME_SCOPE} ${WORK_STEP_GROUP_HEADER},`), 'the group header must be re-inked')
+  assert.ok(rule.includes(`${CHROME_SCOPE} ${WORK_STEP_FOLD_SUMMARY},`), 'the fold summary must be re-inked')
+  assert.ok(rule.includes(`${CHROME_SCOPE} ${WORK_STEP_EXPANDED_BODY} {`), 'the expanded reasoning body must be re-inked')
+  assert.ok(rule.includes('color: var(--everforest-work-step-ink);'))
 })
 
 test('the selectors use DSH layout contracts, never the hashed module prefix', () => {

@@ -47,8 +47,8 @@
 // plus the real `svg[data-state="ongoing"]` markup — never the hashed
 // CSS-module class.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, SCHEMES, resolvePalette } from './palette.js'
+import { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } from './css-utils.js'
 import { RUNNING_SESSION_ROW } from './running-title.js'
 
 /**
@@ -59,8 +59,8 @@ import { RUNNING_SESSION_ROW } from './running-title.js'
  */
 export const RUNNING_SPINNER = `${RUNNING_SESSION_ROW} svg[data-state="ongoing"]`
 
-/** One rule per variant: a single `color` declaration. */
-export const RUNNING_SPINNER_RULES_PER_VARIANT = 1
+/** One rule per scheme: a single `color` declaration (the ink is strength-invariant). */
+export const RUNNING_SPINNER_RULES_PER_SCHEME = 1
 
 /**
  * Measured floor of the light schemes: the text green on the cream sidebar is
@@ -100,49 +100,20 @@ function runningSpinnerFor (scheme, strength) {
  * @returns {Record<string, string>} keyed `light-hard` … `dark-soft`.
  */
 export function runningSpinnerRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = runningSpinnerFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(runningSpinnerFor)
 }
 
 /**
- * The scope of one variant: the strength attribute the token layer writes on
- * `<html>` plus DSH's own dark-theme flag on `<body>`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
-
-/**
- * One variant's rule: the ink only. The two circles already paint themselves
- * with `stroke: currentColor`, so the inherited colour is the whole change; the
- * track keeps DSH's own 25% opacity and the arc keeps its dash animation.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} ink opaque `#RRGGBB`.
- * @returns {string}
- */
-function runningSpinnerRule (scheme, strength, ink) {
-  return `${scopeFor(scheme, strength)} ${RUNNING_SPINNER} {\n  color: ${ink};\n}`
-}
-
-/**
- * The complete running-spinner stylesheet: six variants × one rule.
+ * The complete running-spinner stylesheet: two scheme rules (one per scheme,
+ * since the text green is shared across `hard` / `medium` / `soft`).
  * @returns {string}
  */
 export function runningSpinnerStyles () {
   const roles = runningSpinnerRoles()
   return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      runningSpinnerRule(scheme, strength, roles[`${scheme}-${strength}`])))
+    .map((scheme) => cssRule(
+      `${schemeScope(scheme)} ${RUNNING_SPINNER}`,
+      [['color', schemeRoleFor(roles, scheme)]]
+    ))
     .join('\n\n')
 }

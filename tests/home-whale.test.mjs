@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { schemeScope } from '../src/css-utils.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import {
   HOME_WHALE_CANVAS,
@@ -62,47 +63,34 @@ test('the colours are the palette text green, untouched', () => {
   }
 })
 
-test('the sheet emits one rule per variant that cancels the grayscale and re-inks both fills', () => {
+test('the sheet emits one rule per scheme that cancels the grayscale and re-inks both fills', () => {
   const css = homeWhaleStyles()
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length)
+  assert.equal(rules.length, SCHEMES.length)
   assert.equal(HOME_WHALE_CANVAS, 'canvas[data-home-whale]')
   assert.equal(HOME_WHALE_CODE_INK, '--home-whale-code-ink')
   for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const scope = scopeOf(scheme, strength)
-      const rule = rules.find((entry) => entry.startsWith(`${scope} ${HOME_WHALE_CANVAS} {`))
-      assert.ok(rule, `missing rule for ${variant}`)
-      assert.ok(rule.includes('filter: none;'), `${variant}: the official grayscale must be cancelled`)
-      assert.ok(rule.includes(`opacity: ${HOME_WHALE_OPACITY};`), `${variant}: the raised layer opacity is missing`)
-      assert.ok(rule.includes(`color: ${EXPECTED[variant]};`), `${variant}: the dot fill ink is wrong`)
-      assert.ok(
-        rule.includes(`${HOME_WHALE_CODE_INK}: ${EXPECTED[variant]};`),
-        `${variant}: the code-letter ink is wrong`
-      )
-      assert.equal(
-        rule.match(new RegExp(scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')).length,
-        1,
-        `${variant}: the scope must appear exactly once`
-      )
-    }
+    const scope = schemeScope(scheme)
+    const rule = rules.find((entry) => entry.startsWith(`${scope} ${HOME_WHALE_CANVAS} {`))
+    const expected = EXPECTED[`${scheme}-hard`]
+    assert.ok(rule, `missing rule for ${scheme}`)
+    assert.ok(rule.includes('filter: none;'), `${scheme}: the official grayscale must be cancelled`)
+    assert.ok(rule.includes(`opacity: ${HOME_WHALE_OPACITY};`), `${scheme}: the raised layer opacity is missing`)
+    assert.ok(rule.includes(`color: ${expected};`), `${scheme}: the dot fill ink is wrong`)
+    assert.ok(rule.includes(`${HOME_WHALE_CODE_INK}: ${expected};`), `${scheme}: the code-letter ink is wrong`)
   }
 })
 
 test('the sheet raises the layer opacity from the official 0.18 to the approved 0.3', () => {
   const css = homeWhaleStyles()
-  // Both values are pinned as literals: the official baseline is documentation,
-  // the theme's value is what the user approved ("有点太淡了，稍微把透明度调高一点
-  // 试试"). A colour edit must not silently drift either one.
   assert.equal(HOME_WHALE_OFFICIAL_OPACITY, 0.18)
   assert.equal(HOME_WHALE_OPACITY, 0.3)
   assert.ok(HOME_WHALE_OPACITY > HOME_WHALE_OFFICIAL_OPACITY, 'the theme must be more present than the official layer')
   assert.ok(HOME_WHALE_OPACITY < 0.5, 'the whale must stay a background texture, not a foreground layer')
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length)
+  assert.equal(rules.length, SCHEMES.length)
   for (const rule of rules) {
-    assert.ok(rule.includes(`opacity: ${HOME_WHALE_OPACITY};`), 'every variant must carry the raised opacity')
+    assert.ok(rule.includes(`opacity: ${HOME_WHALE_OPACITY};`), 'every scheme must carry the raised opacity')
   }
   assert.ok(!/animation|transition|transform|width|height|inset/i.test(css))
 })

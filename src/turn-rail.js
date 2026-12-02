@@ -47,11 +47,11 @@
 // Always-on and independent of the color mode: this is navigation chrome, not
 // markdown content.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } from './css-utils.js'
 
 /** The conversation scroll body DSH tags; every chat view renders inside it. */
-export const TURN_RAIL_ROOT = '[data-conversation-scroll] nav'
+export const TURN_RAIL_ROOT = `${DSH_ANCHORS.conversationScroll} nav`
 
 /** One turn mark: a button carrying the virtualiser index DSH sets. */
 export const TURN_RAIL_MARK = `${TURN_RAIL_ROOT} button[data-index]`
@@ -66,10 +66,10 @@ export const TURN_RAIL_MARK_HOVER = `${TURN_RAIL_MARK}:hover`
 export const TURN_RAIL_MARK_FOCUS = `${TURN_RAIL_MARK}:focus-visible`
 
 /** The running turn: DSH adds its `markBusy` class (hashed prefix, stable name). */
-export const TURN_RAIL_MARK_BUSY = `${TURN_RAIL_MARK}[class*="markBusy"]`
+export const TURN_RAIL_MARK_BUSY = `${TURN_RAIL_MARK}${DSH_ANCHORS.turnMarkBusy}`
 
 /** A turn whose history is not loaded yet: DSH dims and shortens it. */
-export const TURN_RAIL_MARK_UNLOADED = `${TURN_RAIL_MARK}[class*="markUnloaded"]`
+export const TURN_RAIL_MARK_UNLOADED = `${TURN_RAIL_MARK}${DSH_ANCHORS.turnMarkUnloaded}`
 
 /** Bar geometry chosen by the 2026-11-15 scheme-D demo. */
 export const TURN_RAIL_BAR_HEIGHT = 3
@@ -112,46 +112,26 @@ function turnRailRolesFor (scheme, strength) {
  * @returns {Record<string, { active: string, hover: string }>}
  */
 export function turnRailRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = turnRailRolesFor(scheme, strength)
-    }
-  }
-  return roles
-}
-
-/**
- * The variant scope, shared by every rule of one scheme + strength.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function turnRailScope (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
+  return buildVariantRoles(turnRailRolesFor)
 }
 
 /** `translateY(-50%)` keeps DSH's vertical centring inside the 10px hit row. */
 const CENTER = 'translateY(-50%)'
 
+/** Custom properties emitted per scheme (`light` / `dark`) for the rail inks. */
+const ACTIVE_VAR = '--everforest-turn-rail-active'
+const HOVER_VAR = '--everforest-turn-rail-hover'
+
 /**
- * One variant's rules, in cascade order: geometry → unloaded → hover → focus →
- * current → busy. The order matters: `:hover` and `[aria-current="true"]` tie on
- * specificity, so the current-turn rule must come last to win while hovered, and
- * the focus rule sits between them to restore the full-length bar.
- *
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ active: string, hover: string }} roles
+ * The six shared rules, in cascade order: geometry → unloaded → hover → focus →
+ * current → busy. Colours come from the scheme custom properties above so pure
+ * geometry and state rules are emitted once instead of six times.
  * @returns {string[]}
  */
-function turnRailVariantRules (scheme, strength, roles) {
-  const scope = turnRailScope(scheme, strength)
+function turnRailBaseRules () {
   const transition = `transition: transform ${TURN_RAIL_TRANSITION_MS}ms ${TURN_RAIL_EASE}, background-color ${TURN_RAIL_TRANSITION_MS}ms ${TURN_RAIL_EASE};`
   return [
-    `${scope} ${TURN_RAIL_MARK}::before {
+    `${CHROME_SCOPE} ${TURN_RAIL_MARK}::before {
   width: ${TURN_RAIL_BAR_WIDTH}px;
   height: ${TURN_RAIL_BAR_HEIGHT}px;
   border-radius: ${TURN_RAIL_BAR_RADIUS}px;
@@ -159,22 +139,22 @@ function turnRailVariantRules (scheme, strength, roles) {
   transform: ${CENTER} scaleX(${TURN_RAIL_REST_SCALE});
   ${transition}
 }`,
-    `${scope} ${TURN_RAIL_MARK_UNLOADED}::before {
+    `${CHROME_SCOPE} ${TURN_RAIL_MARK_UNLOADED}::before {
   opacity: ${TURN_RAIL_UNLOADED_OPACITY};
   transform: ${CENTER} scaleX(${TURN_RAIL_UNLOADED_SCALE});
 }`,
-    `${scope} ${TURN_RAIL_MARK_HOVER}::before {
-  background: ${roles.hover};
+    `${CHROME_SCOPE} ${TURN_RAIL_MARK_HOVER}::before {
+  background: var(${HOVER_VAR});
   transform: ${CENTER} scaleX(${TURN_RAIL_HOVER_SCALE});
 }`,
-    `${scope} ${TURN_RAIL_MARK_FOCUS}::before {
+    `${CHROME_SCOPE} ${TURN_RAIL_MARK_FOCUS}::before {
   transform: ${CENTER} scaleX(1);
 }`,
-    `${scope} ${TURN_RAIL_MARK_ACTIVE}::before {
-  background: ${roles.active};
+    `${CHROME_SCOPE} ${TURN_RAIL_MARK_ACTIVE}::before {
+  background: var(${ACTIVE_VAR});
   transform: ${CENTER} scaleX(1);
 }`,
-    `${scope} ${TURN_RAIL_MARK_BUSY}::before {
+    `${CHROME_SCOPE} ${TURN_RAIL_MARK_BUSY}::before {
   animation: ${TURN_RAIL_BUSY_KEYFRAMES} ${TURN_RAIL_BUSY_MS}ms ${TURN_RAIL_BUSY_EASE} infinite;
 }`
   ]
@@ -187,56 +167,39 @@ const TURN_RAIL_KEYFRAMES_RULE = `@keyframes ${TURN_RAIL_BUSY_KEYFRAMES} {
 }`
 
 /**
- * Restore the user's reduced-motion preference, which DSH's own block cannot do
- * for these rules (our selectors are more specific than `.SNx2jG_mark:before`).
- *
- * The block has to repeat the variant's **full scope**, exactly like the
- * `@supports` / `@media` pair in `src/running-title.js`: a bare
- * `[data-conversation-scroll] nav button[data-index]::before` is two classes and
- * three elements, while the rules it has to cancel are four classes and four
- * elements. The unscoped version this sheet shipped first therefore stayed in
- * the cascade without ever winning — verified in Chromium with
- * `prefers-reduced-motion: reduce` emulated (the 1.7s breath and the 240ms
- * transition kept running), 2026-11-15 review.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
+ * Restore the user's reduced-motion preference with the exact same specificity
+ * as the transition / animation rules above, so source order cancels them in
+ * one shared block.
  * @returns {string}
  */
-function turnRailReducedMotionRule (scheme, strength) {
-  const scope = turnRailScope(scheme, strength)
+function turnRailReducedMotionRule () {
   return `@media (prefers-reduced-motion: reduce) {
-  ${scope} ${TURN_RAIL_MARK}::before { transition: none; }
-  ${scope} ${TURN_RAIL_MARK_BUSY}::before { animation: none; }
+  ${CHROME_SCOPE} ${TURN_RAIL_MARK}::before { transition: none; }
+  ${CHROME_SCOPE} ${TURN_RAIL_MARK_BUSY}::before { animation: none; }
 }`
 }
 
 /**
- * The complete turn-navigator stylesheet: six variants × six rules, then the
- * breathing keyframes and one reduced-motion block per variant (each scoped like
- * the rules it cancels, see `turnRailReducedMotionRule`).
+ * The complete turn-navigator stylesheet: two scheme variable blocks + six
+ * shared rules + the breathing keyframes + one reduced-motion block.
  * @returns {string}
  */
 export function turnRailStyles () {
   const roles = turnRailRoles()
-  const rules = []
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      rules.push(...turnRailVariantRules(scheme, strength, roles[`${scheme}-${strength}`]))
-    }
-  }
-  rules.push(TURN_RAIL_KEYFRAMES_RULE)
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) rules.push(turnRailReducedMotionRule(scheme, strength))
-  }
-  return rules.join('\n\n')
+  const vars = schemeVarBlocks(roles, (role) => [
+    [ACTIVE_VAR, role.active],
+    [HOVER_VAR, role.hover],
+  ])
+  return [
+    ...vars,
+    ...turnRailBaseRules(),
+    TURN_RAIL_KEYFRAMES_RULE,
+    turnRailReducedMotionRule(),
+  ].join('\n\n')
 }
 
-/**
- * The number of CSS rules the sheet emits per variant (asserted by the unit
- * tests); the reduced-motion blocks are emitted per variant as well, after the
- * keyframes.
- */
-export const TURN_RAIL_RULES_PER_VARIANT = 6
+/** Number of base/state rules emitted once for the rail. */
+export const TURN_RAIL_SHARED_RULES = 6
 
-/** The number of reduced-motion blocks the sheet emits per variant. */
-export const TURN_RAIL_REDUCED_MOTION_PER_VARIANT = 1
+/** Number of reduced-motion blocks emitted for the rail. */
+export const TURN_RAIL_REDUCED_MOTION_BLOCKS = 1

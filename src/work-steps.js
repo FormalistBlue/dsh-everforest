@@ -63,15 +63,15 @@
 // markdown content styling (the same bucket as `src/chat-bubble.js`). The token
 // layer is untouched.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 import { mix } from './color.js'
 
 /** One work-step row of the chat flow (`DisclosureRow`). */
-export const WORK_STEP_ROW = '[data-chat-flow-key] [data-disclosure-row]'
+export const WORK_STEP_ROW = `${DSH_ANCHORS.chatFlowKey} ${DSH_ANCHORS.disclosureRow}`
 
 /** The collapsible header of a grouped work-step run. */
-export const WORK_STEP_GROUP_HEADER = '[data-chat-flow-key] [data-process-activity]'
+export const WORK_STEP_GROUP_HEADER = `${DSH_ANCHORS.chatFlowKey} ${DSH_ANCHORS.processActivity}`
 
 /**
  * The settled turn's process summary row ("用时 … · 已调用工具 …", the disclosure
@@ -79,14 +79,14 @@ export const WORK_STEP_GROUP_HEADER = '[data-chat-flow-key] [data-process-activi
  * `label-tertiary` as well, so it would otherwise stay faint next to the
  * recoloured rows and the group header.
  */
-export const WORK_STEP_FOLD_SUMMARY = '[data-chat-flow-key] [data-turn-process]'
+export const WORK_STEP_FOLD_SUMMARY = `${DSH_ANCHORS.chatFlowKey} ${DSH_ANCHORS.turnProcess}`
 
 /**
  * The expanded reasoning body (the compact markdown variant). It carries its own
  * `label-tertiary`; without a rule it would stay faint under a recoloured
  * "思考" row (2026-11-10 follow-up: "包括展开的内容的文字颜色，也同样处理").
  */
-export const WORK_STEP_EXPANDED_BODY = '[data-chat-flow-key] [data-markdown-variant="compact"]'
+export const WORK_STEP_EXPANDED_BODY = `${DSH_ANCHORS.chatFlowKey} ${DSH_ANCHORS.compactMarkdown}`
 
 /**
  * How far the work-step ink is mixed from the scheme foreground `fg` toward the
@@ -128,57 +128,29 @@ function workStepInkFor (scheme, strength) {
  * @returns {Record<string, string>} keyed `light-hard` … `dark-soft`.
  */
 export function workStepRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = workStepInkFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(workStepInkFor)
 }
 
-/**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body> — the same pattern as
- * `src/workspace-labels.js` and `src/hero-title.js`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const INK_VAR = '--everforest-work-step-ink'
 
 /**
- * One variant's rule: the step row, the group header, the turn's fold summary
- * and the expanded reasoning body on the dimmed text ink.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} ink
- * @returns {string}
- */
-function workStepRule (scheme, strength, ink) {
-  const scope = scopeFor(scheme, strength)
-  return [
-    `${scope} ${WORK_STEP_ROW},`,
-    `${scope} ${WORK_STEP_GROUP_HEADER},`,
-    `${scope} ${WORK_STEP_FOLD_SUMMARY},`,
-    `${scope} ${WORK_STEP_EXPANDED_BODY} {`,
-    `  color: ${ink};`,
-    '}'
-  ].join('\n')
-}
-
-/**
- * The complete work-step ink stylesheet (six rules).
+ * The complete work-step ink stylesheet: six variant variable blocks + one
+ * shared rule covering the rows, group header, fold summary and expanded body.
  * @returns {string}
  */
 export function workStepStyles () {
   const roles = workStepRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      workStepRule(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = variantVarBlocks(roles, (ink) => [[INK_VAR, ink]])
+  return [
+    ...vars,
+    cssRule(
+      [
+        `${CHROME_SCOPE} ${WORK_STEP_ROW}`,
+        `${CHROME_SCOPE} ${WORK_STEP_GROUP_HEADER}`,
+        `${CHROME_SCOPE} ${WORK_STEP_FOLD_SUMMARY}`,
+        `${CHROME_SCOPE} ${WORK_STEP_EXPANDED_BODY}`,
+      ],
+      [['color', `var(${INK_VAR})`]]
+    ),
+  ].join('\n\n')
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE } from '../src/css-utils.js'
 import { contrastRatio } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import {
@@ -103,41 +104,37 @@ test('the conversation title is left to DSH, not painted by this sheet', () => {
   assert.ok(!css.includes('projectText'), 'folder names are `dsh-everforest/workspace-labels`, not part of this sheet')
 })
 
-test('the sheet emits two rules per variant with the stable menu hooks', () => {
+test('the sheet emits variant variables and two shared rules with the stable menu hooks', () => {
   const css = uiAccentStyles()
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * 2)
+  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length + 2)
   assert.equal(MENU_SELECTED, '[role="menu"] [role="menuitem"][class*="selected"]')
   assert.equal(MENU_SELECTED_RADIO, '[role="menu"] [role="menuitemradio"][aria-checked="true"]')
   assert.equal(MENU_CHECK, `${MENU_SELECTED} [class*="check"]`)
   assert.equal(MENU_CHECK_RADIO, `${MENU_SELECTED_RADIO} [class*="check"]`)
-  // 0.2.2-rc.2 dropped DSH's separate `selectedFill` child: the selected row now
-  // paints its own background, so a fill rule would match nothing.
   assert.ok(!css.includes('selectedFill'), 'the selectedFill rule must be gone')
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
       const variant = `${scheme}-${strength}`
       const scope = scopeOf(scheme, strength)
-      const selected = rules.find((rule) => rule.startsWith(`${scope} ${MENU_SELECTED},`))
-      assert.ok(selected, `${variant}: missing the selected-item rule`)
-      assert.ok(selected.includes(`background: ${EXPECTED_FILL[variant]}`), `${variant}: wrong selected fill`)
-      assert.ok(selected.includes(`color: ${EXPECTED_INK[variant]}`), `${variant}: wrong selected ink`)
-      assert.ok(selected.includes(MENU_SELECTED_RADIO), `${variant}: radio options must be covered`)
-      // The option's icon / secondary text restate their own colour tokens, so
-      // the band ink has to be written onto those tokens too (2026-11-08 user
-      // report: the selected workspace icon and the selected mode text).
-      for (const token of MENU_INK_TOKENS) {
-        assert.ok(
-          selected.includes(`${token}: ${EXPECTED_INK[variant]}`),
-          `${variant}: ${token} must resolve to the band ink`
-        )
-      }
-      const checks = rules.find((rule) => rule.startsWith(`${scope} ${MENU_CHECK},`))
-      assert.ok(checks, `${variant}: missing the selected-check rule`)
-      assert.ok(checks.includes(`color: ${EXPECTED_INK[variant]}`), `${variant}: check must use the canvas ink`)
-      assert.ok(checks.includes(MENU_CHECK_RADIO), `${variant}: radio checks must be covered`)
+      const vars = rules.find((rule) => rule.startsWith(`${scope} {`))
+      assert.ok(vars, `${variant}: missing variant variable block`)
+      assert.ok(vars.includes(`--everforest-menu-selected-fill: ${EXPECTED_FILL[variant]};`), `${variant}: fill var`)
+      assert.ok(vars.includes(`--everforest-menu-selected-ink: ${EXPECTED_INK[variant]};`), `${variant}: ink var`)
     }
   }
+  const selected = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${MENU_SELECTED},`))
+  assert.ok(selected, 'missing the selected-item rule')
+  assert.ok(selected.includes('background: var(--everforest-menu-selected-fill);'))
+  assert.ok(selected.includes('color: var(--everforest-menu-selected-ink);'))
+  assert.ok(selected.includes(MENU_SELECTED_RADIO))
+  for (const token of MENU_INK_TOKENS) {
+    assert.ok(selected.includes(`${token}: var(--everforest-menu-selected-ink);`), `${token} must resolve to the band ink`)
+  }
+  const checks = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${MENU_CHECK},`))
+  assert.ok(checks, 'missing the selected-check rule')
+  assert.ok(checks.includes('color: var(--everforest-menu-selected-ink);'))
+  assert.ok(checks.includes(MENU_CHECK_RADIO))
 })
 
 test('the option ink tokens are pinned and only redeclared on the selected option', () => {

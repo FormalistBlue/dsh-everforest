@@ -306,3 +306,53 @@ test('dispose removes the inline inset and cancels the frame loop', () => {
   assert.equal(insetOf(wrapper), null, 'the wrapper is back on the stylesheet resting inset')
   assert.doesNotThrow(() => harness.frame(80))
 })
+
+test('pointermove caches ancestry lookups for repeated moves over the same target', () => {
+  const harness = makeHarness()
+  const wrapper = makeWrapper()
+  let wrapperClosestCalls = 0
+  const baseWrapperClosest = wrapper.closest
+  wrapper.closest = (selector) => {
+    wrapperClosestCalls += 1
+    return baseWrapperClosest(selector)
+  }
+  let outsideClosestCalls = 0
+  const outsideTarget = {
+    closest: () => {
+      outsideClosestCalls += 1
+      return null
+    }
+  }
+  let insideClosestCalls = 0
+  const insideTarget = {
+    closest: (selector) => {
+      insideClosestCalls += 1
+      return selector === '[class*="tableScroll"]' ? wrapper : null
+    }
+  }
+  const dispose = installTableScrollbarHover({ document: harness.document, window: harness.window })
+
+  // Continuous movement over a non-table element resolves `closest` once.
+  for (let x = 10; x < 15; x += 1) {
+    harness.dispatch('pointermove', { target: outsideTarget, clientX: x, clientY: 50, pointerType: 'mouse' })
+  }
+  assert.equal(outsideClosestCalls, 1)
+
+  // Moving inside the same table target walks `closest` once, while still
+  // tracking live pointer coordinates onto and off the scrollbar.
+  harness.dispatch('pointermove', { target: insideTarget, clientX: 200, clientY: 195, pointerType: 'mouse' })
+  harness.frame(SCROLLBAR_GROW_MS)
+  assert.equal(insetOf(wrapper), HOVER_SCROLLBAR_INSET)
+
+  harness.dispatch('pointermove', { target: insideTarget, clientX: 220, clientY: 100, pointerType: 'mouse' })
+  harness.frame(SCROLLBAR_GROW_MS)
+  assert.equal(insetOf(wrapper), null)
+  assert.equal(insideClosestCalls, 1)
+  assert.equal(wrapperClosestCalls, 1)
+
+  // Leaving the document clears the cached target so nothing is retained.
+  harness.dispatch('pointerleave', {})
+  harness.dispatch('pointermove', { target: outsideTarget, clientX: 10, clientY: 50, pointerType: 'mouse' })
+  assert.equal(outsideClosestCalls, 2)
+  dispose()
+})

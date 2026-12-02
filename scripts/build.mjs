@@ -31,9 +31,10 @@
  * verifies the production artifact and refuses a checked-in dev build.
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { Script } from 'node:vm'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const OUT = join(ROOT, 'client.js')
@@ -45,6 +46,7 @@ const SOURCES = [
   'color.js',
   'tokens.js',
   'color-mode.js',
+  'css-utils.js',
   'colwidth-store.js',
   'table-resize.js',
   'table-scrollbar.js',
@@ -83,6 +85,368 @@ const DEV_SOURCES = [
   'dev-panel.js',
   'client-entry.js',
 ]
+
+/** Host-only modules under `src/` that are intentionally excluded from `client.js`. */
+const HOST_ONLY_SOURCES = [
+  'host-config.js',
+]
+
+/** Keywords after which a `/` token starts a RegExp literal rather than division. */
+const REGEX_PRECEDING_KEYWORDS = new Set([
+  'await', 'case', 'delete', 'do', 'else', 'in', 'instanceof',
+  'new', 'of', 'return', 'throw', 'typeof', 'void', 'yield',
+])
+
+/** Control keywords whose parenthesised header `(...)` may precede a RegExp literal. */
+const CONTROL_PAREN_KEYWORDS = new Set(['if', 'while', 'for', 'with'])
+
+/** Characters that may appear on either side of a stripped block comment and require a space separator. */
+function isWordOrSign(char) {
+  return char !== '' && /[A-Za-z0-9_$+-]/.test(char)
+}
+
+/**
+ * Strip JavaScript comments (`//` and `/* ... *\/`) using a minimal lexer that
+ * respects strings, template literals (including nested `${...}` expressions)
+ * and RegExp literals, while preserving line numbers and recording which line
+ * numbers start inside a template literal.
+ *
+ * @param {string} name - file name for diagnostics.
+ * @param {string} source - JS source text.
+ * @returns {{ code: string, templateLines: Set<number> }}
+ */
+export function scanSource(name, source) {
+  const normalized = source.replace(/\r\n/g, '\n')
+  const out = []
+  const templateLines = new Set()
+  const templateBraceDepths = []
+  const parenControlStack = []
+
+  let line = 0
+  let index = 0
+  let lastKind = 'expr-start' // 'expr-start' | 'value' | 'keyword-expr' | 'control-keyword' | 'control-paren-close'
+  let lastEmitted = ''
+
+  const emit = (text) => {
+    out.push(text)
+    if (text.length > 0) lastEmitted = text[text.length - 1]
+  }
+
+  const scanTemplateChunk = () => {
+    while (index < normalized.length) {
+      const char = normalized[index]
+      if (char === '\\') {
+        const next = normalized[index + 1] ?? ''
+        emit(char + next)
+        if (next === '\n') {
+          line += 1
+          templateLines.add(line)
+        }
+        index += next === '' ? 1 : 2
+        continue
+      }
+      if (char === '`') {
+        emit(char)
+        index += 1
+        lastKind = 'value'
+        return
+      }
+      if (char === '$' && normalized[index + 1] === '{') {
+        emit('${')
+        index += 2
+        templateBraceDepths.push(0)
+        lastKind = 'expr-start'
+        return
+      }
+      emit(char)
+      if (char === '\n') {
+        line += 1
+        templateLines.add(line)
+      }
+      index += 1
+    }
+    fail(`src/${name}: unterminated template literal`)
+  }
+
+  while (index < normalized.length) {
+    const char = normalized[index]
+    const next = normalized[index + 1] ?? ''
+
+    // Whitespace
+    if (char === ' ' || char === '\t' || char === '\r' || char === '\n') {
+      emit(char)
+      if (char === '\n') line += 1
+      index += 1
+      continue
+    }
+
+    // Single-line comment
+    if (char === '/' && next === '/') {
+      index += 2
+      while (index < normalized.length && normalized[index] !== '\n') index += 1
+      continue
+    }
+
+    // Multi-line comment
+    if (char === '/' && next === '*') {
+      const startLine = line + 1
+      index += 2
+      let newlines = 0
+      let closed = false
+      while (index < normalized.length) {
+        if (normalized[index] === '*' && normalized[index + 1] === '/') {
+          index += 2
+          closed = true
+          break
+        }
+        if (normalized[index] === '\n') {
+          newlines += 1
+          line += 1
+        }
+        index += 1
+      }
+      if (!closed) fail(`src/${name}:${startLine}: unterminated block comment`)
+      if (newlines > 0) {
+        emit('\n'.repeat(newlines))
+      } else {
+        const following = normalized[index] ?? ''
+        if (isWordOrSign(lastEmitted) && isWordOrSign(following)) emit(' ')
+      }
+      continue
+    }
+
+    // String literals
+    if (char === "'" || char === '"') {
+      const quote = char
+      const startLine = line + 1
+      emit(char)
+      index += 1
+      let closed = false
+      while (index < normalized.length) {
+        const current = normalized[index]
+        if (current === '\\') {
+          const escaped = normalized[index + 1] ?? ''
+          emit(current + escaped)
+          if (escaped === '\n') line += 1
+          index += escaped === '' ? 1 : 2
+          continue
+        }
+        emit(current)
+        if (current === '\n') line += 1
+        index += 1
+        if (current === quote) {
+          closed = true
+          break
+        }
+      }
+      if (!closed) fail(`src/${name}:${startLine}: unterminated string literal`)
+      lastKind = 'value'
+      continue
+    }
+
+    // Template literal
+    if (char === '`') {
+      emit(char)
+      index += 1
+      scanTemplateChunk()
+      continue
+    }
+
+    // RegExp literal vs division
+    if (char === '/') {
+      const canRegex =
+        lastKind === 'expr-start'
+        || lastKind === 'keyword-expr'
+        || lastKind === 'control-paren-close'
+      if (canRegex) {
+        const startLine = line + 1
+        emit(char)
+        index += 1
+        let inClass = false
+        let closed = false
+        while (index < normalized.length) {
+          const current = normalized[index]
+          if (current === '\\') {
+            const escaped = normalized[index + 1] ?? ''
+            emit(current + escaped)
+            index += escaped === '' ? 1 : 2
+            continue
+          }
+          if (current === '\n') break
+          emit(current)
+          index += 1
+          if (current === '[') inClass = true
+          else if (current === ']') inClass = false
+          else if (current === '/' && !inClass) {
+            closed = true
+            break
+          }
+        }
+        if (!closed) fail(`src/${name}:${startLine}: unterminated regular expression literal`)
+        while (index < normalized.length && /[a-z]/i.test(normalized[index])) {
+          emit(normalized[index])
+          index += 1
+        }
+        lastKind = 'value'
+        continue
+      }
+      emit(char)
+      index += 1
+      lastKind = 'expr-start'
+      continue
+    }
+
+    // Identifiers and keywords
+    if (/[A-Za-z_$]/.test(char)) {
+      let end = index + 1
+      while (end < normalized.length && /[\w$]/.test(normalized[end])) end += 1
+      const word = normalized.slice(index, end)
+      emit(word)
+      index = end
+      if (CONTROL_PAREN_KEYWORDS.has(word)) lastKind = 'control-keyword'
+      else if (REGEX_PRECEDING_KEYWORDS.has(word)) lastKind = 'keyword-expr'
+      else lastKind = 'value'
+      continue
+    }
+
+    // Numbers
+    if (/[0-9]/.test(char)) {
+      let end = index + 1
+      while (end < normalized.length && /[0-9A-Za-z_.]/.test(normalized[end])) end += 1
+      emit(normalized.slice(index, end))
+      index = end
+      lastKind = 'value'
+      continue
+    }
+
+    // Template expression braces
+    if (char === '{') {
+      if (templateBraceDepths.length > 0) {
+        templateBraceDepths[templateBraceDepths.length - 1] += 1
+      }
+      emit(char)
+      index += 1
+      lastKind = 'expr-start'
+      continue
+    }
+    if (char === '}') {
+      if (templateBraceDepths.length > 0) {
+        const depth = templateBraceDepths[templateBraceDepths.length - 1]
+        if (depth === 0) {
+          templateBraceDepths.pop()
+          emit(char)
+          index += 1
+          scanTemplateChunk()
+          continue
+        }
+        templateBraceDepths[templateBraceDepths.length - 1] = depth - 1
+      }
+      emit(char)
+      index += 1
+      lastKind = 'expr-start'
+      continue
+    }
+
+    // Parentheses (track control-statement headers for regex disambiguation)
+    if (char === '(') {
+      parenControlStack.push(lastKind === 'control-keyword')
+      emit(char)
+      index += 1
+      lastKind = 'expr-start'
+      continue
+    }
+    if (char === ')') {
+      const wasControl = parenControlStack.length > 0 ? parenControlStack.pop() : false
+      emit(char)
+      index += 1
+      lastKind = wasControl ? 'control-paren-close' : 'value'
+      continue
+    }
+
+    if (char === ']') {
+      emit(char)
+      index += 1
+      lastKind = 'value'
+      continue
+    }
+
+    // Punctuation / operators
+    if ((char === '+' && next === '+') || (char === '-' && next === '-')) {
+      emit(char + next)
+      index += 2
+      lastKind = lastKind === 'value' ? 'value' : 'expr-start'
+      continue
+    }
+
+    emit(char)
+    index += 1
+    lastKind = 'expr-start'
+  }
+
+  return { code: out.join(''), templateLines }
+}
+
+/**
+ * Strip comments and collapse blank lines left behind, keeping template
+ * literal interiors untouched.
+ *
+ * @param {string} name
+ * @param {string} source
+ * @returns {string}
+ */
+export function stripComments(name, source) {
+  const { code, templateLines } = scanSource(name, source)
+  return compactBlankLines(code, templateLines)
+}
+
+/**
+ * Trim trailing spaces and collapse runs of empty lines outside template
+ * literals, so stripping comment blocks does not leave wide blank gaps.
+ *
+ * @param {string} code
+ * @param {Set<number>} templateLines
+ * @returns {string}
+ */
+function compactBlankLines(code, templateLines) {
+  const lines = code.split('\n')
+  const out = []
+  let previousBlank = true
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index]
+    if (templateLines.has(index)) {
+      out.push(raw)
+      previousBlank = false
+      continue
+    }
+    const trimmed = raw.replace(/[ \t]+$/, '')
+    if (trimmed === '') {
+      if (!previousBlank) {
+        out.push('')
+        previousBlank = true
+      }
+      continue
+    }
+    out.push(trimmed)
+    previousBlank = false
+  }
+  while (out.length > 0 && out[out.length - 1] === '') out.pop()
+  return out.join('\n')
+}
+
+/**
+ * Ensure every `.js` file under `src/` is accounted for by the production
+ * bundle, the dev bundle, or the host-only list.
+ *
+ * @param {string[]} [present] - filenames under `src/` (defaults to reading disk).
+ */
+export function verifySourceInventory(present) {
+  const files = present ?? readdirSync(join(ROOT, 'src')).filter((entry) => entry.endsWith('.js'))
+  const known = new Set([...SOURCES, ...DEV_SOURCES, ...HOST_ONLY_SOURCES])
+  const unbundled = files.filter((entry) => !known.has(entry)).sort()
+  if (unbundled.length > 0) {
+    fail(`unlisted source file(s) under src/: ${unbundled.join(', ')} (add to SOURCES, DEV_SOURCES or HOST_ONLY_SOURCES in scripts/build.mjs)`)
+  }
+}
 
 /** Lines that delimit code existing only in the development bundle. */
 const DEV_BLOCK_START = /^\s*\/\/ @dev-only:start\s*$/
@@ -199,13 +563,20 @@ const EXPORT_DECL = /^export\s+(const|let|class|function|async\s+function)\s+([A
  * @returns {{ importedModules: Array<{dependency: string, names: string[]}>, exportedNames: string[], body: string }}
  */
 export function parseModule(name, source, order, sources = SOURCES) {
-  const lines = source.split('\n')
-  const body = []
+  const { code, templateLines } = scanSource(name, source)
+  const lines = code.split('\n')
+  const bodyLines = []
+  const bodyTemplateLines = new Set()
   const importedModules = []
   const exportedNames = []
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]
     const where = `src/${name}:${index + 1}`
+    if (templateLines.has(index)) {
+      bodyTemplateLines.add(bodyLines.length)
+      bodyLines.push(line)
+      continue
+    }
     if (/^\s*import\b/.test(line)) {
       // Catch a bare package import on the statement's first line early: the
       // module table's require() is the only runtime import mechanism.
@@ -255,13 +626,13 @@ export function parseModule(name, source, order, sources = SOURCES) {
         fail(`${where}: one export per declaration; split "export ${declaration[1]} ${declaration[2]} = …, …" into separate exports`)
       }
       exportedNames.push(declaration[2])
-      body.push(line.replace(/^export\s+/, ''))
+      bodyLines.push(line.replace(/^export\s+/, ''))
       continue
     }
     if (/^\s*export\b/.test(line)) {
       fail(`${where}: export keyword must start a declaration at column 0`)
     }
-    body.push(line)
+    bodyLines.push(line)
   }
   for (const { dependency } of importedModules) {
     const dependencyOrder = sources.indexOf(dependency)
@@ -272,7 +643,11 @@ export function parseModule(name, source, order, sources = SOURCES) {
       fail(`src/${name}: import of ${dependency} must come from an earlier source (build order is ${sources.join(', ')})`)
     }
   }
-  return { importedModules, exportedNames, body: body.join('\n').replace(/\s+$/, '') }
+  return {
+    importedModules,
+    exportedNames,
+    body: compactBlankLines(bodyLines.join('\n'), bodyTemplateLines),
+  }
 }
 
 /** Stable, collision-free IIFE variable name for one module. */
@@ -291,6 +666,7 @@ function moduleVariable(order, name) {
  * @returns {string}
  */
 export function composeBundle(options = {}) {
+  verifySourceInventory()
   const useDev = options.dev === true
   const sources = useDev ? DEV_SOURCES : SOURCES
   const modules = sources.map((name, order) => ({
@@ -342,6 +718,13 @@ export function composeBundle(options = {}) {
     '',
   ].join('\n')
   const output = `${header}${chunks.join('\n')}${footer}`
+  // Parse the composed bundle in V8 before returning or writing it so any
+  // bundler / comment-stripper syntax defect fails at build time.
+  try {
+    new Script(output, { filename: 'client.js' })
+  } catch (error) {
+    fail(`composed client.js failed syntax verification: ${error.message}`)
+  }
   return output
 }
 

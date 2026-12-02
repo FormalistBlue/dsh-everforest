@@ -32,11 +32,11 @@
 // Always-on and independent of the color mode: the update dialog is chrome, not
 // markdown content.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 
 /** The update dialog body: DSH puts the update phase on this data hook. */
-export const PLUGIN_UPDATE_BODY = '[data-plugin-update]'
+export const PLUGIN_UPDATE_BODY = DSH_ANCHORS.pluginUpdate
 
 /** One update step: DSH writes `done` / `failed` / `running` / `unknown`. */
 export const UPDATE_STEP = `${PLUGIN_UPDATE_BODY} [data-state]`
@@ -103,56 +103,39 @@ function rolesFor (scheme, strength) {
  * @returns {Record<string, { green: string, red: string, ink: string, label: string }>}
  */
 export function pluginUpdateRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = rolesFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(rolesFor)
 }
 
-/**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body>.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const GREEN_VAR = '--everforest-update-green'
+const RED_VAR = '--everforest-update-red'
+const INK_VAR = '--everforest-update-ink'
+const LABEL_VAR = '--everforest-update-label'
 
 /**
- * One variant's five rules: base label ink, done label, failed label, solid
- * done badge, solid outcome glyph.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ green: string, red: string, ink: string, label: string }} roles
- * @returns {string}
- */
-function pluginUpdateRules (scheme, strength, roles) {
-  const scope = scopeFor(scheme, strength)
-  const rule = (selector, body) => `${scope} ${selector} {\n  ${body}\n}`
-  return [
-    rule(UPDATE_STEP_LABEL, `color: ${roles.label};`),
-    rule(`${UPDATE_STEP}[data-state="done"] > span:last-child`, `color: ${roles.green};`),
-    rule(`${UPDATE_STEP}[data-state="failed"] > span:last-child`, `color: ${roles.red};`),
-    rule(`${UPDATE_STEP}[data-state="done"] > span:first-child`, `background: ${roles.green};\n  color: ${roles.ink};`),
-    rule(UPDATE_OUTCOME_GLYPH, `background: ${roles.green};\n  color: ${roles.ink};`),
-  ].join('\n\n')
-}
-
-/**
- * The complete plugin-update dialog stylesheet (six variants × five rules).
+ * The complete plugin-update dialog stylesheet: six variant variable blocks +
+ * five shared rules.
  * @returns {string}
  */
 export function pluginUpdateStyles () {
   const roles = pluginUpdateRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      pluginUpdateRules(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = variantVarBlocks(roles, (role) => [
+    [GREEN_VAR, role.green],
+    [RED_VAR, role.red],
+    [INK_VAR, role.ink],
+    [LABEL_VAR, role.label],
+  ])
+  return [
+    ...vars,
+    cssRule(`${CHROME_SCOPE} ${UPDATE_STEP_LABEL}`, [['color', `var(${LABEL_VAR})`]]),
+    cssRule(`${CHROME_SCOPE} ${UPDATE_STEP}[data-state="done"] > span:last-child`, [['color', `var(${GREEN_VAR})`]]),
+    cssRule(`${CHROME_SCOPE} ${UPDATE_STEP}[data-state="failed"] > span:last-child`, [['color', `var(${RED_VAR})`]]),
+    cssRule(`${CHROME_SCOPE} ${UPDATE_STEP}[data-state="done"] > span:first-child`, [
+      ['background', `var(${GREEN_VAR})`],
+      ['color', `var(${INK_VAR})`],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${UPDATE_OUTCOME_GLYPH}`, [
+      ['background', `var(${GREEN_VAR})`],
+      ['color', `var(${INK_VAR})`],
+    ]),
+  ].join('\n\n')
 }

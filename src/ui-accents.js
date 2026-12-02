@@ -52,20 +52,20 @@
 // Always-on and independent of the color mode (selection chrome, not markdown
 // content).
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 
 /** A selected Menu item, in fill or check selection mode. */
-export const MENU_SELECTED = '[role="menu"] [role="menuitem"][class*="selected"]'
+export const MENU_SELECTED = `[role="menu"] [role="menuitem"]${DSH_ANCHORS.menuSelected}`
 
 /** A checked radio-style option (model / reasoning effort lists). */
 export const MENU_SELECTED_RADIO = '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
 
 /** The trailing check glyph of a selected menu item. */
-export const MENU_CHECK = `${MENU_SELECTED} [class*="check"]`
+export const MENU_CHECK = `${MENU_SELECTED} ${DSH_ANCHORS.menuCheck}`
 
 /** The trailing check glyph of a checked radio-style option. */
-export const MENU_CHECK_RADIO = `${MENU_SELECTED_RADIO} [class*="check"]`
+export const MENU_CHECK_RADIO = `${MENU_SELECTED_RADIO} ${DSH_ANCHORS.menuCheck}`
 
 /**
  * The text / icon colour tokens DSH restates inside a dropdown option. On the
@@ -132,71 +132,36 @@ function accentFor (scheme, strength) {
  * @returns {Record<string, { fill: string, ink: string }>} keyed `light-hard` … `dark-soft`.
  */
 export function uiAccentRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = accentFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(accentFor)
 }
 
-/**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body>.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const FILL_VAR = '--everforest-menu-selected-fill'
+const INK_VAR = '--everforest-menu-selected-ink'
 
 /**
- * One rule from a selector list and declarations.
- * @param {string} scope
- * @param {string[]} selectors
- * @param {Array<[string, string]>} declarations
- * @returns {string}
- */
-function accentRule (scope, selectors, declarations) {
-  const body = declarations.map(([property, value]) => `  ${property}: ${value};`).join('\n')
-  return `${selectors.map((selector) => `${scope} ${selector}`).join(',\n')} {\n${body}\n}`
-}
-
-/**
- * One variant's two rules: the selected row surface and the check glyph.
- * (The `selectedFill` child rule was removed for 0.2.2-rc.2 — the menu primitive
- * no longer renders that child, the selected row paints its own background.)
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ fill: string, ink: string }} roles
- * @returns {string}
- */
-function uiAccentRules (scheme, strength, roles) {
-  const scope = scopeFor(scheme, strength)
-  return [
-    accentRule(scope, [MENU_SELECTED, MENU_SELECTED_RADIO], [
-      ['background', roles.fill],
-      ['color', roles.ink],
-      // The option's nested text / icon cells restate their own colour tokens,
-      // so the band ink is written onto the tokens themselves (MENU_INK_TOKENS).
-      ...MENU_INK_TOKENS.map((token) => [token, roles.ink])
-    ]),
-    accentRule(scope, [MENU_CHECK, MENU_CHECK_RADIO], [['color', roles.ink]])
-  ].join('\n\n')
-}
-
-/**
- * The complete chrome accent stylesheet (six variants × two rules).
+ * The complete chrome accent stylesheet: six variant variable blocks + two
+ * shared rules (selected row surface + check glyph).
  * @returns {string}
  */
 export function uiAccentStyles () {
   const roles = uiAccentRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      uiAccentRules(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = variantVarBlocks(roles, (role) => [
+    [FILL_VAR, role.fill],
+    [INK_VAR, role.ink],
+  ])
+  return [
+    ...vars,
+    cssRule(
+      [`${CHROME_SCOPE} ${MENU_SELECTED}`, `${CHROME_SCOPE} ${MENU_SELECTED_RADIO}`],
+      [
+        ['background', `var(${FILL_VAR})`],
+        ['color', `var(${INK_VAR})`],
+        ...MENU_INK_TOKENS.map((token) => [token, `var(${INK_VAR})`]),
+      ]
+    ),
+    cssRule(
+      [`${CHROME_SCOPE} ${MENU_CHECK}`, `${CHROME_SCOPE} ${MENU_CHECK_RADIO}`],
+      [['color', `var(${INK_VAR})`]]
+    ),
+  ].join('\n\n')
 }

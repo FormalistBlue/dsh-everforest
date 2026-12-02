@@ -161,7 +161,9 @@
 // it into `client.js`; `src/client-entry.js` owns the `<style>` element.
 
 import { mix, labLightness } from './color.js'
-import { FOREGROUNDS, RAMPS, STRENGTHS } from './palette.js'
+import { FOREGROUNDS, RAMPS } from './palette.js'
+import { COLOR_MODE_ON } from './color-mode.js'
+import { buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 
 /** Light-scheme bubble fill: the interaction accent (selected-row green). */
 export const CHAT_BUBBLE_LIGHT_FILL = FOREGROUNDS.light.statusline1
@@ -361,134 +363,76 @@ export function chatBubbleRole (scheme, strength) {
     : { fill: CHAT_BUBBLE_DARK_FILL, ink: CHAT_BUBBLE_DARK_INK[strength] }
 }
 
-/** The color-mode-on prefix every rule in this sheet is scoped under. */
-const COLOR_MODE_ON = 'html[data-everforest-color-mode="on"]'
+/** Custom properties emitted per variant for the user-message bubble. */
+const FILL_VAR = '--everforest-bubble-fill'
+const INK_VAR = '--everforest-bubble-ink'
+const QUESTION_VAR = '--everforest-bubble-question'
+const SELECTION_INK_VAR = '--everforest-bubble-selection-ink'
+const LINK_INK_VAR = '--everforest-bubble-link-ink'
+const QUOTE_INK_VAR = '--everforest-bubble-quote-ink'
 
 /**
- * One variant's scope: the strength attribute the token layer writes plus DSH's
- * own dark-theme flag on <body>.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
+ * Every bubble anchor under the color-mode body scope, as a selector list.
+ * Keeping `${COLOR_MODE_ON} body ` ensures every anchor (including
+ * `[data-question-reply] ::selection`, specificity (0,2,3)) outranks the global
+ * `selection.js` rule (0,2,2).
+ * @param {string} [suffix]
+ * @returns {string[]}
  */
-function scopeFor (scheme, strength) {
-  return scheme === 'light'
-    ? `${COLOR_MODE_ON}[data-everforest-light="${strength}"] body:not([data-ds-dark-theme])`
-    : `${COLOR_MODE_ON}[data-everforest-dark="${strength}"] body[data-ds-dark-theme]`
+function scopedBubbles (suffix = '') {
+  return CHAT_BUBBLE_SELECTORS.map((selector) => `${COLOR_MODE_ON} body ${selector}${suffix}`)
 }
 
 /**
- * Every bubble anchor under one variant scope, as a single comma-separated
- * selector list. The scope has to be repeated per anchor (a list after one scope
- * would only scope the first entry).
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} [suffix] - additional selector steps (e.g. `' ::selection'`).
- * @returns {string}
- */
-function scopedBubbles (scheme, strength, suffix = '') {
-  const scope = scopeFor(scheme, strength)
-  return CHAT_BUBBLE_SELECTORS.map((selector) => `${scope} ${selector}${suffix}`).join(',\n')
-}
-
-/**
- * A variant's bubble-selection rule. The selector repeats the variant scope and
- * the bubble anchor, then adds a descendant `::selection`, so it is more
- * specific than the global sheet (`src/selection.js`) and only text inside the
- * bubble is re-inked. No `background-color`: the highlight stays the global
- * `bg_visual` colour, so text selection looks identical on every surface.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function bubbleSelectionRule (scheme, strength) {
-  return [
-    `${scopedBubbles(scheme, strength, ' ::selection')} {`,
-    `  color: ${CHAT_BUBBLE_SELECTION_INK[scheme]};`,
-    '}'
-  ].join('\n')
-}
-
-/**
- * A variant's bubble-link rule: the deepened blue ink plus the underline that
- * carries the link affordance, anchored per bubble and limited to the link
- * elements DSH can render inside one. It repeats the variant scope and the bubble
- * anchor, so it outranks both DSH's `._fileMention` colour and its hover
- * `text-decoration` (which would otherwise re-colour the underline with the
- * canvas blue) without `!important`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function bubbleLinkRule (scheme, strength) {
-  return [
-    `${scopedBubbles(scheme, strength, ` ${CHAT_BUBBLE_LINK_SELECTOR}`)} {`,
-    `  color: ${CHAT_BUBBLE_LINK_INK[scheme]};`,
-    '  text-decoration: underline solid;',
-    '  text-decoration-thickness: 1px;',
-    '  text-decoration-color: currentColor;',
-    '  text-underline-offset: 2.5px;',
-    '}'
-  ].join('\n')
-}
-
-/**
- * A variant's quote-chip rule: the filled blue chip plus its deep ink, anchored
- * per bubble so the composer's own `QuotePreview` keeps DSH's blue-on-canvas
- * look. Repeats the variant scope and the bubble anchor, so it outranks the
- * host's `._quote_*` colour rule without `!important`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function bubbleQuoteRule (scheme, strength) {
-  return [
-    `${scopedBubbles(scheme, strength, ` ${CHAT_BUBBLE_QUOTE_SELECTOR}`)} {`,
-    `  color: ${CHAT_BUBBLE_QUOTE_CHIP_INK[scheme]};`,
-    `  background-color: ${CHAT_BUBBLE_QUOTE_CHIP};`,
-    '  padding: 0 7px;',
-    '  border-radius: 6px;',
-    '  margin: 0 1px;',
-    '}'
-  ].join('\n')
-}
-
-/**
- * The always-on bubble stylesheet: one paint rule per variant (accent fill, the
- * canvas ink, the muted question ink and the reference-chip token), one
- * text-selection rule, one link rule and one quote-chip rule. No rule paints the
- * question block itself any more — the card is one surface (2026-11-15), and the
- * question recedes through the token the paint rule re-points.
+ * The always-on bubble stylesheet: six variant variable blocks + four shared
+ * rules (accent paint, text selection, links, quote chip).
  * @returns {string}
  */
 export function chatBubbleStyles () {
-  const rules = []
-  for (const scheme of ['light', 'dark']) {
-    for (const strength of STRENGTHS) {
-      const { fill, ink } = chatBubbleRole(scheme, strength)
-      rules.push([
-        `${scopedBubbles(scheme, strength)} {`,
-        `  background: ${fill};`,
-        `  color: ${ink};`,
-        // Session reference chips restate their own colour token; re-point it at
-        // the band ink so a chip stays readable on the accent fill.
-        `  --dsw-alias-state-business-primary: ${ink};`,
-        // Links inherit their colour from this token (DSH reads it for anchors,
-        // file mentions and the file reference chip). The canvas blue collapses
-        // on the accent fill, so the readable step lives here as well as in the
-        // link rule — that way an affordance we do not name still inherits it.
-        `  ${CHAT_BUBBLE_LINK_TOKEN}: ${CHAT_BUBBLE_LINK_INK[scheme]};`,
-        // The reply card paints its question line with the muted label token; on
-        // the accent fill DSH's own `label-secondary` is ~1.2:1. This is the one
-        // step that keeps the card's two voices apart after the paper block went
-        // away: the token takes the softened ink, everything else keeps the fill's.
-        `  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}: ${chatBubbleQuestionInk(scheme, strength)};`,
-        '}'
-      ].join('\n'))
-      rules.push(bubbleSelectionRule(scheme, strength))
-      rules.push(bubbleLinkRule(scheme, strength))
-      rules.push(bubbleQuoteRule(scheme, strength))
-    }
-  }
-  return rules.join('\n\n')
+  const roles = buildVariantRoles((scheme, strength) => ({
+    ...chatBubbleRole(scheme, strength),
+    question: chatBubbleQuestionInk(scheme, strength),
+    selectionInk: CHAT_BUBBLE_SELECTION_INK[scheme],
+    linkInk: CHAT_BUBBLE_LINK_INK[scheme],
+    quoteInk: CHAT_BUBBLE_QUOTE_CHIP_INK[scheme],
+  }))
+  const vars = variantVarBlocks(
+    roles,
+    (role) => [
+      [FILL_VAR, role.fill],
+      [INK_VAR, role.ink],
+      [QUESTION_VAR, role.question],
+      [SELECTION_INK_VAR, role.selectionInk],
+      [LINK_INK_VAR, role.linkInk],
+      [QUOTE_INK_VAR, role.quoteInk],
+    ],
+    { colorMode: true }
+  )
+  return [
+    ...vars,
+    cssRule(scopedBubbles(), [
+      ['background', `var(${FILL_VAR})`],
+      ['color', `var(${INK_VAR})`],
+      ['--dsw-alias-state-business-primary', `var(${INK_VAR})`],
+      [CHAT_BUBBLE_LINK_TOKEN, `var(${LINK_INK_VAR})`],
+      [CHAT_BUBBLE_QUESTION_INK_TOKEN, `var(${QUESTION_VAR})`],
+    ]),
+    cssRule(scopedBubbles(' ::selection'), [
+      ['color', `var(${SELECTION_INK_VAR})`],
+    ]),
+    cssRule(scopedBubbles(` ${CHAT_BUBBLE_LINK_SELECTOR}`), [
+      ['color', `var(${LINK_INK_VAR})`],
+      ['text-decoration', 'underline solid'],
+      ['text-decoration-thickness', '1px'],
+      ['text-decoration-color', 'currentColor'],
+      ['text-underline-offset', '2.5px'],
+    ]),
+    cssRule(scopedBubbles(` ${CHAT_BUBBLE_QUOTE_SELECTOR}`), [
+      ['color', `var(${QUOTE_INK_VAR})`],
+      ['background-color', CHAT_BUBBLE_QUOTE_CHIP],
+      ['padding', '0 7px'],
+      ['border-radius', '6px'],
+      ['margin', '0 1px'],
+    ]),
+  ].join('\n\n')
 }

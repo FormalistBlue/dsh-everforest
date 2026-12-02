@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE, schemeScope } from '../src/css-utils.js'
 import { contrastRatio } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -21,10 +22,10 @@ import {
   TURN_RAIL_MARK_FOCUS,
   TURN_RAIL_MARK_HOVER,
   TURN_RAIL_MARK_UNLOADED,
-  TURN_RAIL_REDUCED_MOTION_PER_VARIANT,
+  TURN_RAIL_REDUCED_MOTION_BLOCKS,
   TURN_RAIL_REST_SCALE,
   TURN_RAIL_ROOT,
-  TURN_RAIL_RULES_PER_VARIANT,
+  TURN_RAIL_SHARED_RULES,
   TURN_RAIL_TRANSITION_MS,
   TURN_RAIL_UNLOADED_OPACITY,
   TURN_RAIL_UNLOADED_SCALE,
@@ -113,87 +114,76 @@ test('the anchors are DSH contracts, not CSS-module hashes', () => {
   assert.ok(!TURN_RAIL_ROOT.includes('SNx2jG'), 'must not depend on the hashed module prefix')
 })
 
-test('the sheet emits six rules per variant, then the keyframes and one reduce block each', () => {
+test('the sheet emits scheme variables, six shared rules, keyframes and one reduce block', () => {
   const rules = styleRules(turnRailStyles())
-  assert.equal(TURN_RAIL_RULES_PER_VARIANT, 6)
-  assert.equal(TURN_RAIL_REDUCED_MOTION_PER_VARIANT, 1)
+  assert.equal(TURN_RAIL_SHARED_RULES, 6)
+  assert.equal(TURN_RAIL_REDUCED_MOTION_BLOCKS, 1)
   assert.equal(
     rules.length,
-    SCHEMES.length * STRENGTHS.length * (TURN_RAIL_RULES_PER_VARIANT + TURN_RAIL_REDUCED_MOTION_PER_VARIANT) + 1,
-    'six rules + one reduce block per variant, plus the keyframes'
+    SCHEMES.length + TURN_RAIL_SHARED_RULES + 1 + TURN_RAIL_REDUCED_MOTION_BLOCKS,
+    'two scheme variable blocks + six shared rules + keyframes + one reduce block'
   )
   for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const scope = scopeOf(scheme, strength)
-      const base = rules.find((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK}::before {`))
-      assert.ok(base, `missing base rule for ${variant}`)
-      assert.ok(base.includes('width: 22px;'), `${variant}: width`)
-      assert.ok(base.includes('height: 3px;'), `${variant}: height`)
-      assert.ok(base.includes('border-radius: 999px;'), `${variant}: radius`)
-      assert.ok(base.includes('scaleX(0.64)'), `${variant}: resting scale`)
-      assert.ok(base.includes('transition: transform 240ms cubic-bezier(.22, 1, .36, 1)'), `${variant}: transition`)
-
-      const unloaded = rules.find((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_UNLOADED}::before {`))
-      assert.ok(unloaded, `missing unloaded rule for ${variant}`)
-      assert.ok(unloaded.includes('opacity: 0.6;'), `${variant}: unloaded opacity`)
-      assert.ok(unloaded.includes('scaleX(0.44)'), `${variant}: unloaded scale`)
-
-      const hover = rules.find((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_HOVER}::before {`))
-      assert.ok(hover, `missing hover rule for ${variant}`)
-      assert.ok(hover.includes(`background: ${EXPECTED[variant].hover};`), `${variant}: hover colour`)
-      assert.ok(hover.includes('scaleX(0.86)'), `${variant}: hover scale`)
-
-      const focus = rules.find((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_FOCUS}::before {`))
-      assert.ok(focus, `missing focus rule for ${variant}`)
-      assert.ok(focus.includes('scaleX(1)'), `${variant}: focus must restore the full bar`)
-
-      const active = rules.find((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_ACTIVE}::before {`))
-      assert.ok(active, `missing active rule for ${variant}`)
-      assert.ok(active.includes(`background: ${EXPECTED[variant].active};`), `${variant}: active colour`)
-      assert.ok(active.includes('scaleX(1)'), `${variant}: active full length`)
-
-      const busy = rules.find((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_BUSY}::before {`))
-      assert.ok(busy, `missing busy rule for ${variant}`)
-      assert.ok(busy.includes(`animation: ${TURN_RAIL_BUSY_KEYFRAMES} 1700ms`), `${variant}: busy animation`)
-    }
+    const scope = schemeScope(scheme)
+    const vars = rules.find((rule) => rule.startsWith(`${scope} {`))
+    assert.ok(vars, `missing variable block for ${scheme}`)
+    assert.ok(vars.includes(`--everforest-turn-rail-active: ${EXPECTED[`${scheme}-hard`].active};`), `${scheme}: active var`)
+    assert.ok(vars.includes(`--everforest-turn-rail-hover: ${EXPECTED[`${scheme}-hard`].hover};`), `${scheme}: hover var`)
   }
+  const base = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK}::before {`))
+  assert.ok(base, 'missing base rule')
+  assert.ok(base.includes('width: 22px;'))
+  assert.ok(base.includes('height: 3px;'))
+  assert.ok(base.includes('border-radius: 999px;'))
+  assert.ok(base.includes('scaleX(0.64)'))
+  assert.ok(base.includes('transition: transform 240ms cubic-bezier(.22, 1, .36, 1)'))
+
+  const unloaded = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_UNLOADED}::before {`))
+  assert.ok(unloaded, 'missing unloaded rule')
+  assert.ok(unloaded.includes('opacity: 0.6;'))
+  assert.ok(unloaded.includes('scaleX(0.44)'))
+
+  const hover = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_HOVER}::before {`))
+  assert.ok(hover, 'missing hover rule')
+  assert.ok(hover.includes('background: var(--everforest-turn-rail-hover);'))
+  assert.ok(hover.includes('scaleX(0.86)'))
+
+  const focus = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_FOCUS}::before {`))
+  assert.ok(focus, 'missing focus rule')
+  assert.ok(focus.includes('scaleX(1)'))
+
+  const active = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_ACTIVE}::before {`))
+  assert.ok(active, 'missing active rule')
+  assert.ok(active.includes('background: var(--everforest-turn-rail-active);'))
+  assert.ok(active.includes('scaleX(1)'))
+
+  const busy = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_BUSY}::before {`))
+  assert.ok(busy, 'missing busy rule')
+  assert.ok(busy.includes(`animation: ${TURN_RAIL_BUSY_KEYFRAMES} 1700ms`))
 })
 
 test('the current-turn rule follows the hover rule so a hovered current turn stays green', () => {
   const rules = styleRules(turnRailStyles())
-  const scope = scopeOf('light', 'medium')
-  const hoverIndex = rules.findIndex((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_HOVER}::before {`))
-  const focusIndex = rules.findIndex((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_FOCUS}::before {`))
-  const activeIndex = rules.findIndex((rule) => rule.startsWith(`${scope} ${TURN_RAIL_MARK_ACTIVE}::before {`))
+  const hoverIndex = rules.findIndex((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_HOVER}::before {`))
+  const focusIndex = rules.findIndex((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_FOCUS}::before {`))
+  const activeIndex = rules.findIndex((rule) => rule.startsWith(`${CHROME_SCOPE} ${TURN_RAIL_MARK_ACTIVE}::before {`))
   assert.ok(hoverIndex < focusIndex && focusIndex < activeIndex, 'cascade order must be hover → focus → active')
 })
 
-test('the breathing keyframes are emitted once, and every variant cancels its own motion', () => {
+test('the breathing keyframes are emitted once, and the reduce block matches specificity', () => {
   const css = turnRailStyles()
   assert.ok(css.includes(`@keyframes ${TURN_RAIL_BUSY_KEYFRAMES} {`), 'missing the breathing keyframes')
   assert.ok(css.includes('50% { opacity: 0.5; }'), 'the breath must fade to 0.5, not blink off')
   assert.equal(css.split('@keyframes').length - 1, 1, 'exactly one @keyframes block')
 
-  // The cancel rules have to repeat the variant scope: DSH's own block
-  // (`.SNx2jG_mark:before`) and an unscoped `[data-conversation-scroll] …`
-  // selector are both LESS specific than the scoped rules they must override, so
-  // a global block sits in the sheet without ever winning (2026-11-15 review:
-  // the 1.7s breath kept running under `prefers-reduced-motion: reduce`).
   const rules = styleRules(css)
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const scope = scopeOf(scheme, strength)
-      const block = rules.find((rule) => rule.startsWith('@media (prefers-reduced-motion: reduce) {') && rule.includes(scope))
-      assert.ok(block, `${variant}: missing a reduce block scoped like the rules it cancels`)
-      assert.ok(block.includes(`${scope} ${TURN_RAIL_MARK}::before { transition: none; }`), `${variant}: must cancel the transition`)
-      assert.ok(block.includes(`${scope} ${TURN_RAIL_MARK_BUSY}::before { animation: none; }`), `${variant}: must cancel the breath`)
-    }
-  }
+  const block = rules.find((rule) => rule.startsWith('@media (prefers-reduced-motion: reduce) {'))
+  assert.ok(block, 'missing reduced-motion block')
+  assert.ok(block.includes(`${CHROME_SCOPE} ${TURN_RAIL_MARK}::before { transition: none; }`), 'must cancel the transition')
+  assert.ok(block.includes(`${CHROME_SCOPE} ${TURN_RAIL_MARK_BUSY}::before { animation: none; }`), 'must cancel the breath')
   assert.ok(
     !/@media \(prefers-reduced-motion: reduce\) \{\n {2}\[data-conversation-scroll\]/.test(css),
-    'a reduce block without the variant scope can never win the cascade'
+    'reduce block must carry the same CHROME_SCOPE prefix as the rules it cancels'
   )
 })
 

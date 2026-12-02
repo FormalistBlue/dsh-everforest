@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE, schemeScope } from '../src/css-utils.js'
 import { contrastRatio, hexToRgb, labLightness, mix, rgbToHex } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -16,7 +17,7 @@ import {
   RUNNING_TITLE_LIGHT_BAND_CONTRAST,
   RUNNING_TITLE_LIGHT_DEEPEN,
   RUNNING_TITLE_LIGHT_RESTING_CONTRAST,
-  RUNNING_TITLE_RULES_PER_VARIANT,
+  RUNNING_TITLE_SHARED_RULES,
   RUNNING_TITLE_TILE_PERCENT,
   RUNNING_TITLE_TRAVEL_PERCENT,
   runningTitleRoles,
@@ -179,45 +180,42 @@ test('the effect only ever raises contrast above the resting title', () => {
   }
 })
 
-test('the sheet emits three rules per variant plus one shared keyframes block', () => {
+test('the sheet emits scheme variables, three shared rules and one keyframes block', () => {
   const css = runningTitleStyles()
   const rules = styleRules(css)
-  assert.equal(RUNNING_TITLE_RULES_PER_VARIANT, 3)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * RUNNING_TITLE_RULES_PER_VARIANT + 1)
+  assert.equal(RUNNING_TITLE_SHARED_RULES, 3)
+  assert.equal(rules.length, SCHEMES.length + RUNNING_TITLE_SHARED_RULES + 1)
   assert.equal(rules[rules.length - 1], keyframesBlock())
   assert.equal(RUNNING_SESSION_ROW,
     '[role="treeitem"][data-row-key^="session:"]:has([data-state="ongoing"]):not([aria-selected="true"])')
   assert.equal(RUNNING_SESSION_TITLE, `${RUNNING_SESSION_ROW} > span[class*="title"]`)
   for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const scope = scopeOf(scheme, strength)
-      const selector = `${scope} ${RUNNING_SESSION_TITLE}`
-      const { rest, band } = runningTitleRoles()[variant]
-      const fallback = rules.find((entry) => entry.startsWith(`${selector} {`))
-      assert.ok(fallback, `missing fallback rule for ${variant}`)
-      assert.ok(fallback.includes(`color: ${rest}`), `${variant}: fallback must be the resting green`)
-      assert.ok(!fallback.includes('transparent'), `${variant}: the fallback must stay readable`)
-      const glare = rules.find((entry) => entry.startsWith('@supports (') && entry.includes(selector))
-      assert.ok(glare, `missing glare rule for ${variant}`)
-      assert.ok(glare.includes('color: transparent'), `${variant}: the glare paints through the gradient`)
-      assert.ok(glare.includes(`background-image: linear-gradient(100deg, ${rest} 0%`),
-        `${variant}: gradient must start from the resting green`)
-      assert.ok(glare.includes(band), `${variant}: the gradient must contain the band colour`)
-      assert.ok(glare.includes(`background-size: ${RUNNING_TITLE_TILE_PERCENT}% 100%`),
-        `${variant}: the tile must be wider than the box`)
-      assert.ok(glare.includes('-webkit-background-clip: text'), `${variant}: missing the prefixed clip`)
-      assert.ok(glare.includes('background-clip: text'), `${variant}: missing the unprefixed clip`)
-      assert.ok(glare.includes(`animation: ${RUNNING_TITLE_KEYFRAMES} ${RUNNING_TITLE_CYCLE_MS}ms linear infinite`),
-        `${variant}: animation declaration drifted`)
-      const still = rules.find((entry) => entry.startsWith('@media (prefers-reduced-motion: reduce)') &&
-        entry.includes(selector))
-      assert.ok(still, `missing reduced-motion rule for ${variant}`)
-      assert.ok(still.includes(`color: ${rest}`), `${variant}: reduced motion must restore the green`)
-      assert.ok(still.includes('background-image: none'), `${variant}: reduced motion must drop the gradient`)
-      assert.ok(still.includes('animation: none'), `${variant}: reduced motion must stop the animation`)
-    }
+    const scope = schemeScope(scheme)
+    const vars = rules.find((entry) => entry.startsWith(`${scope} {`))
+    assert.ok(vars, `missing variable block for ${scheme}`)
+    const { rest, band } = runningTitleRoles()[`${scheme}-hard`]
+    assert.ok(vars.includes(`--everforest-running-title-rest: ${rest};`), `${scheme}: rest var`)
+    assert.ok(vars.includes(`--everforest-running-title-band: ${band};`), `${scheme}: band var`)
   }
+  const selector = `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`
+  const fallback = rules.find((entry) => entry.startsWith(`${selector} {`))
+  assert.ok(fallback, 'missing fallback rule')
+  assert.ok(fallback.includes('color: var(--everforest-running-title-rest);'))
+  assert.ok(!fallback.includes('transparent'))
+  const glare = rules.find((entry) => entry.startsWith('@supports (') && entry.includes(selector))
+  assert.ok(glare, 'missing glare rule')
+  assert.ok(glare.includes('color: transparent'))
+  assert.ok(glare.includes('background-image: linear-gradient(100deg, var(--everforest-running-title-rest) 0%'))
+  assert.ok(glare.includes('var(--everforest-running-title-band)'))
+  assert.ok(glare.includes(`background-size: ${RUNNING_TITLE_TILE_PERCENT}% 100%`))
+  assert.ok(glare.includes('-webkit-background-clip: text'))
+  assert.ok(glare.includes('background-clip: text'))
+  assert.ok(glare.includes(`animation: ${RUNNING_TITLE_KEYFRAMES} ${RUNNING_TITLE_CYCLE_MS}ms linear infinite`))
+  const still = rules.find((entry) => entry.startsWith('@media (prefers-reduced-motion: reduce)') && entry.includes(selector))
+  assert.ok(still, 'missing reduced-motion rule')
+  assert.ok(still.includes('color: var(--everforest-running-title-rest);'))
+  assert.ok(still.includes('background-image: none'))
+  assert.ok(still.includes('animation: none'))
 })
 
 /** The exact keyframes block the sheet must carry. */

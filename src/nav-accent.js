@@ -55,11 +55,11 @@
 // colouring) and injected with the same always-on pattern as the other chrome
 // sheets; the rules only ever match rows that DSH itself marks as current.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 
 /** The element DSH gives the Settings modal (shortcut-layer modal id). */
-export const SETTINGS_PANEL_ANCHOR = '[data-shortcut-modal="settings"]'
+export const SETTINGS_PANEL_ANCHOR = DSH_ANCHORS.settingsModal
 
 /**
  * The active Settings-navigation cell. `aria-current="true"` is the same
@@ -75,16 +75,17 @@ export const SETTINGS_NAV_ROW = `${SETTINGS_PANEL_ANCHOR} nav button[aria-curren
  * while the rail is collapsed, so it cannot scope the expanded state. The
  * `[data-slot="sidebar"]` anchor is the layout's own slot name.
  */
-export const SIDEBAR_PANEL_ROW = '[data-slot="sidebar"] nav button[aria-current="page"]'
+export const SIDEBAR_PANEL_ROW = `${DSH_ANCHORS.sidebarSlot} nav button[aria-current="page"]`
 
 /** The two selected-navigation selectors, in stylesheet order. */
 export const NAV_ROWS = Object.freeze([SETTINGS_NAV_ROW, SIDEBAR_PANEL_ROW])
 
 /**
- * Two rules per variant: the accent band + ink (both rows share the same
- * declarations, so they are one selector list) and the focus-ring ink.
+ * The two shared element rules, emitted once per sheet after the six variable
+ * blocks: the accent band + ink (both rows share the same declarations, so they
+ * are one selector list) and the focus-ring ink.
  */
-export const NAV_ACCENT_RULES_PER_VARIANT = 2
+export const NAV_ACCENT_SHARED_RULES = 2
 
 /**
  * The selected-row surface of one variant: the palette interaction accent
@@ -105,56 +106,33 @@ function activeNavRowFor (scheme, strength) {
  * @returns {Record<string, { fill: string, ink: string }>} keyed `light-hard` … `dark-soft`.
  */
 export function navAccentRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = activeNavRowFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(activeNavRowFor)
 }
 
-/**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body> — the same pattern as
- * `src/active-session.js` and `src/selection.js`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const FILL_VAR = '--everforest-nav-accent-fill'
+const INK_VAR = '--everforest-nav-accent-ink'
 
 /**
- * The two rules of a variant: the solid accent band + canvas ink on both
- * selected rows, and an ink focus ring (DSH's ring defaults to the accent,
- * which disappears on the accent band).
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {{ fill: string, ink: string }} role
- * @returns {string}
- */
-function navAccentRules (scheme, strength, role) {
-  const scope = scopeFor(scheme, strength)
-  const rowSelectors = NAV_ROWS.map((row) => `${scope} ${row}`)
-  const focusSelectors = NAV_ROWS.map((row) => `${scope} ${row}:focus-visible`)
-  return [
-    `${rowSelectors.join(',\n')} {\n  background-color: ${role.fill};\n  color: ${role.ink};\n}`,
-    `${focusSelectors.join(',\n')} {\n  outline-color: ${role.ink};\n}`
-  ].join('\n\n')
-}
-
-/**
- * The complete selected-navigation stylesheet (six variants × two rules).
+ * The complete selected-navigation stylesheet: six variant variable blocks +
+ * two shared rules (accent band + focus ring).
  * @returns {string}
  */
 export function navAccentStyles () {
   const roles = navAccentRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      navAccentRules(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = variantVarBlocks(roles, (role) => [
+    [FILL_VAR, role.fill],
+    [INK_VAR, role.ink],
+  ])
+  const rowSelectors = NAV_ROWS.map((row) => `${CHROME_SCOPE} ${row}`)
+  const focusSelectors = NAV_ROWS.map((row) => `${CHROME_SCOPE} ${row}:focus-visible`)
+  return [
+    ...vars,
+    cssRule(rowSelectors, [
+      ['background-color', `var(${FILL_VAR})`],
+      ['color', `var(${INK_VAR})`],
+    ]),
+    cssRule(focusSelectors, [
+      ['outline-color', `var(${INK_VAR})`],
+    ]),
+  ].join('\n\n')
 }

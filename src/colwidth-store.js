@@ -254,15 +254,39 @@ export function pruneWidthTables(tables, now = Date.now()) {
     if (typeof entry.t === 'number' && now - entry.t > COLWIDTH_TTL_MS) continue
     entries.push([key, entry])
   }
-  entries.sort((left, right) => {
-    const delta = (right[1].t ?? 0) - (left[1].t ?? 0)
-    if (delta !== 0) return delta
-    return left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0
-  })
+  if (entries.length > MAX_COLWIDTH_ENTRIES) {
+    entries.sort((left, right) => {
+      const delta = (right[1].t ?? 0) - (left[1].t ?? 0)
+      if (delta !== 0) return delta
+      return left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0
+    })
+    entries.length = MAX_COLWIDTH_ENTRIES
+  }
   /** @type {Record<string, object>} */
   const pruned = Object.create(null)
-  for (const [key, entry] of entries.slice(0, MAX_COLWIDTH_ENTRIES)) pruned[key] = entry
+  for (const [key, entry] of entries) pruned[key] = entry
   return pruned
+}
+
+/**
+ * Parse and prune one raw JSON payload string. Never throws; unusable payloads
+ * read as an empty null-prototype table map.
+ * @param {unknown} raw
+ * @param {number} now
+ * @returns {Record<string, { w: number[], c: number, h: string, t: number }>}
+ */
+function parseWidthPayload(raw, now) {
+  if (typeof raw !== 'string' || raw === '') return Object.create(null)
+  if (raw.length > MAX_COLWIDTH_PAYLOAD_LENGTH) return Object.create(null)
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return Object.create(null)
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return Object.create(null)
+  if (parsed.version !== COLWIDTH_VERSION) return Object.create(null)
+  return pruneWidthTables(normalizeWidthTables(parsed.tables), now)
 }
 
 /**
@@ -280,17 +304,55 @@ export function readWidthTables(storage, now = Date.now()) {
   } catch {
     return Object.create(null)
   }
-  if (typeof raw !== 'string' || raw === '') return Object.create(null)
-  if (raw.length > MAX_COLWIDTH_PAYLOAD_LENGTH) return Object.create(null)
-  let parsed
+  return parseWidthPayload(raw, now)
+}
+
+/** Whether a normalized entry is still within the TTL window at `now`. */
+function isFreshEntry(entry, now) {
+  return entry !== null
+    && typeof entry === 'object'
+    && !(typeof entry.t === 'number' && now - entry.t > COLWIDTH_TTL_MS)
+}
+
+/** Validate `entry` against TTL and optional column/signature `check`, returning a defensive copy. */
+function matchWidthEntry(entry, check, now) {
+  if (entry === undefined || !isFreshEntry(entry, now)) return null
+  if (check === undefined || check === null) return entry.w.slice()
+  if (entry.c !== check.columns || entry.h !== check.signature) return null
+  return entry.w.slice()
+}
+
+/** Build one normalized entry for `write` / `rememberTableWidths`, or null when invalid. */
+function createWidthEntry(widths, check, now) {
+  return normalizeWidthEntry({
+    w: widths,
+    c: check === undefined || check === null ? undefined : check.columns,
+    h: check === undefined || check === null ? '' : check.signature,
+    t: now,
+  }, now)
+}
+
+/**
+ * Prune, serialize and write `tables` to `storage`. Shared by both
+ * `writeWidthTables` and `createColumnWidthMemory` so the two paths can never
+ * drift on pruning or serialization rules.
+ *
+ * @param {Storage | undefined} storage
+ * @param {Record<string, object>} tables
+ * @param {number} now
+ * @returns {{ ok: boolean, serialized: string | null, pruned: Record<string, object> | null }}
+ */
+function persistWidthTables(storage, tables, now) {
+  const target = resolveStorage(storage)
+  if (target === null) return { ok: false, serialized: null, pruned: null }
+  const pruned = pruneWidthTables(tables, now)
+  const serialized = JSON.stringify({ version: COLWIDTH_VERSION, tables: pruned })
   try {
-    parsed = JSON.parse(raw)
+    target.setItem(COLWIDTH_STORAGE_KEY, serialized)
+    return { ok: true, serialized, pruned }
   } catch {
-    return Object.create(null)
+    return { ok: false, serialized: null, pruned: null }
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return Object.create(null)
-  if (parsed.version !== COLWIDTH_VERSION) return Object.create(null)
-  return pruneWidthTables(normalizeWidthTables(parsed.tables), now)
 }
 
 /**
@@ -301,17 +363,7 @@ export function readWidthTables(storage, now = Date.now()) {
  * @returns {boolean} whether the write succeeded.
  */
 export function writeWidthTables(storage, tables, now = Date.now()) {
-  const target = resolveStorage(storage)
-  if (target === null) return false
-  try {
-    target.setItem(COLWIDTH_STORAGE_KEY, JSON.stringify({
-      version: COLWIDTH_VERSION,
-      tables: pruneWidthTables(tables, now),
-    }))
-    return true
-  } catch {
-    return false
-  }
+  return persistWidthTables(storage, tables, now).ok
 }
 
 /**
@@ -329,11 +381,7 @@ export function writeWidthTables(storage, tables, now = Date.now()) {
  */
 export function readTableWidths(storage, key, check, now = Date.now()) {
   if (typeof key !== 'string' || key === '') return null
-  const entry = readWidthTables(storage, now)[key]
-  if (entry === undefined) return null
-  if (check === undefined || check === null) return entry.w.slice()
-  if (entry.c !== check.columns || entry.h !== check.signature) return null
-  return entry.w.slice()
+  return matchWidthEntry(readWidthTables(storage, now)[key], check, now)
 }
 
 /**
@@ -351,12 +399,7 @@ export function readTableWidths(storage, key, check, now = Date.now()) {
  */
 export function rememberTableWidths(storage, key, widths, check, now = Date.now()) {
   if (typeof key !== 'string' || key === '') return false
-  const entry = normalizeWidthEntry({
-    w: widths,
-    c: check === undefined || check === null ? undefined : check.columns,
-    h: check === undefined || check === null ? '' : check.signature,
-    t: now,
-  }, now)
+  const entry = createWidthEntry(widths, check, now)
   if (entry === null) return false
   const tables = readWidthTables(storage, now)
   tables[key] = entry
@@ -373,7 +416,7 @@ export function rememberTableWidths(storage, key, widths, check, now = Date.now(
 export function forgetTableWidths(storage, key, now = Date.now()) {
   if (typeof key !== 'string' || key === '') return false
   const tables = readWidthTables(storage, now)
-  if (tables[key] === undefined) return false
+  if (!isFreshEntry(tables[key], now)) return false
   delete tables[key]
   return writeWidthTables(storage, tables, now)
 }
@@ -382,25 +425,91 @@ export function forgetTableWidths(storage, key, now = Date.now()) {
  * The narrow interface `installColumnResize({ memory })` consumes.
  *
  * The controller owns the DOM side (which table is which) and asks this object
- * only for "the remembered widths of this key", "remember these widths" and
- * "forget this key". Wrapping the pure functions keeps `localStorage` and the
- * clock out of the DOM module and makes the controller testable with a fake.
+ * only whether any entries exist (`hasEntries`), for the remembered widths of a
+ * key (`read`), to persist widths (`write`) and to drop one key (`forget`).
+ *
+ * Delegates validation, pruning and persistence to the same internal helpers as
+ * `readTableWidths` / `rememberTableWidths` / `forgetTableWidths`, layering
+ * only a raw-string → parsed-map cache on top so restoring a session with many
+ * tables parses JSON at most once while still noticing external storage edits.
  *
  * @param {{ storage?: Storage, now?: () => number }} [options]
- * @returns {{ read: (key: string, check: { columns: number, signature: string }) => number[] | null, write: (key: string, widths: number[], check: { columns: number, signature: string }) => boolean, forget: (key: string) => boolean }}
+ * @returns {{ hasEntries: () => boolean, read: (key: string, check: { columns: number, signature: string }) => number[] | null, write: (key: string, widths: number[], check: { columns: number, signature: string }) => boolean, forget: (key: string) => boolean }}
  */
 export function createColumnWidthMemory(options = {}) {
   const { storage } = options
   const now = typeof options.now === 'function' ? options.now : () => Date.now()
+
+  let cachedLoaded = false
+  /** @type {unknown} */
+  let cachedRaw = null
+  /** @type {Record<string, { w: number[], c: number, h: string, t: number }>} */
+  let cachedTables = Object.create(null)
+
+  function load(timestamp) {
+    const target = resolveStorage(storage)
+    if (target === null) {
+      cachedLoaded = true
+      cachedRaw = null
+      cachedTables = Object.create(null)
+      return cachedTables
+    }
+    let raw
+    try {
+      raw = target.getItem(COLWIDTH_STORAGE_KEY)
+    } catch {
+      cachedLoaded = false
+      cachedRaw = null
+      cachedTables = Object.create(null)
+      return cachedTables
+    }
+    if (cachedLoaded && raw === cachedRaw) return cachedTables
+    cachedLoaded = true
+    cachedRaw = raw
+    cachedTables = parseWidthPayload(raw, timestamp)
+    return cachedTables
+  }
+
+  function commit(next, timestamp) {
+    const result = persistWidthTables(storage, next, timestamp)
+    if (!result.ok) return false
+    cachedLoaded = true
+    cachedRaw = result.serialized
+    cachedTables = result.pruned
+    return true
+  }
+
   return {
+    hasEntries() {
+      const timestamp = now()
+      const tables = load(timestamp)
+      for (const key in tables) {
+        if (isFreshEntry(tables[key], timestamp)) return true
+      }
+      return false
+    },
     read(key, check) {
-      return readTableWidths(storage, key, check, now())
+      if (typeof key !== 'string' || key === '') return null
+      const timestamp = now()
+      return matchWidthEntry(load(timestamp)[key], check, timestamp)
     },
     write(key, widths, check) {
-      return rememberTableWidths(storage, key, widths, check, now())
+      if (typeof key !== 'string' || key === '') return false
+      const timestamp = now()
+      const entry = createWidthEntry(widths, check, timestamp)
+      if (entry === null) return false
+      const next = Object.assign(Object.create(null), load(timestamp))
+      next[key] = entry
+      return commit(next, timestamp)
     },
     forget(key) {
-      return forgetTableWidths(storage, key, now())
+      if (typeof key !== 'string' || key === '') return false
+      const timestamp = now()
+      const current = load(timestamp)
+      if (!isFreshEntry(current[key], timestamp)) return false
+      const next = Object.assign(Object.create(null), current)
+      delete next[key]
+      return commit(next, timestamp)
     },
   }
 }

@@ -342,18 +342,16 @@ export function isResizeBoundary (index, count, wide) {
 }
 
 /**
- * The column boundary under the pointer, if there is one.
+ * The column boundary under the pointer for a known header cell, if any.
  *
  * Interior boundaries always hit; the right edge of the **last** header cell
  * only on a wide table (see {@link isResizeBoundary}).
- * @param {EventTarget | null} target - pointer event target.
+ * @param {HTMLTableCellElement} cell - resolved `<th>` element.
  * @param {number} clientX - pointer viewport x.
  * @returns {{ table: HTMLTableElement, cell: HTMLTableCellElement, index: number } | null}
  */
-function edgeHit (target, clientX) {
-  if (!(target instanceof Element)) return null
-  const cell = target.closest('th')
-  if (cell === null || cell.parentElement === null || cell.parentElement.parentElement === null) return null
+function edgeHitCell (cell, clientX) {
+  if (cell.parentElement === null || cell.parentElement.parentElement === null) return null
   const table = cell.closest('table')
   if (table === null || !table.tHead || cell.parentElement.parentElement !== table.tHead) return null
   if (!inMarkdownScope(table)) return null
@@ -367,6 +365,19 @@ function edgeHit (target, clientX) {
   const distance = rect.right - clientX
   if (distance < 0 || distance > EDGE_ZONE) return null
   return { table, cell, index }
+}
+
+/**
+ * The column boundary under the pointer, if there is one.
+ * @param {EventTarget | null} target - pointer event target.
+ * @param {number} clientX - pointer viewport x.
+ * @returns {{ table: HTMLTableElement, cell: HTMLTableCellElement, index: number } | null}
+ */
+function edgeHit (target, clientX) {
+  if (!(target instanceof Element)) return null
+  const cell = target.closest('th')
+  if (cell === null) return null
+  return edgeHitCell(cell, clientX)
 }
 
 /**
@@ -400,12 +411,47 @@ export function installColumnResize (options = {}) {
   const observed = new Map()
 
   let edgeCell = null
+  let lastNonHeaderTarget = null
   let drag = null
   let lastPress = null
   let observer = null
   let mutationObserver = null
   let resizeObserverCtor = typeof ResizeObserver === 'function' ? ResizeObserver : null
   if (resizeObserverCtor === null && win && typeof win.ResizeObserver === 'function') resizeObserverCtor = win.ResizeObserver
+
+  /**
+   * Whether the injected memory may hold at least one remembered table width.
+   * Memories without `hasEntries()` (older doubles / tests) conservatively count
+   * as non-empty so restore behaviour is unchanged.
+   */
+  function hasRememberedEntries () {
+    if (memory === null) return false
+    if (typeof memory.hasEntries !== 'function') return true
+    try {
+      return memory.hasEntries() === true
+    } catch {
+      return false
+    }
+  }
+
+  /** Attach the document MutationObserver lazily once needed. */
+  function ensureObserver () {
+    if (memory === null || mutationObserver !== null) return
+    const Observer = typeof MutationObserver === 'function'
+      ? MutationObserver
+      : (win && typeof win.MutationObserver === 'function' ? win.MutationObserver : null)
+    if (typeof Observer !== 'function') return
+    if (!doc.documentElement || typeof doc.documentElement.nodeType !== 'number') return
+    mutationObserver = new Observer(onMutations)
+    mutationObserver.observe(doc.documentElement, { childList: true, subtree: true })
+  }
+
+  /** Disconnect the MutationObserver when there is nothing to restore or prune. */
+  function stopObserver () {
+    if (mutationObserver === null) return
+    mutationObserver.disconnect()
+    mutationObserver = null
+  }
 
   /**
    * Write a column set onto the table: the per-column widths as custom
@@ -479,6 +525,7 @@ export function installColumnResize (options = {}) {
       table.style.maxWidth = 'none'
     }
     tables.set(table, { widths, wide })
+    if (memory !== null) ensureObserver()
     const wrapper = table.parentElement
     if (wide || wrapper === null || resizeObserverCtor === null || observed.has(wrapper)) return
     if (observer === null) observer = new resizeObserverCtor(onWrapperResize)
@@ -575,19 +622,29 @@ export function installColumnResize (options = {}) {
     } catch {
       // See remember(): the auto layout is restored either way.
     }
+    if (tables.size === 0 && !hasRememberedEntries()) stopObserver()
   }
 
   /** Tables under one added DOM node (the node may wrap the table or be one). */
   function collectTables (node, found) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) return
     const element = node
-    if (typeof element.matches === 'function' && element.matches('table')) found.push(element)
+    const isTable = typeof element.tagName === 'string'
+      ? element.tagName === 'TABLE'
+      : (typeof element.matches === 'function' && element.matches('table'))
+    if (isTable) found.add(element)
+    // Streamed inline elements (`<span>`, `<code>`, `<br>`) have no child
+    // elements and cannot wrap a markdown table; skip CSS queries for them.
+    if (element.childElementCount === 0) return
     if (typeof element.querySelectorAll !== 'function') return
-    if (typeof element.matches === 'function' && element.matches('[class*="tableScroll"]')) {
-      const direct = element.querySelector('table')
-      if (direct !== null) found.push(direct)
+    const isScrollWrapper = typeof element.className === 'string'
+      ? element.className.includes('tableScroll')
+      : (typeof element.matches === 'function' && element.matches('[class*="tableScroll"]'))
+    if (isScrollWrapper) {
+      const direct = typeof element.querySelector === 'function' ? element.querySelector('table') : null
+      if (direct !== null) found.add(direct)
     }
-    for (const table of element.querySelectorAll('[class*="tableScroll"] > table')) found.push(table)
+    for (const table of element.querySelectorAll('[class*="tableScroll"] > table')) found.add(table)
   }
 
   /**
@@ -601,8 +658,16 @@ export function installColumnResize (options = {}) {
    * map only ever holds the tables locked in the current session.
    */
   function pruneDetached () {
-    for (const table of [...tables.keys()]) {
-      if (table.isConnected === false) release(table)
+    if (tables.size === 0) return
+    let detached = null
+    for (const table of tables.keys()) {
+      if (table.isConnected === false) {
+        if (detached === null) detached = []
+        detached.push(table)
+      }
+    }
+    if (detached !== null) {
+      for (const table of detached) release(table)
     }
   }
 
@@ -613,28 +678,34 @@ export function installColumnResize (options = {}) {
    * never unmount it, so nothing else triggers a restore.
    */
   function onMutations (records) {
-    const found = []
-    for (const record of records) {
-      for (const node of record.addedNodes) collectTables(node, found)
-    }
+    lastNonHeaderTarget = null
     pruneDetached()
-    for (const table of found) restore(table)
+    if (!hasRememberedEntries()) {
+      if (tables.size === 0) stopObserver()
+      return
+    }
+    let found = null
+    for (const record of records) {
+      const added = record.addedNodes
+      if (!added || added.length === 0) continue
+      for (const node of added) {
+        if (node === null || typeof node !== 'object' || node.nodeType !== 1) continue
+        if (found === null) found = new Set()
+        collectTables(node, found)
+      }
+    }
+    if (found !== null) {
+      for (const table of found) restore(table)
+    }
   }
 
   /** Restore what is already mounted, then watch for later mounts. */
   function startMemory () {
-    if (memory === null) return
+    if (memory === null || !hasRememberedEntries()) return
     if (typeof doc.querySelectorAll === 'function') {
       for (const table of doc.querySelectorAll('[class*="tableScroll"] > table')) restore(table)
     }
-    if (mutationObserver !== null) return
-    const Observer = typeof MutationObserver === 'function'
-      ? MutationObserver
-      : (win && typeof win.MutationObserver === 'function' ? win.MutationObserver : null)
-    if (typeof Observer !== 'function') return
-    if (!doc.documentElement || typeof doc.documentElement.nodeType !== 'number') return
-    mutationObserver = new Observer(onMutations)
-    mutationObserver.observe(doc.documentElement, { childList: true, subtree: true })
+    ensureObserver()
   }
 
   /** Put the hover guide on `cell`, or clear it when `cell` is null. */
@@ -659,11 +730,28 @@ export function installColumnResize (options = {}) {
       applyWidths(drag.table, widths, drag.wide)
       return
     }
-    const hit = edgeHit(event.target, event.clientX)
+    const target = event.target
+    if (target === lastNonHeaderTarget) {
+      setEdge(null)
+      return
+    }
+    if (!(target instanceof Element)) {
+      setEdge(null)
+      return
+    }
+    const cell = target.closest('th')
+    if (cell === null) {
+      lastNonHeaderTarget = target
+      setEdge(null)
+      return
+    }
+    lastNonHeaderTarget = null
+    const hit = edgeHitCell(cell, event.clientX)
     setEdge(hit === null ? null : hit.cell)
   }
 
   function onPointerDown (event) {
+    lastNonHeaderTarget = null
     if (drag !== null || event.button !== 0 || event.pointerType === 'touch') return
     const hit = edgeHit(event.target, event.clientX)
     if (hit === null) return
@@ -745,6 +833,7 @@ export function installColumnResize (options = {}) {
   function onWindowBlur () {
     finishDrag()
     setEdge(null)
+    lastNonHeaderTarget = null
   }
 
   const listened = [
@@ -764,11 +853,11 @@ export function installColumnResize (options = {}) {
     for (const table of [...tables.keys()]) release(table)
     if (observer !== null) observer.disconnect()
     observer = null
-    if (mutationObserver !== null) mutationObserver.disconnect()
-    mutationObserver = null
+    stopObserver()
     observed.clear()
     tables.clear()
     edgeCell = null
+    lastNonHeaderTarget = null
     if (drag !== null && drag.wrapper !== null) drag.wrapper.removeAttribute(DRAG_ATTR)
     drag = null
     lastPress = null

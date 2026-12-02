@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE } from '../src/css-utils.js'
 import { contrastRatio } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -94,10 +95,10 @@ test('the step text and the solid badge keep their documented floors', () => {
   }
 })
 
-test('the sheet emits five rules per variant with the dialog stable hooks', () => {
+test('the sheet emits variant variables and five shared rules with the dialog stable hooks', () => {
   const css = pluginUpdateStyles()
   const rules = styleRules(css)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * 5)
+  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length + 5)
   assert.equal(PLUGIN_UPDATE_BODY, '[data-plugin-update]')
   assert.equal(UPDATE_STEP, `${PLUGIN_UPDATE_BODY} [data-state]`)
   assert.equal(UPDATE_STEP_LABEL, `${UPDATE_STEP} > span:last-child`)
@@ -108,25 +109,24 @@ test('the sheet emits five rules per variant with the dialog stable hooks', () =
       const variant = `${scheme}-${strength}`
       const scope = scopeOf(scheme, strength)
       const expected = EXPECTED[variant]
-      const ruleOf = (prefix) => rules.find((rule) => rule.startsWith(`${scope} ${prefix} {`))
-      assert.ok(ruleOf(UPDATE_STEP_LABEL), `${variant}: missing the base label rule`)
-      assert.ok(ruleOf(UPDATE_STEP_LABEL).includes(`color: ${expected.label}`), `${variant}: wrong base ink`)
-      const done = ruleOf(`${UPDATE_STEP}[data-state="done"] > span:last-child`)
-      assert.ok(done, `${variant}: missing the done-label rule`)
-      assert.ok(done.includes(`color: ${expected.green}`), `${variant}: wrong done-label colour`)
-      const failed = ruleOf(`${UPDATE_STEP}[data-state="failed"] > span:last-child`)
-      assert.ok(failed, `${variant}: missing the failed-label rule`)
-      assert.ok(failed.includes(`color: ${expected.red}`), `${variant}: wrong failed-label colour`)
-      const badge = ruleOf(`${UPDATE_STEP}[data-state="done"] > span:first-child`)
-      assert.ok(badge, `${variant}: missing the solid done-badge rule`)
-      assert.ok(badge.includes(`background: ${expected.green}`), `${variant}: badge fill must be the success green`)
-      assert.ok(badge.includes(`color: ${expected.ink}`), `${variant}: badge ink must be the canvas`)
-      const glyph = ruleOf(UPDATE_OUTCOME_GLYPH)
-      assert.ok(glyph, `${variant}: missing the outcome-glyph rule`)
-      assert.ok(glyph.includes(`background: ${expected.green}`), `${variant}: outcome glyph fill drifted`)
-      assert.ok(glyph.includes(`color: ${expected.ink}`), `${variant}: outcome glyph ink drifted`)
+      const vars = rules.find((rule) => rule.startsWith(`${scope} {`))
+      assert.ok(vars, `${variant}: missing variant variable block`)
+      assert.ok(vars.includes(`--everforest-update-green: ${expected.green};`), `${variant}: green var`)
+      assert.ok(vars.includes(`--everforest-update-red: ${expected.red};`), `${variant}: red var`)
+      assert.ok(vars.includes(`--everforest-update-ink: ${expected.ink};`), `${variant}: ink var`)
+      assert.ok(vars.includes(`--everforest-update-label: ${expected.label};`), `${variant}: label var`)
     }
   }
+  const ruleOf = (prefix) => rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${prefix} {`))
+  assert.ok(ruleOf(UPDATE_STEP_LABEL)?.includes('color: var(--everforest-update-label);'))
+  assert.ok(ruleOf(`${UPDATE_STEP}[data-state="done"] > span:last-child`)?.includes('color: var(--everforest-update-green);'))
+  assert.ok(ruleOf(`${UPDATE_STEP}[data-state="failed"] > span:last-child`)?.includes('color: var(--everforest-update-red);'))
+  const badge = ruleOf(`${UPDATE_STEP}[data-state="done"] > span:first-child`)
+  assert.ok(badge?.includes('background: var(--everforest-update-green);'))
+  assert.ok(badge?.includes('color: var(--everforest-update-ink);'))
+  const glyph = ruleOf(UPDATE_OUTCOME_GLYPH)
+  assert.ok(glyph?.includes('background: var(--everforest-update-green);'))
+  assert.ok(glyph?.includes('color: var(--everforest-update-ink);'))
 })
 
 test('the update-dialog sheet is always-on, un-gated and uses no !important', () => {

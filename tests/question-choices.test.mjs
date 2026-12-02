@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE } from '../src/css-utils.js'
 import { contrastRatio } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -9,7 +10,7 @@ import {
   QUESTION_CHECKBOX,
   QUESTION_CHECKBOX_CHECKED,
   QUESTION_CHECKBOX_HOVER,
-  QUESTION_CHOICE_RULES_PER_VARIANT,
+  QUESTION_CHOICE_SHARED_RULES,
   QUESTION_COMPOSER,
   QUESTION_OPTION_ROW,
   questionChoiceRole,
@@ -115,31 +116,31 @@ test('the anchors are DSH contracts, not CSS-module hashes', () => {
   }
 })
 
-test('the sheet emits three rules per variant in cascade order', () => {
+test('the sheet emits variant variables and three shared rules in cascade order', () => {
   const rules = styleRules(questionChoiceStyles())
-  assert.equal(QUESTION_CHOICE_RULES_PER_VARIANT, 3)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * QUESTION_CHOICE_RULES_PER_VARIANT)
+  assert.equal(QUESTION_CHOICE_SHARED_RULES, 3)
+  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length + QUESTION_CHOICE_SHARED_RULES)
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
       const variant = `${scheme}-${strength}`
       const scope = scopeOf(scheme, strength)
       const { fill, ink } = EXPECTED[variant]
-
-      const inkRule = rules.find((rule) => rule.startsWith(`${scope} ${QUESTION_CHECKBOX_CHECKED} {`))
-      assert.ok(inkRule, `missing tick-ink rule for ${variant}`)
-      assert.ok(inkRule.includes(`color: ${ink};`), `${variant}: tick ink`)
-
-      const fillRule = rules.find((rule) => rule.startsWith(`${scope} ${QUESTION_CHECKBOX_CHECKED}::before {`))
-      assert.ok(fillRule, `missing fill rule for ${variant}`)
-      assert.ok(fillRule.includes(`border-color: ${fill};`), `${variant}: box border`)
-      assert.ok(fillRule.includes(`background: ${fill};`), `${variant}: box fill`)
-
-      const hoverRule = rules.find((rule) => rule.startsWith(`${scope} ${QUESTION_CHECKBOX_HOVER}::before {`))
-      assert.ok(hoverRule, `missing hover rule for ${variant}`)
-      assert.ok(hoverRule.includes(`border-color: ${fill};`), `${variant}: hover preview`)
-      assert.ok(!hoverRule.includes('background'), `${variant}: hover must not fill an unchecked box`)
+      const vars = rules.find((rule) => rule.startsWith(`${scope} {`))
+      assert.ok(vars, `missing variable block for ${variant}`)
+      assert.ok(vars.includes(`--everforest-question-choice-fill: ${fill};`), `${variant}: fill var`)
+      assert.ok(vars.includes(`--everforest-question-choice-ink: ${ink};`), `${variant}: ink var`)
     }
   }
+  const inkRule = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${QUESTION_CHECKBOX_CHECKED} {`))
+  assert.ok(inkRule?.includes('color: var(--everforest-question-choice-ink);'))
+
+  const fillRule = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${QUESTION_CHECKBOX_CHECKED}::before {`))
+  assert.ok(fillRule?.includes('border-color: var(--everforest-question-choice-fill);'))
+  assert.ok(fillRule?.includes('background: var(--everforest-question-choice-fill);'))
+
+  const hoverRule = rules.find((rule) => rule.startsWith(`${CHROME_SCOPE} ${QUESTION_CHECKBOX_HOVER}::before {`))
+  assert.ok(hoverRule?.includes('border-color: var(--everforest-question-choice-fill);'))
+  assert.ok(!hoverRule.includes('background'), 'hover must not fill an unchecked box')
 })
 
 test('the checked fill rule leaves the tick painted by DSH and only re-inks it', () => {

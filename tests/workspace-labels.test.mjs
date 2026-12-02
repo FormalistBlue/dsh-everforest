@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE, schemeScope } from '../src/css-utils.js'
 import { contrastRatio, hexToRgb, mix, rgbToHex } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
@@ -13,7 +14,7 @@ import {
   WORKSPACE_LABEL_FONT_WEIGHT,
   WORKSPACE_LABEL_LIGHT_HOVER_CONTRAST,
   WORKSPACE_LABEL_LIGHT_RESTING_CONTRAST,
-  WORKSPACE_LABEL_RULES_PER_VARIANT,
+  WORKSPACE_LABEL_SHARED_RULES,
   WORKSPACE_ROW,
   workspaceLabelRoles,
   workspaceLabelStyles
@@ -128,29 +129,29 @@ test('the four documented floors are pinned to literals', () => {
   assert.equal(WORKSPACE_LABEL_LIGHT_HOVER_CONTRAST, 2.1)
 })
 
-test('the sheet emits two rules per variant: the bold name and the active folder glyph', () => {
+test('the sheet emits scheme variables and two shared rules: the bold name and the active folder glyph', () => {
   const css = workspaceLabelStyles()
   const rules = styleRules(css)
-  assert.equal(WORKSPACE_LABEL_RULES_PER_VARIANT, 2)
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * WORKSPACE_LABEL_RULES_PER_VARIANT)
+  assert.equal(WORKSPACE_LABEL_SHARED_RULES, 2)
+  assert.equal(rules.length, SCHEMES.length + WORKSPACE_LABEL_SHARED_RULES)
   assert.equal(WORKSPACE_ROW, '[role="treeitem"][data-row-key^="workspace:"]')
   assert.equal(WORKSPACE_LABEL, `${WORKSPACE_ROW} [class*="projectText"]`)
   assert.equal(WORKSPACE_ACTIVE_FOLDER, `${WORKSPACE_ROW} [class*="folderActive"]`)
   assert.equal(WORKSPACE_LABEL_FONT_WEIGHT, 600)
   for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      const variant = `${scheme}-${strength}`
-      const scope = scopeOf(scheme, strength)
-      const nameRule = rules.find((entry) => entry.startsWith(`${scope} ${WORKSPACE_LABEL} {`))
-      assert.ok(nameRule, `missing name rule for ${variant}`)
-      assert.ok(nameRule.includes(`color: ${EXPECTED[variant]}`), `${variant}: wrong name colour`)
-      assert.ok(nameRule.includes('font-weight: 600'), `${variant}: folder name is not semibold`)
-      const folderRule = rules.find((entry) => entry.startsWith(`${scope} ${WORKSPACE_ACTIVE_FOLDER} {`))
-      assert.ok(folderRule, `missing active-folder rule for ${variant}`)
-      assert.ok(folderRule.includes(`color: ${EXPECTED[variant]}`), `${variant}: active glyph must reuse the text green`)
-      assert.ok(!folderRule.includes('font-weight'), `${variant}: the glyph rule must not change weight`)
-    }
+    const scope = schemeScope(scheme)
+    const vars = rules.find((entry) => entry.startsWith(`${scope} {`))
+    assert.ok(vars, `missing variable block for ${scheme}`)
+    assert.ok(vars.includes(`--everforest-workspace-label: ${EXPECTED[`${scheme}-hard`]};`), `${scheme}: wrong colour`)
   }
+  const nameRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_LABEL} {`))
+  assert.ok(nameRule, 'missing name rule')
+  assert.ok(nameRule.includes('color: var(--everforest-workspace-label);'))
+  assert.ok(nameRule.includes('font-weight: 600;'))
+  const folderRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_ACTIVE_FOLDER} {`))
+  assert.ok(folderRule, 'missing active-folder rule')
+  assert.ok(folderRule.includes('color: var(--everforest-workspace-label);'))
+  assert.ok(!folderRule.includes('font-weight'), 'the glyph rule must not change weight')
 })
 
 test('the active folder glyph is the same green as the bold name, not the lighter accent', () => {

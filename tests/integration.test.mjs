@@ -18,7 +18,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 
-import { BuildError, composeBundle, parseModule } from '../scripts/build.mjs'
+import { BuildError, composeBundle, parseModule, stripComments, verifySourceInventory } from '../scripts/build.mjs'
+import { CHROME_SCOPE, schemeRoleFor, schemeScope, schemeVarBlocks } from '../src/css-utils.js'
 import { DEFAULT_STATE } from '../src/palette.js'
 import { STORAGE_KEY, STATE_VERSION } from '../src/state.js'
 import { tokensFor } from '../src/tokens.js'
@@ -1706,6 +1707,79 @@ test('build.mjs rejects a multi-declarator export instead of dropping the extra 
     () => parseModule('multi.js', 'export const a = 1, b = 2', 0),
     (error) => error instanceof BuildError && /one export per declaration/.test(error.message),
   )
+})
+
+test('build.mjs strips comments safely, ignores template-interior import/export, and checks src inventory', () => {
+  const sample = [
+    '// leading comment',
+    '/* multi-line',
+    'export const fakeFromComment = 1',
+    '*/',
+    "const url = 'https://example.com/*keep*/'",
+    'const re = /https?:\\/\\/[^/]+/g',
+    'const reClass = /[/*]+\\/\\//g',
+    'const div = (10 + 2) / 3 // trailing comment',
+    'const arrDiv = items[0] / 2',
+    'const inc = count++ / 2',
+    'const spaced = (function () { return/*keep space*/1 })()',
+    'const nested = `outer ${`inner /* keep */ ${1 +/* strip */ 2}`}`',
+    'export const tmpl = `line1',
+    'import { nope } from "./missing.js"',
+    'export const fakeFromTemplate = 2',
+    '/* keep inside template */`',
+  ].join('\n')
+
+  const stripped = stripComments('sample.js', sample)
+  assert.ok(!stripped.includes('leading comment'))
+  assert.ok(!stripped.includes('fakeFromComment'))
+  assert.ok(!stripped.includes('trailing comment'))
+  assert.ok(!stripped.includes('/* strip */'))
+  assert.ok(stripped.includes("'https://example.com/*keep*/'"))
+  assert.ok(stripped.includes('/https?:\\/\\/[^/]+/g'))
+  assert.ok(stripped.includes('/[/*]+\\/\\//g'))
+  assert.ok(stripped.includes('(10 + 2) / 3'))
+  assert.ok(stripped.includes('items[0] / 2'))
+  assert.ok(stripped.includes('count++ / 2'))
+  assert.ok(stripped.includes('return 1'))
+  assert.ok(stripped.includes('`inner /* keep */ ${1 + 2}`'))
+  assert.ok(stripped.includes('/* keep inside template */'))
+  new vm.Script(stripped.replace(/^export\s+/m, ''), { filename: 'sample.stripped.js' })
+
+  const parsed = parseModule('sample.js', sample, 0)
+  assert.deepEqual(parsed.exportedNames, ['tmpl'])
+  assert.deepEqual(parsed.importedModules, [])
+
+  assert.doesNotThrow(() => verifySourceInventory())
+  assert.throws(
+    () => verifySourceInventory(['palette.js', 'orphan.js']),
+    (error) => error instanceof BuildError && /orphan\.js/.test(error.message),
+  )
+})
+
+test('css-utils guards scheme-only roles and gates chrome scopes on data-everforest-*', () => {
+  assert.ok(CHROME_SCOPE.startsWith('html[data-everforest-light][data-everforest-dark] body'))
+  assert.ok(!CHROME_SCOPE.includes('data-everforest-color-mode'))
+  assert.equal(schemeScope('light'), 'html[data-everforest-light] body:not([data-ds-dark-theme])')
+  assert.equal(schemeScope('dark'), 'html[data-everforest-dark] body[data-ds-dark-theme]')
+
+  const uniform = {
+    'light-hard': { active: '#8DA101', hover: '#93B259' },
+    'light-medium': { active: '#8DA101', hover: '#93B259' },
+    'light-soft': { active: '#8DA101', hover: '#93B259' },
+    'dark-hard': { active: '#A7C080', hover: '#A7C080' },
+    'dark-medium': { active: '#A7C080', hover: '#A7C080' },
+    'dark-soft': { active: '#A7C080', hover: '#A7C080' },
+  }
+  assert.deepEqual(schemeRoleFor(uniform, 'light'), { active: '#8DA101', hover: '#93B259' })
+  assert.equal(schemeVarBlocks(uniform, (role) => [['--x', role.active]]).length, 2)
+
+  // A strength-dependent tweak must fail loudly instead of silently dropping medium/soft.
+  const divergent = {
+    ...uniform,
+    'light-soft': { active: '#7F9100', hover: '#93B259' },
+  }
+  assert.throws(() => schemeRoleFor(divergent, 'light'), /light-soft differs from light-hard/)
+  assert.throws(() => schemeVarBlocks(divergent, (role) => [['--x', role.active]]), /variantVarBlocks/)
 })
 
 test('startup self-check only warns when an inherited probe is missing', async () => {

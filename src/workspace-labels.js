@@ -58,21 +58,21 @@
 // Always-on and independent of the color mode: like the active-session band this
 // is navigation chrome, not markdown content colouring.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } from './css-utils.js'
 
 /** The workspace (project) rows of the sidebar tree. */
-export const WORKSPACE_ROW = '[role="treeitem"][data-row-key^="workspace:"]'
+export const WORKSPACE_ROW = DSH_ANCHORS.workspaceRow
 
 /** The row's title cell: `projectText` wraps the single `.title` span. */
-export const WORKSPACE_LABEL = `${WORKSPACE_ROW} [class*="projectText"]`
+export const WORKSPACE_LABEL = `${WORKSPACE_ROW} ${DSH_ANCHORS.projectText}`
 
 /**
  * The folder glyph DSH marks as "this workspace contains the open session":
  * `clsx(slot, folder, active && folderActive)` in the installed bundle. The
  * class prefix is hashed, the local name is stable.
  */
-export const WORKSPACE_ACTIVE_FOLDER = `${WORKSPACE_ROW} [class*="folderActive"]`
+export const WORKSPACE_ACTIVE_FOLDER = `${WORKSPACE_ROW} ${DSH_ANCHORS.folderActive}`
 
 /**
  * The folder-name weight the 2026-11-13 request adds. 600 is the UI-semibold
@@ -128,71 +128,33 @@ function workspaceLabelFor (scheme, strength) {
  * @returns {Record<string, string>} keyed `light-hard` … `dark-soft`.
  */
 export function workspaceLabelRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = workspaceLabelFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(workspaceLabelFor)
 }
 
-/**
- * The variant scope for one scheme + strength, shared by both rules.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function workspaceScope (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const LABEL_VAR = '--everforest-workspace-label'
 
 /**
- * The folder-name rule of one variant: colour plus the 2026-11-13 semibold.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} color
- * @returns {string}
- */
-function workspaceLabelRule (scheme, strength, color) {
-  return `${workspaceScope(scheme, strength)} ${WORKSPACE_LABEL} {\n  color: ${color};\n  font-weight: ${WORKSPACE_LABEL_FONT_WEIGHT};\n}`
-}
-
-/**
- * The active-folder rule of one variant: the workspace that contains the open
- * session gets the same text green as its name. (DSH's own `.folderActive`
- * paints `statusline1`, the lighter accent green in the light schemes.)
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} color
- * @returns {string}
- */
-function workspaceActiveFolderRule (scheme, strength, color) {
-  return `${workspaceScope(scheme, strength)} ${WORKSPACE_ACTIVE_FOLDER} {\n  color: ${color};\n}`
-}
-
-/**
- * The complete workspace folder-name stylesheet: six variants × two rules
- * (name + active folder glyph).
+ * The complete workspace folder-name stylesheet: two scheme variable blocks +
+ * two shared rules (bold name + active folder glyph).
  * @returns {string}
  */
 export function workspaceLabelStyles () {
   const roles = workspaceLabelRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.flatMap((strength) => {
-      const color = roles[`${scheme}-${strength}`]
-      return [
-        workspaceLabelRule(scheme, strength, color),
-        workspaceActiveFolderRule(scheme, strength, color)
-      ]
-    }))
-    .join('\n\n')
+  const vars = schemeVarBlocks(roles, (color) => [[LABEL_VAR, color]])
+  return [
+    ...vars,
+    cssRule(`${CHROME_SCOPE} ${WORKSPACE_LABEL}`, [
+      ['color', `var(${LABEL_VAR})`],
+      ['font-weight', WORKSPACE_LABEL_FONT_WEIGHT],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${WORKSPACE_ACTIVE_FOLDER}`, [
+      ['color', `var(${LABEL_VAR})`],
+    ]),
+  ].join('\n\n')
 }
 
 /**
- * The number of CSS rules the sheet emits (asserted by the unit tests and
- * documented in design §22.3).
+ * The number of shared CSS element rules the sheet emits (bold name + active
+ * folder), after the two scheme variable blocks.
  */
-export const WORKSPACE_LABEL_RULES_PER_VARIANT = 2
+export const WORKSPACE_LABEL_SHARED_RULES = 2

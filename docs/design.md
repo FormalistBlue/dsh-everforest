@@ -3169,3 +3169,43 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 - 新增硬门槛 G27（`scripts/check-contrast.mjs`，明细 §2q）：标签墨 ≥ 4.5:1；动作墨必须**逐字节等于**成功图标绿、且不再等于画布链接蓝；动作下限浅色 2.3 / 深色 4.5（浅色 2.3 是本主题绿字在奶油底上的既有上限，与 G18 / G24 / G25 同档）。
 - `node --test` 全绿；`scripts/build.mjs` 重建 `client.js`；palette / build / contrast 三项 `--check` 全绿。`tests/integration.test.mjs` 钉死六组值（浅色纸面 + 绿色动作 + 深色不变）。
 - 边界：只改 token；tooltip 保持反色（§6.4），悬停卡的浅色化见 §53，两者共用同一档纸面是为了让两种浮卡读作同一种材质。
+
+## 55. 2026-12-02 CSS 收敛为变量块 + 构建瘦身与打包器加固
+
+> 触发：一轮「性能与代码优化」：CSS 架构收敛与去重、构建瘦身、打包器加固。约束是不改任何可见样式，只降低注入样式量、包体与常驻监听成本。
+
+### 55.1 CSS 收敛：六套规则 → 变量块 + 共享规则
+
+- 新增 `src/css-utils.js`：
+  - `DSH_ANCHORS`：宿主选择器唯一登记表（data 属性契约 + CSS-module 局部名片段），DSH 升级审计只扫这一处。`sessionTime` / `sessionPinIndicator` / `sessionIconButton` 由 `[class*="time"]` 收窄为 `[class*="_time"]` 等，与安装包真实产物 `_iconButton_123xe` / `_checkbox_1wz3s` 的命名一致，避免误伤 `_datetime` 一类同前缀。
+  - `CHROME_SCOPE` / `variantScope` / `schemeScope`：统一作用域构造。chrome 元素规则前缀为 `html[data-everforest-light][data-everforest-dark] body`，与旧的 `html[light="hard"] body:not([dark])` 同为 `(0,2,2)`；两个属性成对写入，缺失时整张表保持惰性（§55.4 实测）。`schemeScope` 同样带上 scheme 属性，避免 scheme 表在 token 层未生效时单独接管颜色。
+  - `buildVariantRoles` / `variantVarBlocks` / `schemeVarBlocks` / `cssRule`：六档与两档变量块生成器。
+  - `schemeRoleFor`：scheme 级样式表取 hard 值前断言三档结构相等；不等即抛出并提示改用 `variantVarBlocks`，避免后续把与档位相关的墨色静默投影到 medium / soft。
+- 14 张常驻表改为「变量块 + 共享元素规则」：每张表只写一次选择器与声明，颜色走 `--everforest-*` 变量。六个变体的 `::selection`、菜单选中、复选框、导航条等选择器列表不再重复六遍。
+- 契约计数（取代此前各小节里「每变体 N 条」的写法，历史小节不回改）：`ACTIVE_SESSION_SHARED_RULES = 3`、`NAV_ACCENT_SHARED_RULES = 2`、`QUESTION_CHOICE_SHARED_RULES = 3`、`RUNNING_TITLE_SHARED_RULES = 3`、`RUNNING_SPINNER_RULES_PER_SCHEME = 1`、`TURN_RAIL_SHARED_RULES = 6`、`TURN_RAIL_REDUCED_MOTION_BLOCKS = 1`、`WORKSPACE_LABEL_SHARED_RULES = 2`。
+
+### 55.2 构建瘦身与打包器加固
+
+- `scripts/build.mjs` 在 `parseModule` 前增加词法级注释剥离（`scanSource` + `compactBlankLines`）：区分字符串、模板（含嵌套 `${}`）、正则与除法，保留模板内部文本与行号；先 `stripDevBlocks` 再剥注释，`@dev-only` 语义不变。
+- `verifySourceInventory()`：`src/*.js` 必须出现在 `SOURCES` / `DEV_SOURCES` / `HOST_ONLY_SOURCES` 之一，新增文件漏登记会直接构建失败。
+- `composeBundle()` 返回前用 `new vm.Script(output)` 解析成品，注释剥离或拼接造成的语法问题在构建期即失败（`node:vm` 内置，无新依赖）。
+- 旧 `client.js` 里约 61.6% 是注释；剥离后包体 449,906 → 174,132 字节（gzip 131,590 → 39,454），源码本身基本持平（去注释后 186.7 → 186.6 KB）。可见收益几乎全部来自注释剥离，CSS 收敛的收益在注入样式量而不是包体。
+
+### 55.3 运行时优化
+
+- `createColumnWidthMemory`：按「原始存储字符串 → 解析后的表」缓存，恢复一个多表会话只 `JSON.parse` 一次；读取 / 写入 / 遗忘共用 `parseWidthPayload` / `matchWidthEntry` / `createWidthEntry` / `persistWidthTables`，不再复制校验与裁剪逻辑；新增 `hasEntries()` 供控制器判断是否还有可恢复的宽度。
+- `installColumnResize`：MutationObserver 改为惰性挂载（有记忆或已锁列才挂，清空即摘）；`collectTables` 跳过文本节点与叶子行内元素；`pointermove` 用单槽缓存跳过重复的 `closest('th')`。
+- `installTableScrollbarHover`：`pointermove` 单槽缓存 `closest` 结果，几何值（`scrollWidth` / `getBoundingClientRect`）仍实时读取；`thickness <= 0` 直接判否。
+- Host 侧 `createBootScript` 缓存 `bootValues()` / `STRENGTHS` / token 名表的 JSON 片段，每次 `webserver/index-inject` 不再重算。
+
+### 55.4 验证
+
+- 逐档等价：旧 / 新 `src/` 并排导入，按「变体 → 选择器 → 声明值」比较 14 张表；13 张逐档完全一致，`active-session` 只有上述 `_` 收窄。
+- 浏览器 A/B：同一 DOM 上切换新旧两张表，42 个探针 × 6 档计算样式 0 差异；另验证剥离 `data-everforest-*` 后新表不再绘制（收敛首版曾出现 scheme 表在属性缺失时仍生效的偏差，已由 `CHROME_SCOPE` / `schemeScope` 修复）。
+- `node --test` 409/409；`palette` / `build` / `contrast` 三项 `--check` 全绿；`client.js` 与生成器逐字节一致。
+- 注入样式量：83,607 → 37,828 字节（−54.8%），简单规则块 282 → 154。
+
+### 55.5 边界
+
+- 未把新 `client.js` 装进真实 DSH 做端到端走查；对 DSH 自身 CSS 的层叠胜负靠特异性分析 + 隔离 A/B，合入前建议在安装版复核气泡、菜单选中、复选框、右侧导航条四处。
+- 注释剥离的词法分析器仍是启发式（`}` / 普通 `)` 后的 `/` 按正则处理）；构建期 `vm.Script` 会拦住语法损坏，但它不是完整的 JS parser。

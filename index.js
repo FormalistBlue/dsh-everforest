@@ -103,6 +103,9 @@ const BOOT_HINT_GLOBAL = '__EVERFOREST_BOOT__'
  */
 export const PLUGIN_PACKAGE = 'dsh-everforest'
 
+/** Cached static CSS for `pluginFrameStyles()`. */
+let cachedPluginFrameStyles = null
+
 /**
  * CSS that drops DSH's own artwork frame around this bundle's Plugin Manager
  * cards. The icon is a transparent whale, so the 48px `.cardIcon` frame
@@ -119,13 +122,16 @@ export const PLUGIN_PACKAGE = 'dsh-everforest'
  * @returns {string}
  */
 export function pluginFrameStyles () {
-  const selectors = [
-    `[data-plugin-package="${PLUGIN_PACKAGE}"] [class*="_cardIcon"]`,
-    `[data-plugin-detail="${PLUGIN_PACKAGE}"] [class*="_cardIcon"]`,
-    `[data-plugin-detail="${PLUGIN_PACKAGE}"] [class*="_rowIcon"]`,
-    `[data-market-entry="${PLUGIN_PACKAGE}"] > span[aria-hidden="true"]`
-  ]
-  return `${selectors.join(',\n')} {\n  border-color: transparent;\n}`
+  if (cachedPluginFrameStyles === null) {
+    const selectors = [
+      `[data-plugin-package="${PLUGIN_PACKAGE}"] [class*="_cardIcon"]`,
+      `[data-plugin-detail="${PLUGIN_PACKAGE}"] [class*="_cardIcon"]`,
+      `[data-plugin-detail="${PLUGIN_PACKAGE}"] [class*="_rowIcon"]`,
+      `[data-market-entry="${PLUGIN_PACKAGE}"] > span[aria-hidden="true"]`
+    ]
+    cachedPluginFrameStyles = `${selectors.join(',\n')} {\n  border-color: transparent;\n}`
+  }
+  return cachedPluginFrameStyles
 }
 
 /**
@@ -191,6 +197,26 @@ function normalizePair (candidate) {
   return pair
 }
 
+/** Cached JSON-escaped static tables shared across every `createBootScript()` call. */
+let cachedEmbeddedBoot = null
+
+/**
+ * Compute and cache the static embedded fragments of the boot script once per
+ * Host process, so repeated `webserver/index-inject` emits never recompute
+ * `tokensFor()` or re-serialize the palette table.
+ */
+function embeddedBootConstants () {
+  if (cachedEmbeddedBoot === null) {
+    cachedEmbeddedBoot = {
+      storageKey: embed(STORAGE_KEY),
+      strengths: embed(STRENGTHS),
+      values: embed(bootValues()),
+      tokens: embed(BOOT_TOKENS)
+    }
+  }
+  return cachedEmbeddedBoot
+}
+
 /**
  * Generate the body script contributed through `webserver/index-inject`.
  *
@@ -208,15 +234,16 @@ function normalizePair (candidate) {
  */
 export function createBootScript (hostPair) {
   const fallback = normalizePair(hostPair)
+  const embedded = embeddedBootConstants()
   return `(function () {
   try {
     var state = ${embed(fallback)}
     try {
-      var raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(${embed(STORAGE_KEY)})
+      var raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(${embedded.storageKey})
       if (typeof raw === 'string') {
         var parsed = JSON.parse(raw)
         if (parsed !== null && typeof parsed === 'object' && parsed.version === ${STATE_VERSION}) {
-          var valid = ${embed(STRENGTHS)}
+          var valid = ${embedded.strengths}
           if (valid.indexOf(parsed.light) !== -1) state.light = parsed.light
           if (valid.indexOf(parsed.dark) !== -1) state.dark = parsed.dark
         }
@@ -236,9 +263,9 @@ export function createBootScript (hostPair) {
       dark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
     }
     var scheme = dark ? 'dark' : 'light'
-    var values = ${embed(bootValues())}[scheme + '-' + state[scheme]]
+    var values = ${embedded.values}[scheme + '-' + state[scheme]]
     if (values === undefined) return
-    var names = ${embed(BOOT_TOKENS)}
+    var names = ${embedded.tokens}
     for (var index = 0; index < names.length; index += 1) body.style.setProperty(names[index], values[index])
   } catch (error) {}
 })()`

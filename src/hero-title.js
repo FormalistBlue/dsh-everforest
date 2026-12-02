@@ -34,22 +34,22 @@
 // Always-on and independent of the color mode: it is chrome, not markdown
 // content colouring.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
-import { COLOR_MODE_ATTRS } from './color-mode.js'
+import { DEFAULT_STATE, resolvePalette } from './palette.js'
+import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } from './css-utils.js'
 
 /**
  * The new-session hero headline: the only `headline` that carries the brand
  * mark. `fishHitbox` is DSH's own wrapper around the `conversation.hero.brand.mark`
  * slot, so the hook survives a plugin that replaces the default whale.
  */
-export const HERO_HEADLINE = '[class*="headline"]:has([class*="fishHitbox"])'
+export const HERO_HEADLINE = `${DSH_ANCHORS.heroHeadline}:has(${DSH_ANCHORS.heroFishHitbox})`
 
 /**
  * The whale brand mark inside that headline. The substring covers both the
  * fallback `HeroFish` SVG and a slot-provided mark that applies the `fish`
  * className DSH passes it.
  */
-export const HERO_BRAND_MARK = `${HERO_HEADLINE} [class*="fish"]`
+export const HERO_BRAND_MARK = `${HERO_HEADLINE} ${DSH_ANCHORS.heroFish}`
 
 /**
  * Minimum contrast the dark schemes keep for the green title on the canvas
@@ -79,54 +79,24 @@ function heroTitleFor (scheme, strength) {
  * @returns {Record<string, string>} keyed `light-hard` … `dark-soft`.
  */
 export function heroTitleRoles () {
-  const roles = {}
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      roles[`${scheme}-${strength}`] = heroTitleFor(scheme, strength)
-    }
-  }
-  return roles
+  return buildVariantRoles(heroTitleFor)
 }
 
-/**
- * One variant's scope: the strength attribute the token layer writes on <html>
- * plus DSH's own dark-theme flag on <body> — the same pattern as
- * `src/workspace-labels.js` and `src/ui-accents.js`.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @returns {string}
- */
-function scopeFor (scheme, strength) {
-  return scheme === 'dark'
-    ? `html[${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-    : `html[${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
-}
+const INK_VAR = '--everforest-hero-title-ink'
 
 /**
- * One variant's rule: the headline and its brand mark on the text green.
- * @param {'light' | 'dark'} scheme
- * @param {'hard' | 'medium' | 'soft'} strength
- * @param {string} color
- * @returns {string}
- */
-function heroTitleRule (scheme, strength, color) {
-  const scope = scopeFor(scheme, strength)
-  return [
-    `${scope} ${HERO_HEADLINE},`,
-    `${scope} ${HERO_BRAND_MARK} {`,
-    `  color: ${color};`,
-    '}'
-  ].join('\n')
-}
-
-/**
- * The complete hero-title stylesheet (six rules).
+ * The complete hero-title stylesheet: two scheme variable blocks + one shared
+ * rule covering the headline and its brand mark.
  * @returns {string}
  */
 export function heroTitleStyles () {
   const roles = heroTitleRoles()
-  return SCHEMES
-    .flatMap((scheme) => STRENGTHS.map((strength) =>
-      heroTitleRule(scheme, strength, roles[`${scheme}-${strength}`])))
-    .join('\n\n')
+  const vars = schemeVarBlocks(roles, (color) => [[INK_VAR, color]])
+  return [
+    ...vars,
+    cssRule(
+      [`${CHROME_SCOPE} ${HERO_HEADLINE}`, `${CHROME_SCOPE} ${HERO_BRAND_MARK}`],
+      [['color', `var(${INK_VAR})`]]
+    ),
+  ].join('\n\n')
 }

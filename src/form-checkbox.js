@@ -31,13 +31,15 @@
 // The module is a pure ESM source: no DOM, no state. `scripts/build.mjs`
 // bundles it into `client.js`; `src/client-entry.js` owns the `<style>` element.
 
+import { DSH_ANCHORS } from './css-utils.js'
+
 /**
  * Every native form checkbox of the shared `Checkbox` component, plus the
  * risk-confirmation dialog's `_acknowledgement` label (which may only carry that
  * local name). `input[type="checkbox"]` keeps the markdown task list and the
  * question composer out.
  */
-export const FORM_CHECKBOX = ':is([class*="_checkbox"], [class*="_acknowledgement"]) input[type="checkbox"]'
+export const FORM_CHECKBOX = `:is(${DSH_ANCHORS.checkbox}, ${DSH_ANCHORS.acknowledgement}) input[type="checkbox"]`
 
 /** The checked box: solid accent fill and the canvas tick. */
 export const FORM_CHECKBOX_CHECKED = `${FORM_CHECKBOX}:checked`

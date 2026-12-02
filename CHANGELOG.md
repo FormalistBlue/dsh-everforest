@@ -11,6 +11,20 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Changed
+
+- 缩小插件包体并降低常驻样式开销
+
+---
+
+**English**
+
+### Changed
+
+- Shrinks the plugin bundle and lowers its always-on styling cost
+
 ## [1.7.2] - 2026-11-25
 
 **中文**

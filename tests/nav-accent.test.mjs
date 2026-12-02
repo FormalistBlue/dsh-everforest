@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { COLOR_MODE_ATTRS } from '../src/color-mode.js'
+import { CHROME_SCOPE } from '../src/css-utils.js'
 import { contrastRatio, hexToRgb, mix } from '../src/color.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
 import {
-  NAV_ACCENT_RULES_PER_VARIANT,
+  NAV_ACCENT_SHARED_RULES,
   NAV_ROWS,
   SETTINGS_NAV_ROW,
   SETTINGS_PANEL_ANCHOR,
@@ -195,12 +196,12 @@ test('the row anchors are DSH contracts, not CSS-module hashes', () => {
   assert.ok(SIDEBAR_PANEL_ROW.includes('aria-current="page"'))
 })
 
-test('every variant emits the band rule and the focus-ring rule for both rows', () => {
-  const rules = styleRules(navAccentStyles())
-  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length * NAV_ACCENT_RULES_PER_VARIANT)
-  assert.equal(NAV_ACCENT_RULES_PER_VARIANT, 2)
-  const roles = navAccentRoles()
+test('every variant defines its variables and shares the band and focus-ring rules', () => {
   const css = navAccentStyles()
+  const rules = styleRules(css)
+  assert.equal(NAV_ACCENT_SHARED_RULES, 2)
+  assert.equal(rules.length, SCHEMES.length * STRENGTHS.length + NAV_ACCENT_SHARED_RULES)
+  const roles = navAccentRoles()
   assert.ok(!css.includes('!important'), 'the sheet must not use !important')
   assert.ok(!css.includes('label-primary'), 'the ink must be written explicitly, not inherited from label-primary')
   assert.ok(!/AnXs9G|wtg9ga/.test(css), 'the sheet must not depend on CSS-module hashes')
@@ -209,28 +210,28 @@ test('every variant emits the band rule and the focus-ring rule for both rows', 
     for (const strength of STRENGTHS) {
       const variant = `${scheme}-${strength}`
       const scope = scopeOf(scheme, strength)
-      const expectedRows = NAV_ROWS.map((row) => `${scope} ${row}`)
-      const expectedFocus = NAV_ROWS.map((row) => `${scope} ${row}:focus-visible`)
-      const [bandRule, focusRule] = rules.filter((rule) => rule.includes(`${scope} `))
-      assert.ok(bandRule && focusRule, `${variant}: expected exactly the band and focus rules for this scope`)
-
-      const band = parseRule(bandRule)
-      assert.deepEqual(band.selectors, expectedRows, `${variant}: the band must cover exactly the two selected rows`)
-      assert.ok(band.body.includes(`background-color: ${roles[variant].fill};`), `${variant}: the rule must paint the accent fill`)
-      assert.ok(band.body.includes(`color: ${roles[variant].ink};`), `${variant}: the rule must paint the canvas ink`)
-
-      const focus = parseRule(focusRule)
-      assert.deepEqual(focus.selectors, expectedFocus, `${variant}: the focus rule must cover exactly the two selected rows`)
-      assert.ok(focus.body.includes(`outline-color: ${roles[variant].ink};`), `${variant}: the focus ring must get the ink`)
+      const vars = rules.find((rule) => rule.startsWith(`${scope} {`))
+      assert.ok(vars, `${variant}: missing variant variable block`)
+      assert.ok(vars.includes(`--everforest-nav-accent-fill: ${roles[variant].fill};`), `${variant}: fill var`)
+      assert.ok(vars.includes(`--everforest-nav-accent-ink: ${roles[variant].ink};`), `${variant}: ink var`)
     }
   }
+  const [bandRule, focusRule] = rules.slice(-2)
+  const band = parseRule(bandRule)
+  assert.deepEqual(band.selectors, NAV_ROWS.map((row) => `${CHROME_SCOPE} ${row}`))
+  assert.ok(band.body.includes('background-color: var(--everforest-nav-accent-fill);'))
+  assert.ok(band.body.includes('color: var(--everforest-nav-accent-ink);'))
+
+  const focus = parseRule(focusRule)
+  assert.deepEqual(focus.selectors, NAV_ROWS.map((row) => `${CHROME_SCOPE} ${row}:focus-visible`))
+  assert.ok(focus.body.includes('outline-color: var(--everforest-nav-accent-ink);'))
 })
 
 test('the sheet only targets the two selected navigation rows', () => {
   const css = navAccentStyles()
   for (const row of NAV_ROWS) {
-    // One band rule + one focus rule per variant = two occurrences.
-    assert.equal(css.split(row).length - 1, 2 * SCHEMES.length * STRENGTHS.length, `${row}: occurrence count drifted`)
+    // One shared band rule + one shared focus rule = two occurrences.
+    assert.equal(css.split(row).length - 1, 2, `${row}: occurrence count drifted`)
   }
   assert.ok(!css.includes(':hover'), 'the sheet must not restyle hover')
   assert.ok(!css.includes('[aria-expanded'), 'the More launcher is not a selected row')
