@@ -30,10 +30,13 @@
  *      >= 4.5:1 (it is a text-bearing surface, checked in §3).
  *   7. the chat user-message bubble (--dsw-specific-bubble) stays perceptibly
  *      distinct from bg-base: it is painted on the chat canvas and carries
- *      label-primary ink as the token fallback (a scoped sheet inks it with a
- *      derived colour, see src/chat-bubble.js), so it needs both the 4.5:1 text
+ *      label-primary ink as the token fallback, so it needs both the 4.5:1 text
  *      gate (§3) and a boundary step >= 1.10:1 (2026-10-19 visual report: light
- *      bubbles blended into the background).
+ *      bubbles blended into the background). Since 2026-12-02 the painted
+ *      surface (the always-on sheet in src/chat-bubble.js) is gated too: the
+ *      light paper must clear 1.10:1 against the canvas and every painted
+ *      ink/fill pair >= 4.5:1 (the old cream-on-accent pair could not; the
+ *      paper + slate pair does).
  *   8. the FileDiff added/deleted stripes (--dsw-alias-file-diff-*-bg) carry
  *      label-primary code text, so they are text-bearing surfaces too: >= 4.5:1
  *      for all six variants (2026-10-21 visual report: the dark·soft stripe was a
@@ -118,15 +121,15 @@
  * The chat bubble's text-selection ink (src/chat-bubble.js, design §30) adds
  * gate 21:
  *  21. the highlight colour stays the one global `::selection` `bg_visual` on
- *      every surface (2026-11-13 user request: "保持勾选颜色各处都统一"), but on
- *      the accent-filled bubble the inherited text colour is unreadable (light
- *      cream on the light bands 1.36-1.38:1; the dark canvas ink on the dark plum
- *      1.22-1.27:1), so a bubble-scoped rule repaints only the selected text:
- *      option C's ink, light #2F3B33 (7.09-8.33:1 on the light bands) and dark
- *      #FFFBEF (8.91-10.49:1 on the shared dark plum). The band still has to be
- *      visible through the bubble fill (light >= 1.45:1, dark >= 4.5:1): light
- *      runs 1.47-1.71:1 — the accepted price of one highlight colour everywhere,
- *      and the light·soft band is the binding case; dark runs 4.61-5.42:1.
+ *      every surface (2026-11-13 user request: "保持勾选颜色各处都统一"), but a
+ *      bubble-scoped rule repaints the selected text: option C's ink, light
+ *      #2F3B33 (7.09-8.33:1 on the light bands) and dark #FFFBEF
+ *      (8.91-10.49:1 on the shared dark plum). The inherited inks are short of
+ *      AA (light `fg` on the band 3.98:1 since the 2026-12-02 paper rework; the
+ *      old light bubble was 1.36-1.38 and the dark canvas ink 1.22-1.27). The
+ *      band still has to be visible through the bubble (light >= 1.10:1 — 1.17-
+ *      1.21 on the light paper, the accepted price of one highlight colour
+ *      everywhere; dark >= 4.5:1, 4.61-5.42).
  *
  * The composer send / stop glyph (src/tokens.js, design §12) adds gate 22:
  *  22. `--dsw-alias-label-on-color` is DSH's literal white ink on saturated fills
@@ -142,14 +145,13 @@
  *
  * The answered reply card's question ink (src/chat-bubble.js, design §46) adds
  * gate 23:
- *  23. the card is one accent surface (the 2026-11-15 paper block is gone): the
- *      question line keeps the bubble ink's hue and steps back 6 L* toward the
- *      fill, so `dt` reads as the quieter voice and `dd` stays at the answer
- *      ink — DSH's own `QuestionReplyView` hierarchy. Floors: the step has to
- *      be visible (>= 4 L*) and still the same voice (< 7 L*), the question has
- *      to be softer than the answer, and it stays legible: light >= 1.7:1 (the
- *      cream ceiling is 2.00-2.32, so light·soft lands at 1.70) and dark >= 4.4:1
- *      (AA, 4.52-5.59).
+ *  23. the card is one surface: the question line keeps the bubble ink's hue and
+ *      steps back 6 L* toward the fill, so `dt` reads as the quieter voice and
+ *      `dd` stays at the answer ink — DSH's own `QuestionReplyView` hierarchy.
+ *      Floors: the step has to be visible (>= 4 L*) and still the same voice
+ *      (< 7 L*), the question has to be softer than the answer, and it stays
+ *      legible: light >= 3.5:1 (3.58-3.71 on the 2026-12-02 paper; the old
+ *      accent fill could only give 1.70-1.99) and dark >= 4.4:1 (AA, 4.52-5.59).
  *
  * The running-session title glare (src/running-title.js, design §42) adds gate 24:
  *  24. a live Session's sidebar title keeps the palette text green (the folder
@@ -171,21 +173,24 @@
  *      neutral it replaced, on the resting sidebar and on the hover overlay
  *      (tolerance 0.02 for the palette's rounding).
  *
- * The chat bubble's links / file references (src/chat-bubble.js, design §50) add
+ * The chat bubble's links / file references (src/chat-bubble.js, design §50/§56) add
  * gate 26:
  *  26. DSH paints every link affordance with `--dsw-alias-link` (the scheme's
  *      `fg.blue`), including the user-text file reference chip — its button
  *      carries the markdown module's `_fileMention` class, whose colour rule wins
- *      over the chip's own business token. On the accent-filled bubble that blue
- *      is 1.41:1 (light) / 1.09:1 (dark), the 2026-11-19 report. The sheet
- *      re-points the token and re-inks the affordances with `CHAT_BUBBLE_LINK_INK`,
- *      a deepened blue plus a solid underline (option 3 of the demo the user
- *      picked): light #1E4152 (4.53:1), dark #204A5A (4.80:1). The gate also
- *      requires a >= 3:1 step above the canvas blue and that the canvas blue is
- *      still below AA on the fill — a palette edit that lifts it would make the
- *      override redundant, and that has to fail loudly instead of leaving two
- *      blues around. Assistant markdown file links keep the color-mode aqua; the
- *      override is bubble-scoped only.
+ *      over the chip's own business token. That blue is a canvas pair: 2.5-2.8:1
+ *      on the 2026-12-02 light paper and 1.09:1 on the dark accent fill. Each
+ *      scheme paints the hole of its own external canvas: light keeps the cream
+ *      `bg0` capsule (`CHAT_BUBBLE_LIGHT_CHIP_INK` `#266D94`, AA on every cream),
+ *      and since the third round the dark schemes use the `bg0` → `bg_blue` 30%
+ *      canvas hole with the palette blue ink (`#7FBBB3`, AA on the hole) and an
+ *      aqua icon. Both keep their own defensive anchor ink (light `#266D94`,
+ *      dark `#204A5A` at 4.80:1). The gate holds the capsule's AA pair, the light
+ *      paper step (1.05-1.5) / dark hole step (>= 4.5, no white sticker again),
+ *      and that the canvas blue still misses AA on the bubble fill (a palette
+ *      edit that lifts it would make the capsule override redundant). Assistant
+ *      markdown file links keep the color-mode aqua; the override is bubble-scoped
+ *      only.
  *
  * The floating notice (toast, src/tokens.js, design §54) adds gate 27:
  *  27. DSH resolves the whole `toast-*` family through the inverted neutral
@@ -206,14 +211,15 @@
  *      the ``“`` marker plus the clipped excerpt) and inks it with
  *      `--dsw-alias-state-business-primary`; the bubble paint re-points that token
  *      at the bubble ink for the session reference chips, so the quote collapsed
- *      into the body text (2026-11-25 report "现在效果变成了都是同一颜色"). The user
- *      reviewed the palette swatches first — all pastel foregrounds land at
- *      1.04-1.42:1 on the accent fill — and picked the blue swatch `#7FBBB3` as a
- *      filled chip with the bubble's deep ink: light `#2F3B33` 5.38:1, dark
- *      `#1B2226` 7.41:1. The gate requires AA text on the chip and keeps the
- *      chip a hue-only surface: it must clear the 1.05 visibility floor against
- *      the bubble but stay below 1.5:1, so a palette edit cannot turn the chip
- *      into a second emphasis fill.
+ *      into the body text (2026-11-25 report "现在效果变成了都是同一颜色").
+ *      Since the 2026-12-02 third round both schemes use one language: a stepped
+ *      same-polarity container bracketed by a bar on BOTH edges. Light recesses it
+ *      (`fill` → `statusline1` 14%, 2.5px accent bars) and the excerpt sits at a
+ *      documented 3.3-3.4:1 — the floor is 2.8; dark recesses it as well
+ *      (`fill` → `bg_green` 18%, 2px forest-green bars) and keeps the body ink at
+ *      AA (4.57-5.42). Both keep the 1.05 visibility floor and the 1.5
+ *      "no second emphasis fill" ceiling, and both bars must clear 1.5:1 on their
+ *      surface.
  *
  * Report-only rows (secondary/tertiary text, links, semantic state colours, diff
  * markers and gutter numbers): upstream Everforest mutes these on purpose
@@ -259,8 +265,19 @@ import {
   PLUGIN_UPDATE_TEXT_LIGHT_CONTRAST,
   pluginUpdateRoles
 } from '../src/plugin-update.js'
-import { CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_QUOTE_CHIP, CHAT_BUBBLE_QUOTE_CHIP_INK, CHAT_BUBBLE_SELECTION_INK, chatBubbleQuestionInk, chatBubbleRole } from '../src/chat-bubble.js'
-import { RAMPS } from '../src/palette.js'
+import {
+  CHAT_BUBBLE_DARK_CHIP_ICON,
+  CHAT_BUBBLE_DARK_CHIP_INK,
+  CHAT_BUBBLE_DARK_CHIP_RIM,
+  CHAT_BUBBLE_DARK_QUOTE_BAR_MIX,
+  CHAT_BUBBLE_LIGHT_CHIP_INK,
+  CHAT_BUBBLE_LIGHT_CHIP_RIM,
+  CHAT_BUBBLE_LINK_INK,
+  CHAT_BUBBLE_SELECTION_INK,
+  chatBubbleQuestionInk,
+  chatBubbleRole
+} from '../src/chat-bubble.js'
+import { FOREGROUNDS, RAMPS } from '../src/palette.js'
 import { contrastRatio, hexToRgb, isHex, labLightness, mix, rgbToHex } from '../src/color.js'
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
@@ -547,6 +564,43 @@ for (const variant of states) {
   if (sidebarBoundaryRatio < SIDEBAR_BOUNDARY_MIN) recordFailure(`g6:${variant.variant}`, `${variant.variant}: sidebar-fill vs bg-base boundary = ${sidebarBoundaryRatio.toFixed(2)} < ${SIDEBAR_BOUNDARY_MIN} (the column edge disappears)`)
   if (bubbleBoundaryRatio < bubbleMinimum) recordFailure(`g7:${variant.variant}`, `${variant.variant}: chat bubble vs bg-base boundary = ${bubbleBoundaryRatio.toFixed(2)} < ${bubbleMinimum} (the bubble blends into the canvas)`)
   if (!row.labelDiffers) recordFailure(`g3:${variant.variant}`, `${variant.variant}: label-primary equals bg-base (${primary})`)
+}
+
+/* ---- Gate 7b: the painted bubble surface (src/chat-bubble.js) ------------ */
+/**
+ * The token above is only the fallback: the always-on sheet paints the bubble
+ * with a derived role, so the surface the user actually reads has to clear the
+ * same two promises. The 2026-12-02 light paper is the first light paint that
+ * can hold AA on its own ink (the old cream-on-`statusline1` pair was 2.0-2.3:1
+ * by construction and lived on the documented accent trade-off); gating it keeps
+ * a future palette edit from quietly returning to an unreadable pair.
+ */
+const bubblePaintedRows = []
+for (const variant of states) {
+  const role = chatBubbleRole(variant.scheme, variant.strength)
+  const base = variant.get('--dsw-alias-bg-base')
+  const boundary = contrastRatio(role.fill, base)
+  const text = contrastRatio(role.ink, role.fill)
+  bubblePaintedRows.push({
+    variant: variant.variant,
+    scheme: variant.scheme,
+    fill: role.fill,
+    ink: role.ink,
+    base,
+    boundary,
+    text,
+    minimum: BUBBLE_BOUNDARY_MIN
+  })
+  if (!isHex(role.fill) || role.fill.length !== 7 || !isHex(role.ink) || role.ink.length !== 7) {
+    recordFailure(`g7p:${variant.variant}:legal`, `${variant.variant}: painted bubble fill / ink are not #RRGGBB: ${role.fill} / ${role.ink}`)
+    continue
+  }
+  if (boundary < BUBBLE_BOUNDARY_MIN) {
+    recordFailure(`g7p:${variant.variant}:boundary`, `${variant.variant}: painted bubble vs bg-base boundary = ${boundary.toFixed(2)} < ${BUBBLE_BOUNDARY_MIN} (the painted bubble blends into the canvas)`)
+  }
+  if (text < PRIMARY_THRESHOLD) {
+    recordFailure(`g7p:${variant.variant}:text`, `${variant.variant}: painted bubble ink on the fill = ${text.toFixed(2)} < ${PRIMARY_THRESHOLD}`)
+  }
 }
 
 /* ---- Gate 5: real pairings of the inverted contrast ink ------------------- */
@@ -974,7 +1028,7 @@ for (const variant of states) {
   }
 }
 
-/* ---- Gate 21: chat-bubble text selection (always-on accent surface) ------- */
+/* ---- Gate 21: chat-bubble text selection (always-on surface) -------------- */
 /**
  * Selected-text floor on the shared selection band. The bubble no longer paints
  * its own band (2026-11-13 follow-up: the user wants one highlight colour on
@@ -982,13 +1036,13 @@ for (const variant of states) {
  */
 const BUBBLE_SELECTION_TEXT_CONTRAST = 4.5
 /**
- * Minimum contrast between the shared `bg_visual` band and the accent bubble
- * fill: only has to catch a band that vanished into the bubble. Light sits at
- * the documented 1.47-1.71:1 (one pale grey everywhere is the user's explicit
- * choice; the 2026-11-18 three-strength gradient darkens the soft band, so the
- * light·soft pair is the binding case at 1.47:1); dark runs 4.61-5.42:1.
+ * Minimum contrast between the shared `bg_visual` band and the bubble fill: only
+ * has to catch a band that vanished into the bubble. The light paper sits
+ * 1.17-1.21:1 off the band (2026-12-02; the same `bg_visual` band as every other
+ * surface is the user's explicit choice) and the dark accent fill 4.61-5.42:1,
+ * so 1.10 is the "still visible" floor on the light side.
  */
-const BUBBLE_SELECTION_BAND_MIN_CONTRAST = { light: 1.45, dark: 4.5 }
+const BUBBLE_SELECTION_BAND_MIN_CONTRAST = { light: 1.10, dark: 4.5 }
 const bubbleSelectionRows = []
 for (const variant of states) {
   const ink = CHAT_BUBBLE_SELECTION_INK[variant.scheme]
@@ -1068,9 +1122,9 @@ for (const variant of states) {
 
 /* ---- Gate 23: the reply card's question ink (always-on) ------------------ */
 /**
- * Since 2026-11-15 (evening) the answered reply card is ONE accent surface: the
- * paper block of the earlier rounds (`bg_green` in the light schemes, `#5D6E56` in
- * the dark ones) is gone and the question recedes by its ink alone — `dt` at
+ * Since 2026-11-15 (evening) the answered reply card is ONE surface: the paper
+ * block of the earlier rounds (`bg_green` in the light schemes, `#5D6E56` in the
+ * dark ones) is gone and the question recedes by its ink alone — `dt` at
  * `label-secondary`, `dd` at the bubble ink, which is DSH's own
  * `QuestionReplyView` hierarchy. `src/chat-bubble.js` moves the bubble ink
  * `CHAT_BUBBLE_QUESTION_INK_STEP` (6) L* toward the fill.
@@ -1078,13 +1132,13 @@ for (const variant of states) {
  * This gate holds both ends of that step: it has to be visible (>= 4 L*, or the
  * two lines read as one voice) and still the same voice (<= 8 L*, past that the
  * question starts to look disabled); it may never be stronger than the answer;
- * and it stays legible on a surface this palette has already spent on the answer
- * — light >= 1.65:1 (light·soft lands at 1.70 on the documented 2.00 cream
- * ceiling) and dark >= 4.4:1 (AA; 4.52-5.59).
+ * and it stays legible on the bubble. The 2026-12-02 light paper lifted the
+ * light floor from the accent fill's 1.65 to 3.5:1 (measured 3.58-3.71); dark
+ * stays at AA (>= 4.4; 4.52-5.59).
  */
 const QUESTION_INK_MIN_STEP = 4
 const QUESTION_INK_MAX_STEP = 8
-const QUESTION_INK_LIGHT_MIN_CONTRAST = 1.65
+const QUESTION_INK_LIGHT_MIN_CONTRAST = 3.5
 const QUESTION_INK_DARK_MIN_CONTRAST = 4.4
 const questionInkRows = []
 for (const variant of states) {
@@ -1238,60 +1292,99 @@ for (const variant of states) {
   }
 }
 
-/* ---- Gate 26: chat-bubble links / file references (always-on accent surface) - */
+/* ---- Gate 26: chat-bubble links / file references ------------------------ */
 /**
  * DSH colours every link affordance it paints through `--dsw-alias-link`
  * (markdown anchors, the markdown file-mention button, and the user-text file
  * reference chip — that button carries the markdown module's `_fileMention`
  * class, whose colour wins over the chip's own business token). The token is the
- * scheme's `fg.blue`, a canvas pair: on the accent-filled bubble it lands at
- * 1.41:1 (light) / 1.09:1 (dark), which is the 2026-11-19 report ("这个蓝色的文件
- * 链接…显示的很不清晰"). `src/chat-bubble.js` re-points the token and re-inks the
- * affordances with `CHAT_BUBBLE_LINK_INK`, a deepened blue plus a solid
- * underline (option 3 of the demo the user picked).
+ * scheme's `fg.blue`, a canvas pair: 1.09:1 on the dark accent fill and 2.5-2.8
+ * on the 2026-12-02 light paper, both of which are the 2026-11-19 report ("这个
+ * 蓝色的文件链接…显示的很不清晰").
  *
- * The gate holds three things: the bubble ink clears AA on the fill, it is a
- * real step away from the canvas blue (a "slightly darker blue" is not a fix),
- * and the canvas blue is still the pair the report was filed against — so a
- * palette edit that lifts `fg.blue` into range would invalidate the fix rather
- * than silently keep it.
+ * Each scheme paints the hole of its own external canvas (2026-12-02 third
+ * round): the light schemes keep the cream `bg0` paper + `#266D94` ink (AA on
+ * every cream); the dark schemes paint `bg0` → `bg_blue` 30% with the palette
+ * blue ink (4.61-5.61:1) and an aqua icon. The second round's shared cream
+ * literal is gone — it equalled the *light* canvas and read as a white sticker on
+ * the dark accent bubble (1.93:1, "这深色模式的效果不太行"). The per-scheme
+ * defensive anchor ink (`--dsw-alias-link` on the bubble subtree) stays: light
+ * `#266D94`, dark `#204A5A` (4.80:1 on the accent fill).
+ *
+ * The gate holds the AA text pair on each capsule, the light paper step window
+ * (1.05-1.5) and the dark canvas-hole step (>= 4.5, so a cream regression is
+ * caught), the per-scheme ink/icon/rim, and that the canvas blue still misses AA
+ * on the fill (a palette edit that lifts it would make the capsule ink override
+ * redundant).
  */
-const BUBBLE_LINK_TEXT_CONTRAST = 4.5
-const BUBBLE_LINK_STEP = 3
+const BUBBLE_FILE_TEXT_CONTRAST = 4.5
+/** The light capsule is a paper step: visible, never a second emphasis fill. */
+const BUBBLE_FILE_LIGHT_CHIP_MIN = 1.05
+const BUBBLE_FILE_LIGHT_CHIP_MAX = 1.5
+/** The dark capsule is a canvas hole: it must step hard off the accent fill. */
+const BUBBLE_FILE_DARK_HOLE_MIN = 4.5
 const bubbleLinkRows = []
 for (const variant of states) {
-  const ink = CHAT_BUBBLE_LINK_INK[variant.scheme]
-  if (!ink) {
-    recordFailure(`g26:${variant.variant}`, `${variant.variant}: src/chat-bubble.js has no link ink for this scheme`)
-    continue
-  }
-  const bubble = chatBubbleRole(variant.scheme, variant.strength)
+  const role = chatBubbleRole(variant.scheme, variant.strength)
   const canvas = variant.get('--dsw-alias-link')
-  const ratio = contrastRatio(ink, bubble.fill)
-  const canvasRatio = contrastRatio(canvas, bubble.fill)
-  bubbleLinkRows.push({
+  const ink = role.chipInk
+  const icon = role.chipIcon
+  const surface = role.chipBg
+  const textRatio = contrastRatio(ink, surface)
+  const chipStep = contrastRatio(surface, role.fill)
+  const canvasRatio = contrastRatio(canvas, role.fill)
+  const expectedInk = variant.scheme === 'light' ? CHAT_BUBBLE_LIGHT_CHIP_INK : CHAT_BUBBLE_DARK_CHIP_INK
+  const expectedIcon = variant.scheme === 'light' ? CHAT_BUBBLE_LIGHT_CHIP_INK : CHAT_BUBBLE_DARK_CHIP_ICON
+  const expectedRim = variant.scheme === 'light' ? CHAT_BUBBLE_LIGHT_CHIP_RIM : CHAT_BUBBLE_DARK_CHIP_RIM
+  const row = {
     variant: variant.variant,
     scheme: variant.scheme,
     ink,
+    icon,
+    chipInk: role.chipInk,
+    surface,
+    fill: role.fill,
+    textRatio,
+    chipStep,
     canvas,
-    fill: bubble.fill,
-    ratio,
-    canvasRatio
-  })
-  if (!LEGAL_ROLE_COLOR.test(ink)) {
-    recordFailure(`g26:${variant.variant}:legal`, `${variant.variant}: bubble link ink is not a #RRGGBB colour: ${ink}`)
+    canvasRatio,
+    linkInk: role.linkInk
+  }
+  bubbleLinkRows.push(row)
+  if (!LEGAL_ROLE_COLOR.test(ink) || !LEGAL_ROLE_COLOR.test(surface) || !LEGAL_ROLE_COLOR.test(icon)) {
+    recordFailure(`g26:${variant.variant}:legal`, `${variant.variant}: bubble file ink / icon / surface are not #RRGGBB: ${ink} / ${icon} / ${surface}`)
+    continue
   }
   if (!LEGAL_ROLE_COLOR.test(canvas)) {
     recordFailure(`g26:${variant.variant}:legal-token`, `${variant.variant}: --dsw-alias-link is not a #RRGGBB colour: ${canvas}`)
   }
-  if (ratio < BUBBLE_LINK_TEXT_CONTRAST) {
-    recordFailure(`g26:${variant.variant}:text`, `${variant.variant}: bubble link ink on the accent fill = ${ratio.toFixed(2)} < ${BUBBLE_LINK_TEXT_CONTRAST}`)
+  if (ink !== expectedInk) {
+    recordFailure(`g26:${variant.variant}:ink`, `${variant.variant}: file capsule ink is ${ink}, not the scheme's ${expectedInk}`)
   }
-  if (ratio < canvasRatio + BUBBLE_LINK_STEP) {
-    recordFailure(`g26:${variant.variant}:step`, `${variant.variant}: bubble link ink (${ratio.toFixed(2)}) is not a ${BUBBLE_LINK_STEP}:1 step above the canvas blue (${canvasRatio.toFixed(2)})`)
+  if (icon !== expectedIcon) {
+    recordFailure(`g26:${variant.variant}:icon`, `${variant.variant}: file capsule icon is ${icon}, not the scheme's ${expectedIcon}`)
   }
-  if (canvasRatio >= BUBBLE_LINK_TEXT_CONTRAST) {
-    recordFailure(`g26:${variant.variant}:stale`, `${variant.variant}: --dsw-alias-link already clears AA on the accent fill (${canvasRatio.toFixed(2)}) — the bubble override is stale`)
+  if (role.chipShadow !== `inset 0 0 0 1px ${expectedRim}`) {
+    recordFailure(`g26:${variant.variant}:rim`, `${variant.variant}: file capsule rim is ${role.chipShadow}, not the scheme's ${expectedRim}`)
+  }
+  if (role.linkInk !== CHAT_BUBBLE_LINK_INK[variant.scheme]) {
+    recordFailure(`g26:${variant.variant}:link-ink`, `${variant.variant}: defensive anchor ink is ${role.linkInk}, not ${CHAT_BUBBLE_LINK_INK[variant.scheme]}`)
+  }
+  if (textRatio < BUBBLE_FILE_TEXT_CONTRAST) {
+    recordFailure(`g26:${variant.variant}:text`, `${variant.variant}: file reference ink on its capsule = ${textRatio.toFixed(2)} < ${BUBBLE_FILE_TEXT_CONTRAST}`)
+  }
+  if (variant.scheme === 'light') {
+    if (chipStep < BUBBLE_FILE_LIGHT_CHIP_MIN) {
+      recordFailure(`g26:${variant.variant}:chip-floor`, `${variant.variant}: file capsule on the bubble = ${chipStep.toFixed(2)} < ${BUBBLE_FILE_LIGHT_CHIP_MIN} (the chip vanished)`)
+    }
+    if (chipStep >= BUBBLE_FILE_LIGHT_CHIP_MAX) {
+      recordFailure(`g26:${variant.variant}:chip-ceiling`, `${variant.variant}: light file capsule became a second emphasis fill (${chipStep.toFixed(2)} >= ${BUBBLE_FILE_LIGHT_CHIP_MAX})`)
+    }
+  } else if (chipStep < BUBBLE_FILE_DARK_HOLE_MIN) {
+    recordFailure(`g26:${variant.variant}:chip-hole`, `${variant.variant}: dark file capsule is not a canvas hole (${chipStep.toFixed(2)} < ${BUBBLE_FILE_DARK_HOLE_MIN}; a cream/paper regression would read as a sticker)`)
+  }
+  if (canvasRatio >= BUBBLE_FILE_TEXT_CONTRAST) {
+    recordFailure(`g26:${variant.variant}:stale`, `${variant.variant}: --dsw-alias-link already clears AA on the bubble fill (${canvasRatio.toFixed(2)}) — the capsule ink override is stale`)
   }
 }
 
@@ -1365,60 +1458,92 @@ for (const variant of states) {
   }
 }
 
-/* ---- Gate 28: quoted excerpt chip inside the user bubble ------------------- */
+/* ---- Gate 28: quoted excerpt inside the user bubble ---------------------- */
 /**
  * A user message that quotes an earlier message renders DSH's `QuotePreview`
  * (`[data-quote-preview]`, the ``“`` marker plus the clipped excerpt) inside the
  * bubble, coloured by `--dsw-alias-state-business-primary`. The bubble paint
  * re-points that token at the bubble ink so session reference chips stay
  * readable, which also collapsed the quote into the body text (2026-11-25 report
- * "现在效果变成了都是同一颜色"). The user reviewed the palette swatches: all five
- * pastel foregrounds land at 1.04-1.42:1 on the accent fill, so they picked the
- * blue swatch `#7FBBB3` as a filled chip with the bubble's deep ink (option
- * "blue · 原色小卡").
+ * "现在效果变成了都是同一颜色").
  *
- * The gate holds the two promises: the excerpt text clears AA on the chip, and
- * the chip stays a hue-only surface on the accent fill — it must clear the 1.05
- * floor shared with the bubble/canvas boundary (G7) but stay under 1.5:1, so a
- * palette edit cannot quietly turn the quote into a second emphasis fill.
+ * Since the 2026-12-02 third round both schemes read as one language: "a stepped
+ * same-polarity container bracketed by a bar on both edges". The second round's
+ * dark raised paper (accent → warm `fg` 42%) is retired — it stepped only 1.08:1
+ * and read as muddy olive ("这深色模式的效果不太行").
+ *
+ *   - light recesses the quote (`fill` → `statusline1` 14%) and brackets it with
+ *     the 2.5px palette accent; the excerpt has to recede behind the 4.5+ body and
+ *     no dark ink is allowed inside the light paper, so its floor is 2.8:1
+ *     (measured 3.31-3.41);
+ *   - dark recesses it toward `bg_green` as well (`fill` → `bg_green` 18%), paints
+ *     2px forest-green bars (`fill` → `bg_green` 55%) and keeps the body ink,
+ *     which clears AA on the darker surface (measured 4.57-5.42).
+ *
+ * Both surfaces keep the 1.05 visibility floor and the 1.5 "no second emphasis
+ * fill" ceiling, and both bars have to stay visible on their surface (>= 1.5:1).
  */
-const BUBBLE_QUOTE_TEXT_CONTRAST = 4.5
-const BUBBLE_QUOTE_CHIP_FLOOR = 1.05
-const BUBBLE_QUOTE_CHIP_CEILING = 1.5
+const BUBBLE_QUOTE_LIGHT_TEXT_CONTRAST = 2.8
+const BUBBLE_QUOTE_DARK_TEXT_CONTRAST = 4.5
+const BUBBLE_QUOTE_SURFACE_FLOOR = 1.05
+const BUBBLE_QUOTE_SURFACE_CEILING = 1.5
+const BUBBLE_QUOTE_BAR_CONTRAST = 1.5
 const bubbleQuoteRows = []
 for (const variant of states) {
-  const ink = CHAT_BUBBLE_QUOTE_CHIP_INK[variant.scheme]
-  if (!ink) {
-    recordFailure(`g28:${variant.variant}`, `${variant.variant}: src/chat-bubble.js has no quote-chip ink for this scheme`)
-    continue
-  }
-  const bubble = chatBubbleRole(variant.scheme, variant.strength)
-  const textRatio = contrastRatio(ink, CHAT_BUBBLE_QUOTE_CHIP)
-  const chipRatio = contrastRatio(CHAT_BUBBLE_QUOTE_CHIP, bubble.fill)
+  const role = chatBubbleRole(variant.scheme, variant.strength)
+  const surface = role.quoteBg
+  const ink = role.quoteInk
+  const textRatio = contrastRatio(ink, surface)
+  const surfaceStep = contrastRatio(surface, role.fill)
+  const barInk = variant.scheme === 'light'
+    ? FOREGROUNDS.light.statusline1
+    : mix(role.fill, RAMPS.dark[variant.strength].bgGreen, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX)
+  const expectedBar = variant.scheme === 'light'
+    ? `2.5px solid ${barInk}`
+    : `2px solid ${barInk}`
+  const barRatio = contrastRatio(barInk, surface)
+  const textFloor = variant.scheme === 'light' ? BUBBLE_QUOTE_LIGHT_TEXT_CONTRAST : BUBBLE_QUOTE_DARK_TEXT_CONTRAST
   bubbleQuoteRows.push({
     variant: variant.variant,
     scheme: variant.scheme,
-    fill: bubble.fill,
+    surface,
+    ink,
+    barInk,
+    fill: role.fill,
     textRatio,
-    chipRatio
+    surfaceStep,
+    barRatio,
+    textFloor
   })
-  if (!LEGAL_ROLE_COLOR.test(CHAT_BUBBLE_QUOTE_CHIP)) {
-    recordFailure(`g28:${variant.variant}:legal-chip`, `${variant.variant}: quote chip is not a #RRGGBB colour: ${CHAT_BUBBLE_QUOTE_CHIP}`)
+  if (!LEGAL_ROLE_COLOR.test(surface) || !LEGAL_ROLE_COLOR.test(ink)) {
+    recordFailure(`g28:${variant.variant}:legal`, `${variant.variant}: quote surface / ink are not #RRGGBB: ${surface} / ${ink}`)
+    continue
   }
-  if (!LEGAL_ROLE_COLOR.test(ink)) {
-    recordFailure(`g28:${variant.variant}:legal-ink`, `${variant.variant}: quote chip ink is not a #RRGGBB colour: ${ink}`)
+  if (surface === role.fill) {
+    recordFailure(`g28:${variant.variant}:same`, `${variant.variant}: quote surface is the bubble fill itself`)
   }
-  if (textRatio < BUBBLE_QUOTE_TEXT_CONTRAST) {
-    recordFailure(`g28:${variant.variant}:text`, `${variant.variant}: quote ink on the chip = ${textRatio.toFixed(2)} < ${BUBBLE_QUOTE_TEXT_CONTRAST}`)
+  if (textRatio < textFloor) {
+    recordFailure(`g28:${variant.variant}:text`, `${variant.variant}: quote ink on its surface = ${textRatio.toFixed(2)} < ${textFloor}`)
   }
-  if (chipRatio < BUBBLE_QUOTE_CHIP_FLOOR) {
-    recordFailure(`g28:${variant.variant}:floor`, `${variant.variant}: quote chip on the bubble = ${chipRatio.toFixed(2)} < ${BUBBLE_QUOTE_CHIP_FLOOR}`)
+  if (surfaceStep < BUBBLE_QUOTE_SURFACE_FLOOR) {
+    recordFailure(`g28:${variant.variant}:floor`, `${variant.variant}: quote surface on the bubble = ${surfaceStep.toFixed(2)} < ${BUBBLE_QUOTE_SURFACE_FLOOR}`)
   }
-  if (chipRatio >= BUBBLE_QUOTE_CHIP_CEILING) {
-    recordFailure(`g28:${variant.variant}:ceiling`, `${variant.variant}: quote chip became a second emphasis fill (${chipRatio.toFixed(2)} >= ${BUBBLE_QUOTE_CHIP_CEILING})`)
+  if (surfaceStep >= BUBBLE_QUOTE_SURFACE_CEILING) {
+    recordFailure(`g28:${variant.variant}:ceiling`, `${variant.variant}: quote surface became a second emphasis fill (${surfaceStep.toFixed(2)} >= ${BUBBLE_QUOTE_SURFACE_CEILING})`)
   }
-  if (CHAT_BUBBLE_QUOTE_CHIP === bubble.fill) {
-    recordFailure(`g28:${variant.variant}:same`, `${variant.variant}: quote chip is the bubble fill itself`)
+  // The dark schemes must keep the same polarity as the light ones: the groove is
+  // darker than the bubble and carries the body ink, never a raised paper.
+  if (variant.scheme === 'dark' && labLightness(surface) >= labLightness(role.fill)) {
+    recordFailure(`g28:${variant.variant}:polarity`, `${variant.variant}: dark quote groove is not darker than the accent fill (L* ${labLightness(surface).toFixed(1)} >= ${labLightness(role.fill).toFixed(1)})`)
+  }
+  if (role.quoteBorder !== expectedBar) {
+    recordFailure(`g28:${variant.variant}:bar`, `${variant.variant}: quote start bar is ${role.quoteBorder}, not ${expectedBar}`)
+  }
+  if (role.quoteBorderEnd !== role.quoteBorder) {
+    recordFailure(`g28:${variant.variant}:bar-end`, `${variant.variant}: quote end bar is ${role.quoteBorderEnd}, not the same bar as the start edge`)
+  }
+  if (barRatio < BUBBLE_QUOTE_BAR_CONTRAST) {
+    recordFailure(`g28:${variant.variant}:bar-contrast`, `${variant.variant}: quote bar on its surface = ${barRatio.toFixed(2)} < ${BUBBLE_QUOTE_BAR_CONTRAST}`)
   }
 }
 
@@ -1498,9 +1623,9 @@ function renderMarkdown () {
       '门槛同时卡住这一档的两端：L* 差 ≥ 4（否则两行还是一个声音）、≤ 8（再远就像禁用态）、问题必须比回答淡，并且仍可读 —— 浅色 ≥ 1.65:1（实测 1.70–1.99，light·soft 最紧）、深色 ≥ 4.4:1（AA，实测 4.52–5.59）；6 档实测值见 §2m；',
     '24. 运行中会话标题（`src/running-title.js`，常驻、与色彩模式无关）：命中「行首有 `[data-state="ongoing"]` 且未选中」的会话行标题，静止色是合法 `#RRGGBB` 的**文字绿 `green`**（与工作区目录名同色），扫光带永远朝「背离侧栏画布」的方向走——浅色档把绿压深（`#8DA101` → `#667401`，2.35–2.68 → 4.17–4.76:1），深色档把绿提亮（`#A7C080` → `#D3E0C0`，5.00–6.17 → 7.24–8.94:1）；门槛除两档静止 / 光带下限（2.3 / 4.1、4.5 / 7.0）外，还钉住「光带在 CIE L* 上比静止绿离侧栏更远」与「hover 叠加底上的光带不低于静止绿」两条方向不变量——第一版在浅色档刷的是白光（1.29–1.46:1），被用户退回「白光会让文字看不清楚」，6 档实测值见 §2n；',
     '25. 运行中会话 spinner（`src/running-spinner.js`，常驻、与色彩模式无关）：同一批「行首有 `[data-state="ongoing"]` 且未选中」的行，行首那圈 `StateDot` 从 DSH 的 `label-tertiary` 灰改成合法 `#RRGGBB` 的**文字绿 `green`**（与标题 / 目录名同色），只写 `color`，环宽 / 虚线 / 动画仍归 DSH；门槛除沿用该绿的实测下限（浅色 2.3、深色 4.5，实测 2.35–2.68 / 5.00–6.17）外，还钉住「不得比它替换掉的中性灰更弱」（静止与 hover 叠加底上各比一次，容差 0.02）——浅色档实测 2.35–2.68 对中性灰 2.33–2.65，是同对比度下的换色而非可读性取舍；选中行不参与（实色强调底 + 画布墨由 G17 负责），语义状态点也不参与，6 档实测值见 §2o；',
-    '26. 气泡内的链接 / 文件引用（`src/chat-bubble.js`，常驻、与色彩模式无关）：DSH 把文件引用渲染成 `ReferenceChip appearance="file"`，其按钮同时带 markdown 的 `_fileMention` 类，于是拿到画布链接蓝 `--dsw-alias-link`（`fg.blue`），压在强调绿气泡上只有 1.41 / 1.09:1；气泡作用域把该 token 重指向**加深蓝**（浅色 `#1E4152` 4.53:1、深色 `#204A5A` 4.80:1）并补实线下划线，助手 markdown 里的文件链接仍走色彩模式 aqua；门槛除 AA 外，还要求新墨比画布蓝高出 ≥ 3:1、且画布蓝本身仍不达标（否则这层 override 已多余，调色板变动时要报警）；6 档实测值见 §2p；',
+    '26. 气泡内的链接 / 文件引用（`src/chat-bubble.js`，常驻、与色彩模式无关）：DSH 把文件引用渲染成 `ReferenceChip appearance="file"`，其按钮同时带 markdown 的 `_fileMention` 类，于是拿到画布链接蓝 `--dsw-alias-link`（`fg.blue`），压在气泡上只有 2.50–2.82:1（浅色纸面）/ 1.09:1（深色强调绿）；2026-12-02 起两种 scheme 都用**同一张奶油纸片胶囊**：`bg0`/奶油底 + 加深海洋蓝 `#266D94`（浅色 5.49 / 5.27 / 4.74:1，深色 5.49:1）+ 1px 蓝调内描边、6px 圆角、无下划线，气泡作用域另把 `--dsw-alias-link` 重指向各自的可读锚点墨（浅色 `#266D94`、深色 `#204A5A` 4.80:1）；门槛要求胶囊字 ≥ 4.5:1、胶囊对气泡底在 1.05–1.5 之间（浅色档；深色档的绿底把同一张纸抬到 1.93，该档上限记 2.0）、且画布蓝本身仍不达标（否则这层 override 已多余，调色板变动时要报警）；6 档实测值见 §2p；',
     '27. 浮动通知条（`src/tokens.js` 的 `toast-*`，常驻、与色彩模式无关）：DSH 原生把 `toast-bg` / `toast-label` / `toast-action` 全解析到反色 static —— 两个 scheme 都是深色块、动作链接是品牌蓝 `var(--dsw-static-deepseek-400)`，2026-11-25 用户报告「浅色模式下弹出来的这个框也是深色模式的效果」+「蓝色的强调文字应该用绿色」；浅色档改为与菜单 / 浅色悬停卡同一档浮动纸面 `surface(p, 2)`（`#fcf8eb` / `#faf3df` / `#f0e7d0`）+ 方案主墨，深色档保持 `bgDim` + 主墨，动作与成功图标共用文字绿 `green`；门槛：标签墨 ≥ 4.5:1、动作墨必须等于成功图标绿并且不再等于画布链接蓝、浅色动作 ≥ 2.3:1（调色板绿字在奶油底上的上限，与 G18 / G24 / G25 同档）、深色动作 ≥ 4.5:1，6 档实测值见 §2q；',
-    '28. 气泡内引用的「原色小卡」（`src/chat-bubble.js`，常驻、与色彩模式无关）：DSH 把引用渲染成 `QuotePreview`（`[data-quote-preview]`，“ 引号 + 截断引文），文字色取 `--dsw-alias-state-business-primary`；而气泡作用域为了会话引用 chip 可读已把该 token 重指向气泡墨色，于是引文和正文同色（2026-11-25 用户报告「现在效果变成了都是同一颜色」）。先试了调色板五色直接当字（对气泡底只有 1.04–1.42:1），用户最终选 blue 原色小卡：芯片是调色板蓝 `#7FBBB3`，字是气泡的深墨（浅色 `#2F3B33` 5.38:1、深色 `#1B2226` 7.41:1）；门槛要求引文对芯片 ≥ 4.5:1，芯片对气泡底 ≥ 1.05:1 且 < 1.5:1（只靠蓝 / 绿色相区分，不得变成第二块强调底），6 档实测值见 §2r；',
+    '28. 气泡内的引用容器（`src/chat-bubble.js`，常驻、与色彩模式无关）：DSH 把引用渲染成 `QuotePreview`（`[data-quote-preview]`，“ 引号 + 截断引文），文字色取 `--dsw-alias-state-business-primary`；气泡作用域为了会话引用 chip 可读已把该 token 重指向气泡墨色，于是引文和正文同色（2026-11-25 用户报告「现在效果变成了都是同一颜色」）。2026-12-02 两轮后统一成「阶梯表面 + 左右各一道 2.5px 竖线 + 问题墨」：浅色是深绿凹槽（`fill` → `statusline1` 14%，竖线取 `statusline1`，引文 3.31–3.41:1、门槛 2.8，刻意退居二线）；深色是提亮纸片（`fill` → 暖奶油 `fg` 42%，竖线取气泡墨色，引文 4.86–6.01:1，AA）；门槛要求表面与气泡底在 1.05–1.5 之间（不得变成第二块强调底）、两根竖线都在且对表面 ≥ 1.5:1，6 档实测值见 §2r；',
     '',
     '报告项（不 exit 1，仅低于 1.5 视为映射损坏）：上游 Everforest 的 muted 色对比度有意偏低（Enchanted 亦如此），下表给出数值与 native DSH 参考值对照。',
     '',
@@ -1582,10 +1707,15 @@ function renderMarkdown () {
       '常驻样式表改为三条锚点（用户消息行 / 问答复卡 / `/goal` 命令回显）各带一次作用域，并把卡内问题行的 `label-secondary` 一并重新上色（见 §35、§6.8）；' +
       '2026-11-15 同日第二次走查又补了一处：锚点排除复卡的 `_bubbleWidth` 包装盒（否则绿底画在方角外盒上、20px 圆角消失）；' +
       '复卡的问题行先试深色底带（`rgba(0,0,0,.1)`），再改「纸条」，随后用户判「不好看」、要求回到单块表面，' +
-      '于是纸条与底带一起撤掉，问题行改用「向气泡底移动 6 L* 的问题墨」（浅色 1.70–1.99:1、深色 4.52–5.59:1，见 §2m）；' +
-      'token 仍保留苔纸 / 被守卫的 `bg1` 作为样式表失效时的可读回落；下表继续测 token 值。本门槛确保它不会退回画布：',
+      '于是纸条与底带一起撤掉，问题行改用「向气泡底移动 6 L* 的问题墨」（见 §2m）；' +
+      '2026-12-02（Gemini 方案三，用户拍板）：浅色档放弃 `statusline1` 反白极性——那支绿在中明度死区，奶油字只有 2.00–2.32:1，' +
+      '引用与文件名只能靠压深到近黑来区分（用户原话「墨黑色看着是有点怪」）。浅色气泡改为 palette 派生的**浅绿纸面**' +
+      '（`bg_green` 向 `statusline1` 10%：`#e9eecc` / `#e7ebc6` / `#dde1ba`）+ 原生石板灰墨 `fg`，' +
+      'light·soft 的 canvas 已无对比余量，墨色向 `#2B3339` 守卫 11%（`#57646c`，4.52:1），hard / medium 保持 `#5C6A72`（4.67 / 4.55:1）；' +
+      '深色三档维持 2026-11-10 的强调绿 + 画布墨不变。token 仍保留苔纸 / 被守卫的 `bg1` 作为样式表失效时的可读回落；' +
+      '下表先测 token 值，再测**实际绘制的 sheet 值**（2026-12-02 新增，G7b）。本门槛确保它不会退回画布：',
     '',
-    '| 变体 | bubble | bg-base | 边界对比度 | 阈值 | 结果 |',
+    '| 变体 | bubble（token） | bg-base | 边界对比度 | 阈值 | 结果 |',
     '|---|---|---|---:|---:|---|',
   )
   for (const row of gateRows) {
@@ -1595,8 +1725,23 @@ function renderMarkdown () {
   }
   push(
     '',
-    '对照：native light 气泡 `static-deepseek-50 #edf3fe` on `#fff` ≈ 1.08；本实现 light·hard / medium 为 1.19 / 1.15，' +
-      'light·soft 为 1.06（低于 native 的明度差，由苔绿 vs 暖奶油的色相差异承担，阈值相应降到 1.05），dark 1.15–1.16。' +
+    '实际绘制值（`src/chat-bubble.js` 的常驻 sheet，G7b）：浅色纸面对画布 1.13–1.16:1，深色强调绿对画布 6.88 / 6.23 / 5.62:1；' +
+      '六档绘制墨色对绘制底全部 ≥ 4.5:1 —— 浅色档是这次改动的核心收益（旧浅色对只有 2.0–2.3:1，从未进过 AA）。',
+    '',
+    '| 变体 | 绘制气泡底 | 绘制墨色 | 底 / bg-base | 字 / 底 | 阈值 | 结果 |',
+    '|---|---|---|---:|---:|---:|---|'
+  )
+  for (const row of bubblePaintedRows) {
+    const ok = isHex(row.fill) && row.fill.length === 7 && isHex(row.ink) && row.ink.length === 7 &&
+      row.boundary >= row.minimum && row.text >= PRIMARY_THRESHOLD
+    push(
+      `| ${row.variant} | \`${row.fill}\` | \`${row.ink}\` | ${format(row.boundary)} | ${format(row.text)} | ${row.minimum} / ${PRIMARY_THRESHOLD} | ${pass(ok)} |`
+    )
+  }
+  push(
+    '',
+    '对照：native light 气泡 `static-deepseek-50 #edf3fe` on `#fff` ≈ 1.08；本实现 light·hard / medium 为 1.16 / 1.14，' +
+      'light·soft 为 1.13，dark 6.88 / 6.23 / 5.62（绘制值；token 回落仍走苔纸 / `bg1`）。' +
       '气泡文本对比度见 §3 的 `--dsw-specific-bubble` 行。',
   )
   push(
@@ -1776,11 +1921,11 @@ function renderMarkdown () {
     '',
     '2026-11-13 用户报告「浅色状态下选中文字是浅灰色，在绿色气泡中白字和浅灰不容易区分」：' +
       '全局 `src/selection.js` 用各档 `bg_visual` 画选区（浅色三档 `#DED8DB` / `#D9D4D6` / `#CFC9CC`、深色 `#4C3743` / `#543A48` / `#5C3F4F`），' +
-      '这套底色是为「深字压浅米」的画布设计的；气泡是反过来的「浅字压中绿」，同一底色配原来的字色就失效了——' +
-      '浅色奶油字在浅色选区带上只有 1.36–1.38:1，深色气泡字在深梅色选区上只有 1.22–1.27:1。' +
+      '这套底色是为「深字压浅米」的画布设计的；深色气泡是反过来的「浅字压中绿」，同一底色配原来的字色就失效了（深色气泡字在深梅色选区上只有 1.22–1.27:1）。' +
       '第一版给气泡单独换了一套选区底色；同日用户要求「保持勾选颜色各处都统一」，于是改为**只改选中文字颜色**（方案 C 的墨色），' +
       '选区底色仍是全局 `bg_visual`：浅色选中文字 `#2F3B33`（深松墨，对浅色选区带 7.09–8.33:1）、' +
       '深色选中文字 `#FFFBEF`（奶油，对深梅色选区 8.91–10.49:1）。' +
+      '2026-12-02 浅色气泡改为浅绿纸面上原生石板灰墨后，气泡自带字色在选区带上只有 3.98:1（仍不足 AA），所以这条只改字色的规则继续保留；' +
       '规则是气泡作用域的 `::selection`，只覆盖 `color`；画布 / 代码块 / 侧栏仍由全局表的 `color: inherit` 保留各自原色。',
     '',
     '| 变体 | 选区底色（全局 bg_visual） | 选中文字 | 气泡底 | 文字对比度 | 选区 vs 气泡底 | 文字阈值 | 结果 |',
@@ -1796,9 +1941,9 @@ function renderMarkdown () {
   }
   push(
     '',
-    '浅色档全局选区带对绿气泡只有 1.47–1.71:1（light·soft 最深、为下限）—— 这是「各处同色」的既有代价，用户明确选择保留；' +
-      '可读性由深松墨 7.09–8.33:1 承担（原来的奶油字只有 1.36–1.38:1）。深色档选区带对气泡 4.61–5.42:1，奶油字 8.91–10.49:1。' +
-      'G21 因此要求：选中文字 ≥4.5:1、选区带对气泡底 ≥1.45:1（浅色，带没有消失）/ ≥4.5:1（深色）。气泡之外的选区文字颜色不变（`color: inherit`）。',
+    '浅色档全局选区带对浅绿纸面气泡只有 1.17–1.21:1（light·hard 最浅、为下限）—— 这是「各处同色」的既有代价，用户明确选择保留；' +
+      '可读性由深松墨 7.09–8.33:1 承担（气泡自带石板灰只有 3.98:1）。深色档选区带对气泡 4.61–5.42:1，奶油字 8.91–10.49:1。' +
+      'G21 因此要求：选中文字 ≥4.5:1、选区带对气泡底 ≥1.10:1（浅色，带没有消失）/ ≥4.5:1（深色）。气泡之外的选区文字颜色不变（`color: inherit`）。',
   )
   push(
     '',
@@ -1838,7 +1983,7 @@ function renderMarkdown () {
       '回答行保持气泡墨色，与 DSH 原生卡片（`dt` = `label-secondary`、`dd` = 气泡墨色）同一套层次。' +
       '为什么不按对比度定档：浅色三档在 `statusline1` 上只有 2.00–2.32:1 这点余量，按比例压会直接糊进绿底，按亮度差才既看得见又不抢回答。',
     '',
-    '| 变体 | 问题墨色 | 回答墨色 | 气泡底（statusline1） | 问题 / 气泡底 | 回答 / 气泡底 | L* 差 | 阈值（L* / 对比度） | 结果 |',
+    '| 变体 | 问题墨色 | 回答墨色 | 气泡底（绘制值） | 问题 / 气泡底 | 回答 / 气泡底 | L* 差 | 阈值（L* / 对比度） | 结果 |',
     '|---|---|---|---|---:|---:|---:|---:|---|'
   )
   for (const row of questionInkRows) {
@@ -1850,9 +1995,9 @@ function renderMarkdown () {
   }
   push(
     '',
-    '浅色三档 1.99 / 1.90 / 1.70:1、深色三档 5.59 / 5.03 / 4.52:1；六档的亮度差都是 6.0–6.4 L*（取色按 1% 步进走，落在 6 以上的第一格）。' +
-      '浅色档这一组整体偏低是这套调色板的已记录上限（原文 2.00–2.32:1，§2i / §6.8）：问题只是比回答再软一档，' +
-      'light·soft 的 1.70 是本轮最紧的一对，也在门槛之内 —— 这是用户明确要的「浅一点的文字」，不是漏检。' +
+    '浅色三档 3.71 / 3.66 / 3.58:1、深色三档 5.59 / 5.03 / 4.52:1；六档的亮度差都是 6.0–6.4 L*（取色按 1% 步进走，落在 6 以上的第一格）。' +
+      '浅色档这组数字在 2026-12-02 之前只有 1.99 / 1.90 / 1.70 —— 那是「奶油字压中绿」的已记录上限（§2i），现在浅绿纸面把问题墨抬到 3.5 以上，' +
+      '问题行仍然是比回答更软的一档（同色相、只退 6 L*），只是不再逼近不可读；light·soft 的 3.58 是本组下限，也在门槛（3.5）之内。' +
       '深色档仍全部满足 AA（≥ 4.52），所以深色一侧既分得出层次、又不牺牲可读性。',
   )
   push(
@@ -1915,35 +2060,49 @@ function renderMarkdown () {
   )
   push(
     '',
-    '## 2p. 气泡内的链接 / 文件引用（chat-bubble link ink，硬门槛 G26）',
+    '## 2p. 气泡内的链接 / 文件引用（chat-bubble file reference，硬门槛 G26）',
     '',
     '2026-11-19 用户裁图报告「这个蓝色的文件链接在气泡聊天中显示的很不清晰」：截图里的用户消息是一条带 `@` 文件引用的 `@.gitignore test`，' +
       'DSH 把文件引用渲染成 `ReferenceChip appearance="file"`，并且带上 markdown 模块的 `_fileMention` 类——' +
       '`._fileMention{color:var(--dsw-alias-link)}` 与 `._refChip{color:var(--dsw-alias-state-business-primary)}` 同为单类选择器，前者在后、胜出，' +
       '于是这颗芯片拿到的是画布链接蓝 `fg.blue`（浅色 `#3A94C5`、深色 `#7FBBB3`）。这套蓝是给奶油 / 深色画布配的，' +
-      '压在强调绿气泡上只有 **1.41:1 / 1.09:1**，几乎融进绿底。',
+      '压在当时深色强调绿气泡上只有 1.09:1，压在 2026-12-02 的浅色纸面上也只有 2.50–2.82:1。',
     '',
-    '为什么不是「气泡墨色 + 下划线」那类方案：用户看了浅色 / 深色各六档的 demo（`气泡字色 + 虚线`、`深墨 + 实线`、`加深蓝 + 实线`、`加深蓝无下划线`、`浅底胶囊` 等），' +
-      '选了**加深蓝 + 实线下划线**——既保住「链接是蓝的」语义，又压到 AA；下划线让识别不靠色相单独承担。' +
-      '作用域只有气泡：助手 markdown 里的文件链接继续走色彩模式的 aqua（`linkInternal`），画布上的其它链接一个字节不动。',
+    '深色档 2026-12-02 第二阶段先照搬过同一张奶油纸片胶囊，但用户看到实机后否掉了（「这深色模式的效果不太行」）：' +
+      '那张奶油等于**浅色**画布 `bg0`，贴在深色强调绿上就是一块白贴纸（对气泡 1.93:1）。第三轮（Gemini 方向 1）改成**各自镂空自己的画布**：' +
+      '浅色保留 `bg0` 奶油纸片 + 加深海洋蓝 `#266D94`（5.49 / 5.27 / 4.74:1），深色改成 `bg0` 向 `bg_blue` 混 30% 的暗画布洞 + palette 蓝 `#7FBBB3`' +
+      '（5.61 / 5.13 / 4.61:1），图标取 palette aqua `#83C092`（4.73–5.76:1）；两者都是 1px 蓝调内描边、6px 圆角、无下划线。' +
+      '深色胶囊对气泡 6.10 / 5.57 / 5.01:1，是真正的「暗窗」层级，不会再被读成第二块浅色强调底。深色的 `--dsw-alias-link` 仍重指向 2026-11-19 的加深蓝 `#204A5A`（4.80:1），' +
+      '只服务防御性锚点；作用域只有气泡：助手 markdown 里的文件链接继续走色彩模式的 aqua。',
     '',
-    '| 变体 | 气泡链接墨 | 画布链接蓝（--dsw-alias-link） | 气泡底（statusline1） | 新墨 / 气泡底 | 画布蓝 / 气泡底 | 阈值 | 结果 |',
-    '|---|---|---|---|---:|---:|---:|---|'
+    '| 变体 | 文件芯片底 | 芯片墨 | 图标墨 | 字 / 底 | 底 / 气泡底 | 画布蓝 / 气泡底 | 阈值 | 结果 |',
+    '|---|---|---|---|---:|---:|---:|---:|---|'
   )
   for (const row of bubbleLinkRows) {
-    const ok = LEGAL_ROLE_COLOR.test(row.ink) && LEGAL_ROLE_COLOR.test(row.canvas) &&
-      row.ratio >= BUBBLE_LINK_TEXT_CONTRAST &&
-      row.ratio >= row.canvasRatio + BUBBLE_LINK_STEP &&
-      row.canvasRatio < BUBBLE_LINK_TEXT_CONTRAST
+    const expectedInk = row.scheme === 'light' ? CHAT_BUBBLE_LIGHT_CHIP_INK : CHAT_BUBBLE_DARK_CHIP_INK
+    const expectedIcon = row.scheme === 'light' ? CHAT_BUBBLE_LIGHT_CHIP_INK : CHAT_BUBBLE_DARK_CHIP_ICON
+    const stepOk = row.scheme === 'light'
+      ? row.chipStep >= BUBBLE_FILE_LIGHT_CHIP_MIN && row.chipStep < BUBBLE_FILE_LIGHT_CHIP_MAX
+      : row.chipStep >= BUBBLE_FILE_DARK_HOLE_MIN
+    const ok = LEGAL_ROLE_COLOR.test(row.ink) && LEGAL_ROLE_COLOR.test(row.surface) && LEGAL_ROLE_COLOR.test(row.canvas) &&
+      row.ink === expectedInk &&
+      row.icon === expectedIcon &&
+      row.textRatio >= BUBBLE_FILE_TEXT_CONTRAST &&
+      stepOk &&
+      row.canvasRatio < BUBBLE_FILE_TEXT_CONTRAST
+    const threshold = row.scheme === 'light'
+      ? `${BUBBLE_FILE_TEXT_CONTRAST}；纸片 ${BUBBLE_FILE_LIGHT_CHIP_MIN}–${BUBBLE_FILE_LIGHT_CHIP_MAX}`
+      : `${BUBBLE_FILE_TEXT_CONTRAST}；暗窗 ≥ ${BUBBLE_FILE_DARK_HOLE_MIN}`
     push(
-      `| ${row.variant} | \`${row.ink}\` | \`${row.canvas}\` | \`${row.fill}\` | ${format(row.ratio)} | ${format(row.canvasRatio)} | ${BUBBLE_LINK_TEXT_CONTRAST} / +${BUBBLE_LINK_STEP} | ${pass(ok)} |`
+      `| ${row.variant} | \`${row.surface}\` | \`${row.ink}\` | \`${row.icon}\` | ${format(row.textRatio)} | ${format(row.chipStep)} | ${format(row.canvasRatio)} | ${threshold} | ${pass(ok)} |`
     )
   }
   push(
     '',
-    '浅色三档 4.53:1（画布蓝 1.41）、深色三档 4.80:1（画布蓝 1.09）；深色一档反而更容易看清，因为气泡是浅绿底。' +
-      '这道门槛同时卡「比画布蓝高出 ≥ 3:1」和「画布蓝本身仍然不达标」：如果哪天调色板把 `fg.blue` 抬到能在绿底上直接读，' +
-      '气泡这层 override 就成了多余的一层，门槛会先报警，而不是悄悄留下两个蓝。',
+    '浅色三档胶囊字 5.49 / 5.27 / 4.74:1、胶囊对气泡底 1.16 / 1.14 / 1.13:1（纸片层级，不许过 1.5 变成第二块强调底）；' +
+      '深色三档胶囊字 5.61 / 5.13 / 4.61:1、胶囊对气泡底 6.10 / 5.57 / 5.01:1（暗窗层级，门槛要求 ≥4.5，任何退回奶油/浅纸片的改动都会先在这里失败）。'
+      + '全档同时要求画布蓝本身仍不达标 —— 如果哪天调色板把 `fg.blue` 抬到能在气泡上直接读，胶囊这层 override 就成了多余的一层，'
+      + '门槛会先报警，而不是悄悄留下两个蓝。',
   )
   push(
     '',
@@ -1983,35 +2142,43 @@ function renderMarkdown () {
   )
   push(
     '',
-    '## 2r. 气泡内引用小卡（chat-bubble quote chip，硬门槛 G28）',
+    '## 2r. 气泡内引用的处理（chat-bubble quote，硬门槛 G28）',
     '',
     '2026-11-25 用户裁图报告：「气泡里面的引用文字需要调整一下，原版是很容易区分出来的，现在效果变成了都是同一颜色」。' +
       'DSH 的 `QuotePreview`（`ui-primitives`）把引文渲染成 `[data-quote-preview]` 的内联元素，文字色是 `--dsw-alias-state-business-primary`；' +
       '气泡作用域为了让会话引用 chip 在强调绿上可读，早已把该 token 重指向气泡墨色，于是引文和正文完全同色。',
     '',
-    '先按用户给的调色板五色（purple / orange / statusline3 / statusline2 / blue）直接当字试了一版：五个 pastel 对气泡底只有 **1.04–1.42:1**，几乎不可见；' +
-      '压深到可读又会发灰、丢掉色相。用户最终选了 **blue 原色小卡**：芯片用调色板蓝 `#7FBBB3` 作底、字用气泡自己的深墨——' +
-      '颜色以「面」的形式原样保留，字/卡配对过 AA（浅色 `#2F3B33` 5.38:1、深色 `#1B2226` 7.41:1）。' +
-      '芯片对气泡底只有 1.10 / 1.09:1，是刻意的「只靠色相」边界（蓝压强调绿）；门槛因此卡两端：可见性下限 1.05 与「不得变成第二块强调底」的上限 1.5。',
+    '2026-12-02 三轮收敛成一个统一语言：**「同极性阶梯表面 + 左右各一道竖线」的引文容器**。浅色档是**深绿凹槽**（Gemini 方案三）：底 `fill` 向 `statusline1` 混 14%（`#dde6bc` / `#dbe3b7` / `#d3daac`），'
+      + '竖线用 `statusline1`（2.5px，对凹槽 1.64–1.84:1），引文用问答卡那支「向气泡底退 6 L*」的问题墨，3.41 / 3.35 / 3.31:1 —— 浅色气泡里不再出现任何深墨。'
+      + '深色档第二轮曾用**提亮纸片 + 双墨线**（`fill` 向暖奶油 `fg` 混 42% → `#b9c392`），但用户看实机后否掉（「这深色模式的效果不太行」）：'
+      + '纸片与气泡只差 1.08:1，既拉不开层次又偏成脏橄榄绿，两根近黑竖线还像行内黑括号。第三轮（Gemini 方向 1）改成**同极性深绿凹槽**：'
+      + '底 `fill` 向 `bg_green` 混 18%（`#94aa75` / `#95ac76` / `#96ad77`），竖线 `fill` 向 `bg_green` 混 55%（2px，`#6c7e5d` / `#6f8261` / `#738765`），'
+      + '引文改用气泡正文墨，凹槽压暗一档后自然退后面，仍过 AA（5.42 / 5.01 / 4.57:1）。2026-11-25 的蓝色原色小卡与第二轮的奶油纸片都已退役。',
     '',
-    '| 变体 | 引用小卡 | 小卡墨 | 字 / 卡 | 气泡底（statusline1） | 卡 / 气泡底 | 阈值 | 结果 |',
-    '|---|---|---|---:|---|---:|---:|---|'
+    '| 变体 | 引用表面 | 引文墨 | 竖线墨 | 字 / 表面 | 表面 / 气泡底 | 竖线 / 表面 | 阈值 | 结果 |',
+    '|---|---|---|---|---:|---:|---:|---:|---|'
   )
   for (const row of bubbleQuoteRows) {
-    const ok = LEGAL_ROLE_COLOR.test(CHAT_BUBBLE_QUOTE_CHIP) && LEGAL_ROLE_COLOR.test(CHAT_BUBBLE_QUOTE_CHIP_INK[row.scheme]) &&
-      row.textRatio >= BUBBLE_QUOTE_TEXT_CONTRAST &&
-      row.chipRatio >= BUBBLE_QUOTE_CHIP_FLOOR &&
-      row.chipRatio < BUBBLE_QUOTE_CHIP_CEILING
+    const ok = LEGAL_ROLE_COLOR.test(row.surface) && LEGAL_ROLE_COLOR.test(row.ink) &&
+      row.surface !== row.fill &&
+      row.textRatio >= row.textFloor &&
+      row.surfaceStep >= BUBBLE_QUOTE_SURFACE_FLOOR &&
+      row.surfaceStep < BUBBLE_QUOTE_SURFACE_CEILING &&
+      row.barRatio >= BUBBLE_QUOTE_BAR_CONTRAST
+    const threshold = `${row.textFloor}；表面 ${BUBBLE_QUOTE_SURFACE_FLOOR}–${BUBBLE_QUOTE_SURFACE_CEILING}；竖线 ${BUBBLE_QUOTE_BAR_CONTRAST}`
     push(
-      `| ${row.variant} | \`${CHAT_BUBBLE_QUOTE_CHIP}\` | \`${CHAT_BUBBLE_QUOTE_CHIP_INK[row.scheme]}\` | ${format(row.textRatio)} | \`${row.fill}\` | ${format(row.chipRatio)} | ${BUBBLE_QUOTE_TEXT_CONTRAST} / ${BUBBLE_QUOTE_CHIP_FLOOR}-${BUBBLE_QUOTE_CHIP_CEILING} | ${pass(ok)} |`
+      `| ${row.variant} | \`${row.surface}\` | \`${row.ink}\` | \`${row.barInk}\` | ${format(row.textRatio)} | ${format(row.surfaceStep)} | ${format(row.barRatio)} | ${threshold} | ${pass(ok)} |`
     )
   }
   push(
     '',
-    '浅色三档字/卡 5.38:1、深色三档 7.41:1；芯片对气泡底 1.10 / 1.09:1，靠蓝色相压在绿色气泡上。' +
-      '作用域只有气泡内的 `[data-quote-preview]`：输入框里的引用 chip 仍是 DSH 原生的画布蓝，画布与其它业务色不动。' +
-      '门槛同时钉住「字要够清楚」和「芯片不许变成第二块实底」——后者是这次方案唯一需要守住的取舍：一旦调色板变动把蓝推得更亮/更暗，' +
-      '芯片就会从「色相标签」变成「高对比块」，与气泡本身抢视觉层级。',
+    '浅色三档引文对凹槽 3.41 / 3.35 / 3.31:1（低于正文的 4.5+，这是「引文退居二线」的刻意取舍；门槛设 2.8，只防它糊掉），'
+      + '凹槽对气泡底 1.08–1.09；深色三档引文 5.42 / 5.01 / 4.57:1（正文墨压在更暗的凹槽上，自然退一档但仍 AA）、'
+      + '凹槽对气泡底 1.227 / 1.239 / 1.231:1、竖线 1.73 / 1.67 / 1.59:1。'
+      + '两档的共同语言是「同极性表面 + 双竖线」，差别只在色相起点：浅色从浅绿纸往强调绿压，深色从强调绿往 `bg_green` 压。'
+      + '作用域只有气泡内的 `[data-quote-preview]`：输入框里的引用 chip 仍是 DSH 原生的画布蓝，画布与其它业务色不动。'
+      + '门槛同时钉住「字要够清楚」「表面不许变成第二块实底」「深色表面必须比气泡更暗（同极性）」「两根竖线必须都在且可见」——'
+      + '调色板若把表面推得更亮/更暗，引用就会从「阶梯标签」变成「高对比块」，与气泡本身抢视觉层级。',
   )
   push(
     '',
@@ -2108,11 +2275,13 @@ function renderMarkdown () {
     '',
     '- **问题**：用户消息气泡 `--dsw-specific-bubble` 旧映射取 `surface(p, 1)`；light 下 `mix(bg0, bg1, 0.25)` = `#FDFAEE`，与画布 `#FFFBEF` 仅 1.02:1，用户报告「聊天气泡和背景融为一体，区分不出来」。DSH native light 气泡并不是中性色阶，而是 `static-deepseek-50` 的淡蓝色 tint（on `#fff` ≈ 1.08），靠色相 + 轻微明度区分。2026-10-21 二次走查：light·soft 的近白「抬起卡片」被用户描述为「聊天气泡框变成白色的了」，与暖色画布不像一家人。2026-11-10 三次走查：深色气泡仍只有 1.15–1.16:1，用户觉得「有点淡」，要求气泡直接沿用它旁边选中会话行的绿底 + 文字色；随后要求浅色气泡与侧栏保持一致。',
     '- **做法（底色）**：2026-11-08 定稿（用户从六方案 demo 里选了 light「苔纸」/ dark「只换字色」）：light 的 token 改为 `bg_green` → `bg5` 22% 的苔纸，并按 `label-primary` 4.5:1 守卫——hard `#e7ead0`（4.54:1）、medium `#e7e9cd`（4.50:1）；light·soft 的 `bg0` 仍只有 4.66:1 余量，继续走抬起方向，但改为白 → 同一苔纸 40% 的淡苔纸 `#f1f2e5`（文字 4.94:1，对画布 1.06:1，门槛 1.05）。dark 的 token 保持 `bg1`（边界 1.15–1.16，官方 `label-primary` ≥5.7:1）。2026-11-10 两个 scheme 的实际绘制都改为交互强调色 `statusline1` 实底（深色 `#A7C080`、浅色 `#93B259`，与选中会话行 / 选中导航项 / 发送键同一底色）；但只写在 `src/chat-bubble.js` 的作用域样式表里，token 仍是苔纸 / 被守卫的 `bg1`：气泡回落文字是 `label-primary`，奶油墨在 `#93B259` 上、淡鼠尾草在 `#A7C080` 上都只有约 2.0:1，若把绿底放进 token 层、样式表一旦失效就会变成不可读的色块；保留 token 则失效时回到浅色苔纸 / 深色 `bg1` + `label-primary` 的可读组合。',
-    '- **字色（accent 墨）**：DSH 把气泡文字写死为 `label-primary`，token 层不能只给气泡换字色，因此 `src/chat-bubble.js` 用一张常驻作用域样式表覆盖（按 scheme × strength 各一条规则）：墨色取该 variant 的画布 `bg0`——深色 `#272E33` / `#2D353B` / `#333C43`（5.62–6.88:1，AA），浅色 `#FFFBEF` / `#FDF6E3` / `#F3EAD3`（2.32 / 2.22 / 2.00:1，已记录的奶油上限）。选择器按聊天包的类名片段 `[class*="_userStack"] [class*="_bubble"]` 匹配（`userStack` 祖先排除 tooltip 的 `_bubble_44yfq_1`），并把 `--dsw-alias-state-business-primary` 重指向带墨色（气泡内的会话引用 chip 自己声明这个 token）。该表失效时回到 token 表面 + 官方 `label-primary`，两个 scheme 都满足 AA。',
-    '- **门槛**：新增硬门槛 §2d（气泡 vs `bg-base` ≥ 1.10:1，light·soft 1.05:1）+ §3 的文本承载表面检查（气泡文字 ≥ 4.5:1，测的是 token 表面 + 官方墨）。`--dsw-specific-bubble-highlight` 当前 chat 未使用，保持 `surface(p, 2)`。',
+    '- **字色（accent 墨）**：DSH 把气泡文字写死为 `label-primary`，token 层不能只给气泡换字色，因此 `src/chat-bubble.js` 用一张常驻作用域样式表覆盖（按 scheme × strength 各一条规则）：墨色取该 variant 的画布 `bg0`——深色 `#272E33` / `#2D353B` / `#333C43`（5.62–6.88:1，AA）。浅色档 2026-11-10 至 2026-12-02 也用过反白的画布 `bg0`（`#FFFBEF` / `#FDF6E3` / `#F3EAD3`，2.32 / 2.22 / 2.00:1，已记录的奶油上限），2026-12-02 起改为浅绿纸面 + 原生石板灰墨（见下一条）。选择器按聊天包的类名片段 `[class*="_userStack"] [class*="_bubble"]` 匹配（`userStack` 祖先排除 tooltip 的 `_bubble_44yfq_1`），并把 `--dsw-alias-state-business-primary` 重指向带墨色（气泡内的会话引用 chip 自己声明这个 token）。该表失效时回到 token 表面 + 官方 `label-primary`，两个 scheme 都满足 AA。',
+    '- **浅色纸面（2026-12-02，方案三）**：浅色气泡不再沿用侧栏选中行的强调绿反白，改为 palette 派生的浅绿纸面（`bg_green` 向 `statusline1` 10%，边界 1.16 / 1.14 / 1.13:1）+ 原生石板灰墨 `fg`（hard / medium 4.67 / 4.55:1，light·soft 向 `#2B3339` 守卫到 `#57646c`、4.52:1）。起因是强调绿在中明度死区：奶油字上限 2.0–2.3:1，引用与文件名只能压到近黑来区分（用户「墨黑色看着是有点怪」）。同一轮把气泡内嵌元素全部改成同极性：引用 = 深绿凹槽 + `statusline1` 竖线 + 问题墨；文件名 = `bg0` 奶油胶囊 + 加深海洋蓝 `#266D94`；气泡边缘 1px 内描边（`bg_green` → `statusline1` 28%）。深色三档气泡底这份 2026-11-10 配对不变。门槛见 §2d（G7b）、§2m（G23）。',
+    '- **嵌套元素统一（2026-12-02 第二、三轮）**：用户现场走查后要求「右边也加上竖线试试」，并指出「深色模式看着两边就不一样了，看看怎么调整一下深色模式的显示样式」。第二轮把两档统一成「阶梯表面 + 左右各一道竖线」的引文容器与同一张奶油纸片胶囊，但深色实机被否（「这深色模式的效果不太行」）：奶油等于浅色画布、在强调绿上就是白贴纸（1.93:1），提亮纸片只差 1.08:1 且偏脏橄榄绿。第三轮按 Gemini 方向 1 改成「各自镂空自己的画布」：浅色引用仍是深绿凹槽 + `statusline1` 双竖线（引文 3.31–3.41:1）、文件仍是 `bg0` 奶油胶囊 + `#266D94`；深色引用改为向 `bg_green` 压 18% 的同极性凹槽 + 2px 森林绿双竖线 + 正文墨（引文 4.57–5.42:1，AA），文件改成 `bg0` 向 `bg_blue` 30% 的暗画布洞 + palette 蓝 `#7FBBB3`（4.61–5.61:1）与 aqua 图标。深色档的 `--dsw-alias-link` 仍留 2026-11-19 的 `#204A5A` 只服务防御性锚点。门槛见 §2p（G26）、§2r（G28）。',
+    '- **门槛**：硬门槛 §2d（token 气泡 vs `bg-base` ≥ 1.10:1，light·soft 1.05:1；2026-12-02 起同时测实际绘制的 sheet 值，G7b）+ §3 的文本承载表面检查（气泡文字 ≥ 4.5:1，测的是 token 表面 + 官方墨）。`--dsw-specific-bubble-highlight` 当前 chat 未使用，保持 `surface(p, 2)`。',
     '- **影响范围**：light 三档 `--dsw-specific-bubble` + 常驻样式表 `dsh-everforest/chat-bubble`；2026-11-10 只改该样式表（两个 scheme 改为 accent 绘制；浅色长文本曾试派生深墨，随后换回奶油白），全部 token 不变；2026-11-13 同一张表再加各档一条气泡作用域的 `::selection`（见 §2k），token 仍不变。',
     '- **回复卡与命令回显（2026-11-15）**：同一套绿底原先只锚在 `[class*="_userStack"]` 上，而 DSH 的问答回复卡（`QuestionReplyView`：`row > bubbleWidth > UserMessageBubble`）与 `/goal` 命令回显都不在 `_userStack` 里，卡片仍显示 token 的苔纸底。样式表改为三条锚点各带一次作用域；复卡锚点还要排除 `_bubbleWidth` 包装盒，否则绿底画在方角外盒上、20px 圆角消失。卡内问题行由气泡子树内的 `--dsw-alias-label-secondary` 承担：2026-11-15 曾重指向气泡墨色并另压一块纸条（浅色 `bg_green`、深色 `#5D6E56`），随后用户判「不好看」、要求「不想要两个不同颜色的块…问题用浅一点的文字稍微弱化」，纸条撤掉，该 token 改指「气泡墨色向气泡底移动 6 L*」的问题墨（浅色 1.70–1.99:1、深色 4.52–5.59:1，门槛见 §2m）。',
-    '- **文字选区（2026-11-13）**：全局 `src/selection.js` 的 `bg_visual` 配气泡原字色不可读（浅色奶油字 1.36–1.38:1、深色气泡字 1.22–1.27:1）。第一版给气泡单独换选区底色，用户随即要求「勾选颜色各处都统一」，于是改为只重指选中文字颜色：浅色 `#2F3B33`（7.09–8.33:1）、深色 `#FFFBEF`（8.91–10.49:1）；选区底色保持全局 `bg_visual`，画布 / 代码块 / 侧栏不变。2026-11-18 起浅色三档换成同色相的三档梯度（`#DED8DB` / `#D9D4D6` / `#CFC9CC`，对各自 `bg0` 同为 1.36:1），见 `docs/reference/palette.md` §3。门槛见 §2k（G21）。',
+    '- **文字选区（2026-11-13）**：全局 `src/selection.js` 的 `bg_visual` 配气泡原字色不可读（旧浅色奶油字 1.36–1.38:1、深色气泡字 1.22–1.27:1；2026-12-02 浅色纸面自带石板灰在选区带上 3.98:1，仍不足 AA）。第一版给气泡单独换选区底色，用户随即要求「勾选颜色各处都统一」，于是改为只重指选中文字颜色：浅色 `#2F3B33`（7.09–8.33:1）、深色 `#FFFBEF`（8.91–10.49:1）；选区底色保持全局 `bg_visual`，画布 / 代码块 / 侧栏不变。2026-11-18 起浅色三档换成同色相的三档梯度（`#DED8DB` / `#D9D4D6` / `#CFC9CC`，对各自 `bg0` 同为 1.36:1），见 `docs/reference/palette.md` §3。门槛见 §2k（G21）；浅色选区带对纸面气泡 1.17–1.21:1，是「各处同色」的既有代价。',
     '',
     '## 7. 复现',
     '',

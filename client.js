@@ -3347,17 +3347,57 @@ function pluginUpdateStyles () {
 
 // ---------------------------------------------------------------- src/chat-bubble.js
 const __mod_21_chat_bubble_js = (() => {
-  const { mix, labLightness } = __mod_1_color_js
+  const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
   const { COLOR_MODE_ON } = __mod_3_color_mode_js
   const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
 
-const CHAT_BUBBLE_LIGHT_FILL = FOREGROUNDS.light.statusline1
+const CHAT_BUBBLE_LIGHT_FILL_MIX = 0.10
+
+const CHAT_BUBBLE_LIGHT_HAIRLINE_MIX = 0.28
+
+const CHAT_BUBBLE_LIGHT_QUOTE_MIX = 0.14
+
+const CHAT_BUBBLE_LIGHT_INK_GUARD = '#2B3339'
+
+const QUESTION_INK_STEP = 6
+
+const CHAT_BUBBLE_SELECTION_INK = Object.freeze({
+  light: '#2F3B33',
+  dark: '#FFFBEF'
+})
+
+const CHAT_BUBBLE_LINK_INK = Object.freeze({
+  light: '#266D94',
+  dark: '#204A5A'
+})
+
+const CHAT_BUBBLE_LIGHT_CHIP_INK = '#266D94'
+
+const CHAT_BUBBLE_LIGHT_CHIP_RIM = alpha(FOREGROUNDS.light.blue, 0.24)
+
+const CHAT_BUBBLE_DARK_CHIP_MIX = 0.30
+
+const CHAT_BUBBLE_DARK_CHIP_INK = FOREGROUNDS.dark.blue
+
+const CHAT_BUBBLE_DARK_CHIP_RIM = alpha(FOREGROUNDS.dark.blue, 0.25)
+
+const CHAT_BUBBLE_DARK_CHIP_ICON = FOREGROUNDS.dark.aqua
+
+const CHAT_BUBBLE_DARK_QUOTE_MIX = 0.18
+
+const CHAT_BUBBLE_DARK_QUOTE_BAR_MIX = 0.55
 
 const CHAT_BUBBLE_LIGHT_INK = Object.freeze({
-  hard: RAMPS.light.hard.bg0,
-  medium: RAMPS.light.medium.bg0,
-  soft: RAMPS.light.soft.bg0
+  hard: lightBubbleRole('hard').ink,
+  medium: lightBubbleRole('medium').ink,
+  soft: lightBubbleRole('soft').ink
+})
+
+const CHAT_BUBBLE_LIGHT_FILL = Object.freeze({
+  hard: lightBubbleRole('hard').fill,
+  medium: lightBubbleRole('medium').fill,
+  soft: lightBubbleRole('soft').fill
 })
 
 const CHAT_BUBBLE_DARK_FILL = FOREGROUNDS.dark.statusline1
@@ -3368,26 +3408,11 @@ const CHAT_BUBBLE_DARK_INK = Object.freeze({
   soft: RAMPS.dark.soft.bg0
 })
 
-const CHAT_BUBBLE_SELECTION_INK = Object.freeze({
-  light: '#2F3B33',
-  dark: '#FFFBEF'
-})
-
-const CHAT_BUBBLE_LINK_INK = Object.freeze({
-  light: '#1E4152',
-  dark: '#204A5A'
-})
-
 const CHAT_BUBBLE_LINK_TOKEN = '--dsw-alias-link'
 
-const CHAT_BUBBLE_LINK_SELECTOR = ':is(a, [class*="fileLink"], [data-ref-chip="file"])'
+const CHAT_BUBBLE_LINK_SELECTOR = ':is(a, [class*="fileLink"])'
 
-const CHAT_BUBBLE_QUOTE_CHIP = '#7FBBB3'
-
-const CHAT_BUBBLE_QUOTE_CHIP_INK = Object.freeze({
-  light: '#2F3B33',
-  dark: '#1B2226'
-})
+const CHAT_BUBBLE_CHIP_SELECTOR = '[data-ref-chip="file"]'
 
 const CHAT_BUBBLE_QUOTE_SELECTOR = '[data-quote-preview]'
 
@@ -3400,23 +3425,91 @@ const CHAT_BUBBLE_SELECTORS = Object.freeze([
 
 const CHAT_BUBBLE_QUESTION_INK_TOKEN = '--dsw-alias-label-secondary'
 
-const CHAT_BUBBLE_QUESTION_INK_STEP = 6
+const CHAT_BUBBLE_QUESTION_INK_STEP = QUESTION_INK_STEP
 
 function chatBubbleQuestionInk (scheme, strength) {
-  const { fill, ink } = chatBubbleRole(scheme, strength)
+  return chatBubbleRole(scheme, strength).question
+}
+
+function chatBubbleRole (scheme, strength) {
+  return scheme === 'light' ? lightBubbleRole(strength) : darkBubbleRole(strength)
+}
+
+function lightBubbleRole (strength) {
+  const ramp = RAMPS.light[strength]
+  const accent = FOREGROUNDS.light.statusline1
+  const fill = mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_FILL_MIX)
+  const ink = guardBubbleInk(FOREGROUNDS.light.fg, fill)
+  const question = softenInk(ink, fill)
+  const hairline = mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX)
+  return {
+    fill,
+    ink,
+    question,
+    selectionInk: CHAT_BUBBLE_SELECTION_INK.light,
+    linkInk: CHAT_BUBBLE_LINK_INK.light,
+    hairline,
+    hairlineShadow: `inset 0 0 0 1px ${hairline}`,
+    quoteBg: mix(fill, accent, CHAT_BUBBLE_LIGHT_QUOTE_MIX),
+    quoteInk: question,
+    quoteBorder: `2.5px solid ${accent}`,
+    quoteBorderEnd: `2.5px solid ${accent}`,
+    quotePadding: '2px 8px',
+    chipBg: ramp.bg0,
+    chipInk: CHAT_BUBBLE_LIGHT_CHIP_INK,
+
+    chipIcon: CHAT_BUBBLE_LIGHT_CHIP_INK,
+    chipShadow: `inset 0 0 0 1px ${CHAT_BUBBLE_LIGHT_CHIP_RIM}`,
+    chipPadding: '1px 6px',
+    chipDecoration: 'none'
+  }
+}
+
+function darkBubbleRole (strength) {
+  const ramp = RAMPS.dark[strength]
+  const fill = CHAT_BUBBLE_DARK_FILL
+  const ink = CHAT_BUBBLE_DARK_INK[strength]
+  const quoteBar = mix(fill, ramp.bgGreen, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX)
+  return {
+    fill,
+    ink,
+    question: softenInk(ink, fill),
+    selectionInk: CHAT_BUBBLE_SELECTION_INK.dark,
+    linkInk: CHAT_BUBBLE_LINK_INK.dark,
+    hairline: null,
+    hairlineShadow: 'none',
+    quoteBg: mix(fill, ramp.bgGreen, CHAT_BUBBLE_DARK_QUOTE_MIX),
+
+    quoteInk: ink,
+    quoteBorder: `2px solid ${quoteBar}`,
+    quoteBorderEnd: `2px solid ${quoteBar}`,
+    quotePadding: '2px 8px',
+    chipBg: mix(ramp.bg0, ramp.bgBlue, CHAT_BUBBLE_DARK_CHIP_MIX),
+    chipInk: CHAT_BUBBLE_DARK_CHIP_INK,
+    chipIcon: CHAT_BUBBLE_DARK_CHIP_ICON,
+    chipShadow: `inset 0 0 0 1px ${CHAT_BUBBLE_DARK_CHIP_RIM}`,
+    chipPadding: '1px 6px',
+    chipDecoration: 'none'
+  }
+}
+
+function guardBubbleInk (ink, fill) {
+  if (contrastRatio(ink, fill) >= 4.5) return ink
+  for (let step = 1; step <= 100; step += 1) {
+    const candidate = mix(ink, CHAT_BUBBLE_LIGHT_INK_GUARD, step / 100)
+    if (contrastRatio(candidate, fill) >= 4.5) return candidate
+  }
+  return CHAT_BUBBLE_LIGHT_INK_GUARD
+}
+
+function softenInk (ink, fill) {
   const from = labLightness(ink)
   const direction = labLightness(fill) > from ? 1 : -1
   for (let step = 1; step <= 100; step += 1) {
     const candidate = mix(ink, fill, step / 100)
-    if ((labLightness(candidate) - from) * direction >= CHAT_BUBBLE_QUESTION_INK_STEP) return candidate
+    if ((labLightness(candidate) - from) * direction >= QUESTION_INK_STEP) return candidate
   }
   return fill
-}
-
-function chatBubbleRole (scheme, strength) {
-  return scheme === 'light'
-    ? { fill: CHAT_BUBBLE_LIGHT_FILL, ink: CHAT_BUBBLE_LIGHT_INK[strength] }
-    : { fill: CHAT_BUBBLE_DARK_FILL, ink: CHAT_BUBBLE_DARK_INK[strength] }
 }
 
 const FILL_VAR = '--everforest-bubble-fill'
@@ -3424,20 +3517,25 @@ const INK_VAR = '--everforest-bubble-ink'
 const QUESTION_VAR = '--everforest-bubble-question'
 const SELECTION_INK_VAR = '--everforest-bubble-selection-ink'
 const LINK_INK_VAR = '--everforest-bubble-link-ink'
+const HAIRLINE_VAR = '--everforest-bubble-hairline-shadow'
+const QUOTE_BG_VAR = '--everforest-bubble-quote-bg'
 const QUOTE_INK_VAR = '--everforest-bubble-quote-ink'
+const QUOTE_BORDER_VAR = '--everforest-bubble-quote-border'
+const QUOTE_BORDER_END_VAR = '--everforest-bubble-quote-border-end'
+const QUOTE_PADDING_VAR = '--everforest-bubble-quote-padding'
+const CHIP_BG_VAR = '--everforest-bubble-chip-bg'
+const CHIP_INK_VAR = '--everforest-bubble-chip-ink'
+const CHIP_ICON_VAR = '--everforest-bubble-chip-icon'
+const CHIP_SHADOW_VAR = '--everforest-bubble-chip-shadow'
+const CHIP_PADDING_VAR = '--everforest-bubble-chip-padding'
+const CHIP_DECORATION_VAR = '--everforest-bubble-chip-decoration'
 
 function scopedBubbles (suffix = '') {
   return CHAT_BUBBLE_SELECTORS.map((selector) => `${COLOR_MODE_ON} body ${selector}${suffix}`)
 }
 
 function chatBubbleStyles () {
-  const roles = buildVariantRoles((scheme, strength) => ({
-    ...chatBubbleRole(scheme, strength),
-    question: chatBubbleQuestionInk(scheme, strength),
-    selectionInk: CHAT_BUBBLE_SELECTION_INK[scheme],
-    linkInk: CHAT_BUBBLE_LINK_INK[scheme],
-    quoteInk: CHAT_BUBBLE_QUOTE_CHIP_INK[scheme],
-  }))
+  const roles = buildVariantRoles((scheme, strength) => chatBubbleRole(scheme, strength))
   const vars = variantVarBlocks(
     roles,
     (role) => [
@@ -3446,7 +3544,18 @@ function chatBubbleStyles () {
       [QUESTION_VAR, role.question],
       [SELECTION_INK_VAR, role.selectionInk],
       [LINK_INK_VAR, role.linkInk],
+      [HAIRLINE_VAR, role.hairlineShadow],
+      [QUOTE_BG_VAR, role.quoteBg],
       [QUOTE_INK_VAR, role.quoteInk],
+      [QUOTE_BORDER_VAR, role.quoteBorder],
+      [QUOTE_BORDER_END_VAR, role.quoteBorderEnd],
+      [QUOTE_PADDING_VAR, role.quotePadding],
+      [CHIP_BG_VAR, role.chipBg],
+      [CHIP_INK_VAR, role.chipInk],
+      [CHIP_ICON_VAR, role.chipIcon],
+      [CHIP_SHADOW_VAR, role.chipShadow],
+      [CHIP_PADDING_VAR, role.chipPadding],
+      [CHIP_DECORATION_VAR, role.chipDecoration],
     ],
     { colorMode: true }
   )
@@ -3455,6 +3564,7 @@ function chatBubbleStyles () {
     cssRule(scopedBubbles(), [
       ['background', `var(${FILL_VAR})`],
       ['color', `var(${INK_VAR})`],
+      ['box-shadow', `var(${HAIRLINE_VAR})`],
       ['--dsw-alias-state-business-primary', `var(${INK_VAR})`],
       [CHAT_BUBBLE_LINK_TOKEN, `var(${LINK_INK_VAR})`],
       [CHAT_BUBBLE_QUESTION_INK_TOKEN, `var(${QUESTION_VAR})`],
@@ -3469,17 +3579,33 @@ function chatBubbleStyles () {
       ['text-decoration-color', 'currentColor'],
       ['text-underline-offset', '2.5px'],
     ]),
+    cssRule(scopedBubbles(` ${CHAT_BUBBLE_CHIP_SELECTOR}`), [
+      ['color', `var(${CHIP_INK_VAR})`],
+      ['background-color', `var(${CHIP_BG_VAR})`],
+      ['box-shadow', `var(${CHIP_SHADOW_VAR})`],
+      ['padding', `var(${CHIP_PADDING_VAR})`],
+      ['border-radius', '6px'],
+      ['text-decoration', `var(${CHIP_DECORATION_VAR})`],
+      ['text-decoration-thickness', '1px'],
+      ['text-decoration-color', 'currentColor'],
+      ['text-underline-offset', '2.5px'],
+    ]),
+    cssRule(scopedBubbles(` ${CHAT_BUBBLE_CHIP_SELECTOR} svg`), [
+      ['color', `var(${CHIP_ICON_VAR})`],
+    ]),
     cssRule(scopedBubbles(` ${CHAT_BUBBLE_QUOTE_SELECTOR}`), [
       ['color', `var(${QUOTE_INK_VAR})`],
-      ['background-color', CHAT_BUBBLE_QUOTE_CHIP],
-      ['padding', '0 7px'],
+      ['background-color', `var(${QUOTE_BG_VAR})`],
+      ['border-left', `var(${QUOTE_BORDER_VAR})`],
+      ['border-right', `var(${QUOTE_BORDER_END_VAR})`],
+      ['padding', `var(${QUOTE_PADDING_VAR})`],
       ['border-radius', '6px'],
       ['margin', '0 1px'],
     ]),
   ].join('\n\n')
 }
 
-  return { CHAT_BUBBLE_LIGHT_FILL, CHAT_BUBBLE_LIGHT_INK, CHAT_BUBBLE_DARK_FILL, CHAT_BUBBLE_DARK_INK, CHAT_BUBBLE_SELECTION_INK, CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_LINK_TOKEN, CHAT_BUBBLE_LINK_SELECTOR, CHAT_BUBBLE_QUOTE_CHIP, CHAT_BUBBLE_QUOTE_CHIP_INK, CHAT_BUBBLE_QUOTE_SELECTOR, CHAT_BUBBLE_SELECTORS, CHAT_BUBBLE_QUESTION_INK_TOKEN, CHAT_BUBBLE_QUESTION_INK_STEP, chatBubbleQuestionInk, chatBubbleRole, chatBubbleStyles }
+  return { CHAT_BUBBLE_LIGHT_FILL_MIX, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX, CHAT_BUBBLE_LIGHT_QUOTE_MIX, CHAT_BUBBLE_LIGHT_INK_GUARD, CHAT_BUBBLE_SELECTION_INK, CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_LIGHT_CHIP_INK, CHAT_BUBBLE_LIGHT_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_MIX, CHAT_BUBBLE_DARK_CHIP_INK, CHAT_BUBBLE_DARK_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_ICON, CHAT_BUBBLE_DARK_QUOTE_MIX, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX, CHAT_BUBBLE_LIGHT_INK, CHAT_BUBBLE_LIGHT_FILL, CHAT_BUBBLE_DARK_FILL, CHAT_BUBBLE_DARK_INK, CHAT_BUBBLE_LINK_TOKEN, CHAT_BUBBLE_LINK_SELECTOR, CHAT_BUBBLE_CHIP_SELECTOR, CHAT_BUBBLE_QUOTE_SELECTOR, CHAT_BUBBLE_SELECTORS, CHAT_BUBBLE_QUESTION_INK_TOKEN, CHAT_BUBBLE_QUESTION_INK_STEP, chatBubbleQuestionInk, chatBubbleRole, chatBubbleStyles }
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js

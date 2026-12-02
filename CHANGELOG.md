@@ -16,6 +16,8 @@
 ### Changed
 
 - 缩小插件包体并降低常驻样式开销
+- 浅色档聊天气泡改为浅绿纸底深字，引用与文件名不再压成墨黑色
+- 引用改为左右双竖线容器，深色档的引用与文件名改为同色系凹槽和暗窗样式
 
 ---
 
@@ -24,6 +26,8 @@
 ### Changed
 
 - Shrinks the plugin bundle and lowers its always-on styling cost
+- Light-mode chat bubbles use pale-green paper with dark text, so quotes and file names no longer turn near-black
+- Quotes get a bar on both edges, and dark mode uses same-hue grooves and canvas holes for quotes and file names
 
 ## [1.7.2] - 2026-11-25
 

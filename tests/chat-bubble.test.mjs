@@ -2,17 +2,28 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  CHAT_BUBBLE_CHIP_SELECTOR,
+  CHAT_BUBBLE_DARK_CHIP_ICON,
+  CHAT_BUBBLE_DARK_CHIP_INK,
+  CHAT_BUBBLE_DARK_CHIP_MIX,
+  CHAT_BUBBLE_DARK_CHIP_RIM,
   CHAT_BUBBLE_DARK_FILL,
   CHAT_BUBBLE_DARK_INK,
+  CHAT_BUBBLE_DARK_QUOTE_BAR_MIX,
+  CHAT_BUBBLE_DARK_QUOTE_MIX,
+  CHAT_BUBBLE_LIGHT_CHIP_INK,
+  CHAT_BUBBLE_LIGHT_CHIP_RIM,
   CHAT_BUBBLE_LIGHT_FILL,
+  CHAT_BUBBLE_LIGHT_FILL_MIX,
+  CHAT_BUBBLE_LIGHT_HAIRLINE_MIX,
   CHAT_BUBBLE_LIGHT_INK,
+  CHAT_BUBBLE_LIGHT_INK_GUARD,
+  CHAT_BUBBLE_LIGHT_QUOTE_MIX,
   CHAT_BUBBLE_LINK_INK,
   CHAT_BUBBLE_LINK_SELECTOR,
   CHAT_BUBBLE_LINK_TOKEN,
   CHAT_BUBBLE_QUESTION_INK_STEP,
   CHAT_BUBBLE_QUESTION_INK_TOKEN,
-  CHAT_BUBBLE_QUOTE_CHIP,
-  CHAT_BUBBLE_QUOTE_CHIP_INK,
   CHAT_BUBBLE_QUOTE_SELECTOR,
   CHAT_BUBBLE_SELECTION_INK,
   CHAT_BUBBLE_SELECTORS,
@@ -20,48 +31,177 @@ import {
   chatBubbleRole,
   chatBubbleStyles
 } from '../src/chat-bubble.js'
-import { contrastRatio, labLightness, mix } from '../src/color.js'
+import { alpha, contrastRatio, labLightness, mix } from '../src/color.js'
 import { FOREGROUNDS, RAMPS, STRENGTHS } from '../src/palette.js'
 import { tokensFor } from '../src/tokens.js'
 
 /** All six variants, `light-hard` … `dark-soft`. */
 const VARIANTS = ['light', 'dark'].flatMap((scheme) => STRENGTHS.map((strength) => ({ scheme, strength })))
 
-test('bubble paint is the pinned 2026-11-10 selected-row pair in both schemes', () => {
-  // 2026-11-10: the user asked the bubble to look like the selected sidebar row
-  // in dark ("试试直接改成侧边栏选中那种绿色和文字颜色") and then in light
-  // ("浅色气泡的也和侧边栏颜色保持一致"). Both schemes therefore use the accent fill
-  // with the scheme canvas `bg0` as ink. 2026-11-15 review: a deep light ink was
-  // landed off a demo and withdrawn at the user's request (design §45).
-  assert.equal(CHAT_BUBBLE_LIGHT_FILL, '#93B259')
-  assert.deepEqual({ ...CHAT_BUBBLE_LIGHT_INK }, { hard: '#FFFBEF', medium: '#FDF6E3', soft: '#F3EAD3' })
-  assert.equal(CHAT_BUBBLE_DARK_FILL, '#A7C080')
+/** The pinned 2026-12-02 light paper values (derived, asserted via the mix below). */
+const LIGHT_PINNED = {
+  hard: { fill: '#e9eecc', ink: '#5C6A72', inkRatio: 4.67, boundary: 1.16, question: '#6d7a7d', questionRatio: 3.71, quoteBg: '#dde6bc', quoteRatio: 3.41, quoteStep: 1.09, hairline: '#d8e2b5', chipRatio: 5.49, chipStep: 1.16, bandStep: 1.17, selectionText: 8.33 },
+  medium: { fill: '#e7ebc6', ink: '#5C6A72', inkRatio: 4.55, boundary: 1.14, question: '#6d797c', questionRatio: 3.66, quoteBg: '#dbe3b7', quoteRatio: 3.35, quoteStep: 1.09, hairline: '#d6dfb0', chipRatio: 5.27, chipStep: 1.14, bandStep: 1.19, selectionText: 7.99 },
+  soft: { fill: '#dde1ba', ink: '#57646c', inkRatio: 4.52, boundary: 1.13, question: '#687476', questionRatio: 3.58, quoteBg: '#d3daac', quoteRatio: 3.31, quoteStep: 1.08, hairline: '#ced7a7', chipRatio: 4.74, chipStep: 1.13, bandStep: 1.21, selectionText: 7.18 }
+}
+
+/**
+ * The pinned 2026-12-02 third-round dark nested values (Gemini direction 1): a
+ * same-polarity groove + forest-green bars and a canvas-hole capsule, mirroring
+ * the light schemes' space language instead of the second round's raised paper.
+ */
+const DARK_PINNED = {
+  hard: { quoteBg: '#94aa75', quoteRatio: 5.42, quoteStep: 1.27, bar: '#6c7e5d', barRatio: 1.73, chipBg: '#2c373d', chipRatio: 5.61, chipStep: 6.10 },
+  medium: { quoteBg: '#95ac76', quoteRatio: 5.01, quoteStep: 1.24, bar: '#6f8261', barRatio: 1.67, chipBg: '#313d45', chipRatio: 5.13, chipStep: 5.57 },
+  soft: { quoteBg: '#96ad77', quoteRatio: 4.57, quoteStep: 1.23, bar: '#738765', barRatio: 1.59, chipBg: '#37444d', chipRatio: 4.61, chipStep: 5.01 }
+}
+
+test('the bubble paint is the 2026-12-02 light paper and the 2026-11-10 dark accent pair', () => {
+  // 2026-12-02 (Gemini 方案三, the user's pick): the light schemes leave the
+  // accent fill's inverse polarity behind. `#93B259` sits at relative luminance
+  // ~0.39, so cream ink can only reach 2.0-2.3:1 and every differentiated nested
+  // element had to be painted in near-black ink ("墨黑色看着是有点怪"). The light
+  // bubble is now a pale-green paper (`bg_green` → `statusline1` 10%) inked with
+  // the native slate `fg` (AA-guarded where the canvas already spent its budget).
+  // The dark pair is the 2026-11-10 selected-row pair verbatim.
+  assert.deepEqual({ ...CHAT_BUBBLE_LIGHT_FILL }, {
+    hard: LIGHT_PINNED.hard.fill,
+    medium: LIGHT_PINNED.medium.fill,
+    soft: LIGHT_PINNED.soft.fill
+  })
+  assert.deepEqual({ ...CHAT_BUBBLE_LIGHT_INK }, {
+    hard: LIGHT_PINNED.hard.ink,
+    medium: LIGHT_PINNED.medium.ink,
+    soft: LIGHT_PINNED.soft.ink
+  })
+  assert.equal(CHAT_BUBBLE_DARK_FILL, FOREGROUNDS.dark.statusline1)
   assert.deepEqual({ ...CHAT_BUBBLE_DARK_INK }, { hard: '#272E33', medium: '#2D353B', soft: '#333C43' })
   for (const { scheme, strength } of VARIANTS) {
     const role = chatBubbleRole(scheme, strength)
-    assert.equal(role.fill, scheme === 'light' ? CHAT_BUBBLE_LIGHT_FILL : CHAT_BUBBLE_DARK_FILL)
-    assert.equal(role.ink, scheme === 'light' ? CHAT_BUBBLE_LIGHT_INK[strength] : CHAT_BUBBLE_DARK_INK[strength])
+    const pinned = scheme === 'light' ? LIGHT_PINNED[strength] : null
+    assert.equal(role.fill, pinned ? pinned.fill : CHAT_BUBBLE_DARK_FILL)
+    assert.equal(role.ink, pinned ? pinned.ink : CHAT_BUBBLE_DARK_INK[strength])
   }
 })
 
-test('bubble paint is the accent layer pair (statusline1 fill + the canvas ink)', () => {
-  assert.equal(CHAT_BUBBLE_LIGHT_FILL, FOREGROUNDS.light.statusline1, 'light fill is the interaction accent')
-  assert.equal(CHAT_BUBBLE_DARK_FILL, FOREGROUNDS.dark.statusline1, 'dark fill is the interaction accent')
+test('the light paper is derived from the palette and its ink clears AA', () => {
+  // The fill must move with the palette: `bg_green` mixed 10% toward the accent,
+  // never a pinned hex. Same for the hairline and the quote groove.
+  assert.equal(CHAT_BUBBLE_LIGHT_FILL_MIX, 0.10)
+  assert.equal(CHAT_BUBBLE_LIGHT_HAIRLINE_MIX, 0.28)
+  assert.equal(CHAT_BUBBLE_LIGHT_QUOTE_MIX, 0.14)
+  assert.equal(CHAT_BUBBLE_LIGHT_INK_GUARD, '#2B3339')
   for (const strength of STRENGTHS) {
-    assert.equal(CHAT_BUBBLE_LIGHT_INK[strength], RAMPS.light[strength].bg0, `light-${strength}: ink is the canvas bg0`)
-    assert.equal(CHAT_BUBBLE_DARK_INK[strength], RAMPS.dark[strength].bg0, `dark-${strength}: ink is the canvas bg0`)
+    const ramp = RAMPS.light[strength]
+    const fill = mix(ramp.bgGreen, FOREGROUNDS.light.statusline1, CHAT_BUBBLE_LIGHT_FILL_MIX)
+    const hairline = mix(ramp.bgGreen, FOREGROUNDS.light.statusline1, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX)
+    const quoteBg = mix(fill, FOREGROUNDS.light.statusline1, CHAT_BUBBLE_LIGHT_QUOTE_MIX)
+    const pinned = LIGHT_PINNED[strength]
+    const role = chatBubbleRole('light', strength)
+    assert.equal(role.fill, fill, `light-${strength}: fill is bg_green → statusline1 10%`)
+    assert.equal(role.hairline, hairline, `light-${strength}: hairline is bg_green → statusline1 28%`)
+    assert.equal(role.quoteBg, quoteBg, `light-${strength}: quote groove is fill → statusline1 14%`)
+    // The paper keeps a visible edge against the canvas (G7 >= 1.10).
+    const boundary = contrastRatio(fill, ramp.bg0)
+    assert.ok(boundary >= 1.10, `light-${strength}: bubble vs bg-base = ${boundary.toFixed(2)} < 1.10`)
+    assert.equal(Math.round(boundary * 100) / 100, pinned.boundary, `light-${strength}: measured boundary`)
+    // The body ink is the native slate, or the guarded step where the canvas
+    // already spent its contrast budget (light·soft).
+    const inkRatio = contrastRatio(role.ink, fill)
+    assert.ok(inkRatio >= 4.5, `light-${strength}: bubble ink = ${inkRatio.toFixed(2)} < 4.5`)
+    assert.equal(Math.round(inkRatio * 100) / 100, pinned.inkRatio, `light-${strength}: measured ink ratio`)
+    if (strength !== 'soft') {
+      assert.equal(role.ink, FOREGROUNDS.light.fg, `light-${strength}: ink is the native slate fg`)
+    } else {
+      // The guard walks `fg` toward #2B3339 in 1% shares; keep it a small share
+      // so the ink still reads as the palette slate, not as a new colour.
+      const share = Array.from({ length: 100 }, (_, index) => (index + 1) / 100)
+        .find((value) => mix(FOREGROUNDS.light.fg, CHAT_BUBBLE_LIGHT_INK_GUARD, value) === role.ink)
+      assert.ok(share !== undefined && share <= 0.15, `light-soft: ink moves only ${share} toward the guard`)
+    }
+    // The other three surfaces: the groove recedes, the capsule is visible, the
+    // hairline is a real rim.
+    assert.equal(role.quoteInk, role.question, `light-${strength}: quote reuses the softer-voice ink`)
+    assert.equal(Math.round(contrastRatio(role.quoteInk, role.quoteBg) * 100) / 100, pinned.quoteRatio)
+    assert.ok(contrastRatio(role.quoteBg, fill) >= 1.05 && contrastRatio(role.quoteBg, fill) < 1.5, `light-${strength}: quote groove is a hue step, not a second fill`)
+    assert.equal(role.quoteBorder, `2.5px solid ${FOREGROUNDS.light.statusline1}`, `light-${strength}: quote bar is the accent`)
+    assert.equal(role.quoteBorderEnd, role.quoteBorder, `light-${strength}: the quote carries a bar on both edges`)
+    assert.equal(role.quotePadding, '2px 8px')
+    assert.equal(role.chipBg, ramp.bg0, `light-${strength}: file capsule sits on the canvas paper`)
+    assert.equal(role.chipInk, CHAT_BUBBLE_LIGHT_CHIP_INK)
+    assert.equal(role.chipIcon, CHAT_BUBBLE_LIGHT_CHIP_INK, `light-${strength}: the icon keeps the capsule ink`)
+    assert.equal(Math.round(contrastRatio(role.chipInk, role.chipBg) * 100) / 100, pinned.chipRatio)
+    assert.ok(contrastRatio(role.chipBg, fill) >= 1.05 && contrastRatio(role.chipBg, fill) < 1.5, `light-${strength}: capsule is a paper chip, not a second fill`)
+    assert.equal(role.chipShadow, `inset 0 0 0 1px ${CHAT_BUBBLE_LIGHT_CHIP_RIM}`)
+    assert.equal(role.chipPadding, '1px 6px')
+    assert.equal(role.chipDecoration, 'none', `light-${strength}: the capsule replaces the underline`)
+    assert.equal(role.hairlineShadow, `inset 0 0 0 1px ${role.hairline}`)
   }
-  // Dark is a real AA pair (6.88 / 6.23 / 5.62); light is the accent layer's
-  // documented cream ceiling (2.32 / 2.22 / 2.00) with its 1.95 floor.
-  const lightFloors = { hard: 2.32, medium: 2.22, soft: 2.00 }
-  const darkFloors = { hard: 6.88, medium: 6.23, soft: 5.62 }
+})
+
+test('the dark bubble keeps the accent pair and mirrors the light nested language', () => {
+  // 2026-12-02 third round (Gemini direction 1, the user's pick "按他的方向1来改
+  // 吧"): the second round's raised cream paper and cream capsule were rejected on
+  // sight ("这深色模式的效果不太行"). The bubble pair is untouched (2026-11-10);
+  // the *nested* affordances now mirror the light schemes' space language instead
+  // of inverting it by luminance: a same-polarity groove (`fill` → `bg_green` 18%)
+  // bracketed by 2px forest-green bars and carrying the body ink, and the file
+  // reference becomes the canvas hole (`bg0` → `bg_blue` 30%) with the palette
+  // blue ink. The cream literal equalled the *light* canvas and read as a white
+  // sticker (1.93:1); the raised paper stepped only 1.08:1 and turned muddy olive.
+  assert.equal(CHAT_BUBBLE_DARK_QUOTE_MIX, 0.18)
+  assert.equal(CHAT_BUBBLE_DARK_QUOTE_BAR_MIX, 0.55)
+  assert.equal(CHAT_BUBBLE_DARK_CHIP_MIX, 0.30)
   for (const strength of STRENGTHS) {
-    const light = contrastRatio(CHAT_BUBBLE_LIGHT_INK[strength], CHAT_BUBBLE_LIGHT_FILL)
-    assert.ok(light >= 1.95, `light-${strength}: ink on the accent fill = ${light.toFixed(2)} < 1.95`)
-    assert.equal(Math.round(light * 100) / 100, lightFloors[strength], `light-${strength}: measured ink ratio`)
-    const dark = contrastRatio(CHAT_BUBBLE_DARK_INK[strength], CHAT_BUBBLE_DARK_FILL)
-    assert.ok(dark >= 5.6, `dark-${strength}: ink on the accent fill = ${dark.toFixed(2)} < 5.6`)
-    assert.equal(Math.round(dark * 100) / 100, darkFloors[strength], `dark-${strength}: measured ink ratio`)
+    const role = chatBubbleRole('dark', strength)
+    const ramp = RAMPS.dark[strength]
+    const fill = FOREGROUNDS.dark.statusline1
+    const pinned = DARK_PINNED[strength]
+    assert.equal(role.fill, fill)
+    assert.equal(role.ink, ramp.bg0)
+    // Dark is a real AA pair (6.88 / 6.23 / 5.62) and unchanged by 2026-12-02.
+    assert.equal(Math.round(contrastRatio(role.ink, role.fill) * 100) / 100, { hard: 6.88, medium: 6.23, soft: 5.62 }[strength])
+    assert.equal(role.hairline, null, `dark-${strength}: the accent fill needs no hairline`)
+    assert.equal(role.hairlineShadow, 'none')
+    // The groove is the accent moved toward the scheme's own `bg_green`: darker,
+    // same hue family, one visible step (not the near-equal warm cream blend).
+    assert.equal(role.quoteBg, mix(fill, ramp.bgGreen, CHAT_BUBBLE_DARK_QUOTE_MIX), `dark-${strength}: quote groove derivation`)
+    assert.equal(role.quoteBg, pinned.quoteBg, `dark-${strength}: pinned quote groove`)
+    assert.ok(labLightness(role.quoteBg) < labLightness(fill), `dark-${strength}: the groove is darker than the bubble`)
+    // The darker surface is the quieter voice; the body ink keeps AA on it.
+    assert.equal(role.quoteInk, role.ink, `dark-${strength}: the quote reuses the body ink`)
+    const quoteRatio = contrastRatio(role.quoteInk, role.quoteBg)
+    assert.equal(Math.round(quoteRatio * 100) / 100, pinned.quoteRatio, `dark-${strength}: measured quote pair`)
+    assert.ok(quoteRatio >= 4.5, `dark-${strength}: quote ink clears AA on the groove`)
+    const step = contrastRatio(role.quoteBg, fill)
+    assert.equal(Math.round(step * 100) / 100, pinned.quoteStep, `dark-${strength}: measured groove step`)
+    assert.ok(step >= 1.05 && step < 1.5, `dark-${strength}: groove is a step, not a second fill`)
+    // 2px forest-green bars, never the near-black bracket look of round two.
+    const bar = mix(fill, ramp.bgGreen, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX)
+    assert.equal(role.quoteBorder, `2px solid ${bar}`, `dark-${strength}: quote bar is the forest green`)
+    assert.equal(role.quoteBorderEnd, role.quoteBorder, `dark-${strength}: the quote carries a bar on both edges`)
+    assert.equal(role.quotePadding, '2px 8px')
+    const barRatio = contrastRatio(bar, role.quoteBg)
+    assert.equal(Math.round(barRatio * 100) / 100, pinned.barRatio, `dark-${strength}: measured bar pair`)
+    assert.ok(barRatio >= 1.5, `dark-${strength}: quote bars stay visible (${barRatio.toFixed(2)}:1)`)
+    // The file reference is the canvas hole, inked with the palette blue.
+    assert.equal(role.chipBg, mix(ramp.bg0, ramp.bgBlue, CHAT_BUBBLE_DARK_CHIP_MIX), `dark-${strength}: capsule derivation`)
+    assert.equal(role.chipBg, pinned.chipBg, `dark-${strength}: pinned capsule surface`)
+    assert.equal(role.chipInk, CHAT_BUBBLE_DARK_CHIP_INK)
+    assert.equal(CHAT_BUBBLE_DARK_CHIP_INK, FOREGROUNDS.dark.blue, 'the dark capsule ink is the palette blue')
+    assert.equal(role.chipIcon, CHAT_BUBBLE_DARK_CHIP_ICON)
+    assert.equal(CHAT_BUBBLE_DARK_CHIP_ICON, FOREGROUNDS.dark.aqua, 'the dark capsule icon is the palette aqua')
+    const chipRatio = contrastRatio(role.chipInk, role.chipBg)
+    assert.equal(Math.round(chipRatio * 100) / 100, pinned.chipRatio, `dark-${strength}: measured capsule pair`)
+    assert.ok(chipRatio >= 4.5, `dark-${strength}: capsule ink clears AA on the capsule`)
+    const chipStep = contrastRatio(role.chipBg, fill)
+    assert.equal(Math.round(chipStep * 100) / 100, pinned.chipStep, `dark-${strength}: measured capsule step`)
+    assert.ok(chipStep >= 4.5, `dark-${strength}: the capsule is a canvas hole, not a light sticker (${chipStep.toFixed(2)}:1)`)
+    assert.equal(role.chipShadow, `inset 0 0 0 1px ${CHAT_BUBBLE_DARK_CHIP_RIM}`)
+    assert.equal(role.chipPadding, '1px 6px')
+    assert.equal(role.chipDecoration, 'none', `dark-${strength}: the capsule replaces the underline`)
+    // The defensive anchor ink stays the 2026-11-19 deepened blue.
+    assert.equal(role.linkInk, '#204A5A')
   }
 })
 
@@ -90,32 +230,43 @@ test('bubble rules cover every surface DSH paints a user message on', () => {
   ])
   for (const selector of CHAT_BUBBLE_SELECTORS) {
     assert.ok(css.includes(selector), `${selector}: anchor is painted`)
-    // Each anchor appears in the four shared rules (paint + selection + link + quote).
-    assert.equal(
-      css.split(selector).length - 1,
-      4,
-      `${selector}: paint + selection + link + quote rule`
-    )
+    // Each anchor appears in the six shared rules (paint + selection + link +
+    // file capsule + file icon + quote).
+    assert.equal(css.split(selector).length - 1, 6, `${selector}: paint + selection + link + chip + chip icon + quote rule`)
   }
   assert.ok(!css.includes('!important'))
-  // Six variant variable blocks + four shared rules (paint, selection, link, quote).
-  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 4, 'six variable blocks + four shared rules')
+  // Six variant variable blocks + six shared rules.
+  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 6, 'six variable blocks + six shared rules')
   assert.equal(
     (css.match(/::selection/g) ?? []).length,
     CHAT_BUBBLE_SELECTORS.length,
     'every bubble anchor is covered by the selection rule'
   )
-  // The shared paint rule re-points reference-chip, question-ink and link tokens.
+  // The shared paint rule re-points reference-chip, question-ink and link tokens,
+  // and draws the light hairline as an inset shadow (no layout shift).
   assert.equal((css.match(/--dsw-alias-state-business-primary/g) ?? []).length, 1)
   assert.equal(CHAT_BUBBLE_QUESTION_INK_TOKEN, '--dsw-alias-label-secondary')
   assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}:`, 'g')) ?? []).length, 1)
   assert.equal(CHAT_BUBBLE_LINK_TOKEN, '--dsw-alias-link')
   assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_LINK_TOKEN}:`, 'g')) ?? []).length, 1)
+  assert.ok(css.includes('  box-shadow: var(--everforest-bubble-hairline-shadow);'))
   assert.ok(!css.includes('_question'), 'the reply card no longer paints a question block')
   assert.ok(!css.includes('border-radius: var(--dsw-radius-md, 12px)'))
   for (const { scheme, strength } of VARIANTS) {
-    const { fill } = chatBubbleRole(scheme, strength)
-    assert.ok(css.includes(`--everforest-bubble-fill: ${fill};`), `${scheme}-${strength}: fill is painted`)
+    const role = chatBubbleRole(scheme, strength)
+    assert.ok(css.includes(`--everforest-bubble-fill: ${role.fill};`), `${scheme}-${strength}: fill is painted`)
+    assert.ok(css.includes(`--everforest-bubble-hairline-shadow: ${role.hairlineShadow};`), `${scheme}-${strength}: hairline is painted`)
+    assert.ok(css.includes(`--everforest-bubble-quote-bg: ${role.quoteBg};`), `${scheme}-${strength}: quote surface is painted`)
+    assert.ok(css.includes(`--everforest-bubble-quote-ink: ${role.quoteInk};`), `${scheme}-${strength}: quote ink is painted`)
+    assert.ok(css.includes(`--everforest-bubble-quote-border: ${role.quoteBorder};`), `${scheme}-${strength}: quote bar is painted`)
+    assert.ok(css.includes(`--everforest-bubble-quote-border-end: ${role.quoteBorderEnd};`), `${scheme}-${strength}: quote end bar is painted`)
+    assert.ok(css.includes(`--everforest-bubble-quote-padding: ${role.quotePadding};`), `${scheme}-${strength}: quote padding is painted`)
+    assert.ok(css.includes(`--everforest-bubble-chip-bg: ${role.chipBg};`), `${scheme}-${strength}: capsule surface is painted`)
+    assert.ok(css.includes(`--everforest-bubble-chip-ink: ${role.chipInk};`), `${scheme}-${strength}: capsule ink is painted`)
+    assert.ok(css.includes(`--everforest-bubble-chip-icon: ${role.chipIcon};`), `${scheme}-${strength}: capsule icon ink is painted`)
+    assert.ok(css.includes(`--everforest-bubble-chip-shadow: ${role.chipShadow};`), `${scheme}-${strength}: capsule rim is painted`)
+    assert.ok(css.includes(`--everforest-bubble-chip-padding: ${role.chipPadding};`), `${scheme}-${strength}: capsule padding is painted`)
+    assert.ok(css.includes(`--everforest-bubble-chip-decoration: ${role.chipDecoration};`), `${scheme}-${strength}: capsule decoration is painted`)
   }
 })
 
@@ -145,16 +296,18 @@ test('the reply card is one surface and the question recedes by its ink', () => 
       .find((value) => mix(ink, fill, value) === question)
     assert.ok(share !== undefined, `${scheme}-${strength}: the question ink sits on the ink → fill blend`)
     assert.ok(share <= 0.3, `${scheme}-${strength}: the question moves only ${share} of the way to the fill`)
-    // Softer than the answer, and still legible on the palette's own accent pair.
+    // Softer than the answer, and still legible on the bubble surface. The
+    // 2026-12-02 light paper lifted the light floors from the accent fill's
+    // 1.65-1.99 to 3.58-3.71.
     const questionRatio = contrastRatio(question, fill)
     assert.ok(questionRatio < contrastRatio(ink, fill), `${scheme}-${strength}: the question is softer than the answer`)
-    const floor = scheme === 'dark' ? 4.4 : 1.65
-    assert.ok(questionRatio >= floor, `${scheme}-${strength}: question ink on the fill = ${questionRatio.toFixed(2)} < ${floor}`)
+    const floor = scheme === 'dark' ? 4.4 : 3.5
+    assert.ok(questionRatio >= floor, `${scheme}-${strength}: question ink on the surface = ${questionRatio.toFixed(2)} < ${floor}`)
     // Pinned measured pairs (G23 in `scripts/check-contrast.mjs`).
     const pinned = {
-      'light-hard': ['#e9ecd1', 1.99],
-      'light-medium': ['#e6e7c5', 1.90],
-      'light-soft': ['#dbdcb5', 1.70],
+      'light-hard': ['#6d7a7d', 3.71],
+      'light-medium': ['#6d797c', 3.66],
+      'light-soft': ['#687476', 3.58],
       'dark-hard': ['#343d3b', 5.59],
       'dark-medium': ['#3a4443', 5.03],
       'dark-soft': ['#404b4a', 4.52]
@@ -176,21 +329,21 @@ test('the reply card is one surface and the question recedes by its ink', () => 
 
 test('the question-reply bubble is re-inked, not just re-filled', () => {
   // The reply card's question line is `label-secondary` by DSH's own stylesheet.
-  // On the moss paper that is already weak (2.44:1 in light·soft) and on the
-  // accent fill it collapses (~1.2:1), so the paint rule has to carry it —
-  // and since 2026-11-15 it carries the softened ink, not the answer's.
+  // On the wishy-washy muted grey of either surface it is weaker than the card
+  // deserves, so the paint rule has to carry it — and since 2026-11-15 it carries
+  // the softened ink, not the answer's.
   for (const { scheme, strength } of VARIANTS) {
     const overlay = tokensFor({ light: strength, dark: strength })
     const muted = overlay['--dsw-alias-label-secondary'][scheme]
     const { fill, ink } = chatBubbleRole(scheme, strength)
     const question = chatBubbleQuestionInk(scheme, strength)
-    assert.ok(contrastRatio(muted, fill) < 3, `${scheme}-${strength}: muted label on the accent fill is unreadable`)
+    assert.ok(contrastRatio(muted, fill) < 3, `${scheme}-${strength}: muted label on the bubble is unreadable`)
     // The repointed token is the softened ink: softer than the answer, but still
     // clear of the unreadable range DSH's own token falls into.
     assert.ok(contrastRatio(question, fill) > contrastRatio(muted, fill), `${scheme}-${strength}: the question beats DSH's own muted label`)
     assert.ok(contrastRatio(question, fill) < contrastRatio(ink, fill), `${scheme}-${strength}: the question stays below the answer`)
     // The rule's own ink keeps the pair the bubble was approved with.
-    assert.ok(contrastRatio(ink, fill) >= 1.95, `${scheme}-${strength}: bubble ink stays on the accent pair`)
+    assert.ok(contrastRatio(ink, fill) >= 4.5, `${scheme}-${strength}: bubble ink stays AA on the fill`)
   }
 })
 
@@ -219,9 +372,10 @@ test('bubble text selection keeps the one global highlight and re-inks only the 
     const text = contrastRatio(ink, band)
     assert.ok(text >= 4.5, `${scheme}-${strength}: selected bubble text on the shared band = ${text.toFixed(2)} < 4.5`)
     // A documented trade-off of the unified colour: the light bands step
-    // 1.47-1.71:1 off the accent bubble (light·soft is the floor), but the user
-    // chose consistency; dark stays far above.
-    const bandFloor = scheme === 'light' ? 1.45 : 4.5
+    // 1.17-1.21:1 off the light paper (light·hard is the floor) and 4.61-5.42:1
+    // off the dark accent fill. The 1.10 floor only has to catch a band that
+    // vanished into the bubble.
+    const bandFloor = scheme === 'light' ? 1.10 : 4.5
     const bandStep = contrastRatio(band, bubble.fill)
     assert.ok(bandStep >= bandFloor, `${scheme}-${strength}: shared selection band vanished on the bubble (${bandStep.toFixed(2)}:1 < ${bandFloor})`)
     const rule = `${CHAT_BUBBLE_SELECTORS[0]} ::selection`
@@ -235,33 +389,74 @@ test('bubble text selection keeps the one global highlight and re-inks only the 
   assert.equal(contrastRatio(CHAT_BUBBLE_SELECTION_INK.dark, RAMPS.dark.soft.bgVisual).toFixed(2), '8.91')
 })
 
-test('bubble links keep their blue but move to a readable step on the accent fill', () => {
+test('the file reference is the canvas hole in both schemes', () => {
   // 2026-11-19 report: a user message carrying a composer file reference
   // (`@.gitignore` + text) showed the file name in the canvas link blue
-  // (`--dsw-alias-link` = `fg.blue`) on the green bubble — 1.41:1 in the light
-  // schemes, 1.09:1 in the dark ones. The user picked option 3 of the demo:
-  // deepened blue plus a solid underline. Scope is the bubble only; assistant
-  // markdown file links keep the color-mode aqua.
-  assert.deepEqual({ ...CHAT_BUBBLE_LINK_INK }, { light: '#1E4152', dark: '#204A5A' })
-  assert.equal(CHAT_BUBBLE_LINK_SELECTOR, ':is(a, [class*="fileLink"], [data-ref-chip="file"])')
+  // (`--dsw-alias-link` = `fg.blue`): on the light accent fill 1.41:1, on the dark
+  // one 1.09:1. 2026-12-02 first round gave light the cream capsule (方案三); the
+  // third round took the dark capsule back from the second round's cream literal,
+  // which equalled the *light* canvas and read as a white sticker (1.93:1). Each
+  // scheme now paints the hole of its own external canvas: light `bg0` cream with
+  // the deepened blue, dark `bg0` → `bg_blue` 30% with the palette blue ink and an
+  // aqua icon. The dark defensive anchor ink stays the 2026-11-19 deepened blue,
+  // but no longer paints the chip. Scope is the bubble only; assistant markdown
+  // file links keep the color-mode aqua.
+  assert.equal(CHAT_BUBBLE_LIGHT_CHIP_INK, '#266D94')
+  assert.equal(CHAT_BUBBLE_LIGHT_CHIP_RIM, alpha(FOREGROUNDS.light.blue, 0.24))
+  assert.equal(CHAT_BUBBLE_DARK_CHIP_INK, FOREGROUNDS.dark.blue)
+  assert.equal(CHAT_BUBBLE_DARK_CHIP_ICON, FOREGROUNDS.dark.aqua)
+  assert.equal(CHAT_BUBBLE_DARK_CHIP_RIM, alpha(FOREGROUNDS.dark.blue, 0.25))
+  assert.equal(CHAT_BUBBLE_DARK_CHIP_MIX, 0.30)
+  assert.equal(CHAT_BUBBLE_LINK_INK.light, CHAT_BUBBLE_LIGHT_CHIP_INK)
+  assert.deepEqual({ ...CHAT_BUBBLE_LINK_INK }, { light: '#266D94', dark: '#204A5A' })
+  assert.equal(CHAT_BUBBLE_LINK_SELECTOR, ':is(a, [class*="fileLink"])')
+  assert.equal(CHAT_BUBBLE_CHIP_SELECTOR, '[data-ref-chip="file"]')
   const css = chatBubbleStyles()
   for (const { scheme, strength } of VARIANTS) {
-    const ink = CHAT_BUBBLE_LINK_INK[scheme]
-    const { fill } = chatBubbleRole(scheme, strength)
+    const role = chatBubbleRole(scheme, strength)
+    const fill = role.fill
     const canvas = FOREGROUNDS[scheme].blue
-    // The pair the report was filed against: the canvas blue on the accent fill.
-    assert.ok(contrastRatio(canvas, fill) < 1.5, `${scheme}-${strength}: canvas blue still collapses on the fill`)
-    // The shipped ink clears AA and is a clear step above the canvas pair.
-    const ratio = contrastRatio(ink, fill)
-    assert.ok(ratio >= 4.5, `${scheme}-${strength}: bubble link ink on the fill = ${ratio.toFixed(2)} < 4.5`)
-    assert.ok(ratio > contrastRatio(canvas, fill) + 3, `${scheme}-${strength}: bubble link ink is a real step, not a nudge`)
-    // Same hue family: the link still reads as a blue, not as body ink.
-    assert.ok(ink.startsWith('#') && ink.length === 7, `${scheme}: link ink is a literal #RRGGBB`)
-    // The rule anchors on every bubble and carries the underline affordance.
-    assert.ok(css.includes(`--everforest-bubble-link-ink: ${ink};`), `${scheme}-${strength}: link ink is painted`)
-    assert.ok(css.includes('  color: var(--everforest-bubble-link-ink);'), `${scheme}-${strength}: link reads the ink var`)
-    assert.ok(css.includes('  text-decoration: underline solid;'), `${scheme}-${strength}: link carries the underline`)
-    assert.ok(css.includes('  text-decoration-color: currentColor;'), `${scheme}-${strength}: underline follows the ink`)
+    // The pair the report was filed against: the canvas blue still misses AA on
+    // the bubble surface (1.09 on the dark accent fill; 2.5-2.8 on the light
+    // paper — either way the `_fileMention` token cannot be left alone).
+    assert.ok(contrastRatio(canvas, fill) < 4.5, `${scheme}-${strength}: canvas blue still under AA on the fill`)
+    // The capsule pair is the gated one: AA text on the capsule.
+    const ratio = contrastRatio(role.chipInk, role.chipBg)
+    assert.ok(ratio >= 4.5, `${scheme}-${strength}: capsule ink on the capsule = ${ratio.toFixed(2)} < 4.5`)
+    const step = contrastRatio(role.chipBg, fill)
+    if (scheme === 'light') {
+      // A paper chip: visible on the paper but never a second emphasis fill.
+      assert.equal(role.chipInk, CHAT_BUBBLE_LIGHT_CHIP_INK, `light-${strength}: the deepened blue capsule ink`)
+      assert.equal(role.chipIcon, CHAT_BUBBLE_LIGHT_CHIP_INK, `light-${strength}: the icon keeps the ink`)
+      assert.ok(step >= 1.05 && step < 1.5, `light-${strength}: capsule is a paper chip (${step.toFixed(2)}:1)`)
+      assert.equal(role.chipShadow, `inset 0 0 0 1px ${CHAT_BUBBLE_LIGHT_CHIP_RIM}`, `light-${strength}: capsule rim`)
+    } else {
+      // A canvas hole: the capsule is a real dark step off the accent fill, so it
+      // can never be mistaken for a white sticker again.
+      assert.equal(role.chipInk, CHAT_BUBBLE_DARK_CHIP_INK, `dark-${strength}: the palette blue capsule ink`)
+      assert.equal(role.chipIcon, CHAT_BUBBLE_DARK_CHIP_ICON, `dark-${strength}: the aqua file icon`)
+      assert.ok(step >= 4.5, `dark-${strength}: capsule is a canvas hole (${step.toFixed(2)}:1)`)
+      assert.equal(role.chipShadow, `inset 0 0 0 1px ${CHAT_BUBBLE_DARK_CHIP_RIM}`, `dark-${strength}: capsule rim`)
+    }
+    assert.equal(role.chipDecoration, 'none', `${scheme}-${strength}: the capsule replaces the underline`)
+    // A plain anchor only has to read (rare in a user message): light lands
+    // 4.21-4.75 on the paper, dark 4.80 on the accent fill.
+    assert.ok(contrastRatio(role.linkInk, fill) >= 4.0, `${scheme}-${strength}: anchor ink on the fill = ${contrastRatio(role.linkInk, fill).toFixed(2)} < 4.0`)
+    assert.ok(css.includes(`--everforest-bubble-link-ink: ${CHAT_BUBBLE_LINK_INK[scheme]};`), `${scheme}-${strength}: link ink is painted`)
+    assert.ok(css.includes(`  color: var(--everforest-bubble-link-ink);`), `${scheme}-${strength}: plain links read the ink var`)
+    assert.ok(css.includes(`  color: var(--everforest-bubble-chip-ink);`), `${scheme}-${strength}: the chip reads its own ink var`)
+    assert.ok(css.includes(`  color: var(--everforest-bubble-chip-icon);`), `${scheme}-${strength}: the chip icon reads its own ink var`)
+    assert.ok(css.includes('  background-color: var(--everforest-bubble-chip-bg);'), `${scheme}-${strength}: the chip paints its capsule`)
+    assert.ok(css.includes('  border-radius: 6px;'), `${scheme}-${strength}: the chip keeps its radius`)
+  }
+  // Pinned measured pairs (G26 in `scripts/check-contrast.mjs`): both schemes'
+  // capsule ink, and the light paper step / dark hole step against the fill.
+  for (const strength of STRENGTHS) {
+    const light = chatBubbleRole('light', strength)
+    assert.equal(Math.round(contrastRatio(light.chipInk, light.chipBg) * 100) / 100, LIGHT_PINNED[strength].chipRatio)
+    const dark = chatBubbleRole('dark', strength)
+    assert.equal(Math.round(contrastRatio(dark.chipInk, dark.chipBg) * 100) / 100, DARK_PINNED[strength].chipRatio)
+    assert.equal(Math.round(contrastRatio(dark.chipBg, dark.fill) * 100) / 100, DARK_PINNED[strength].chipStep)
   }
   // The sheet must not touch anything outside the bubble: the color-mode sheet
   // still owns the canvas file-link aqua, so no bare `[class*="fileLink"]` rule
@@ -270,52 +465,55 @@ test('bubble links keep their blue but move to a readable step on the accent fil
     if (!rule.includes('[class*="fileLink"]')) continue
     assert.ok(rule.includes('_bubble'), 'file-link rule is scoped to a bubble anchor')
   }
-  // Pinned measured pairs (G26 in `scripts/check-contrast.mjs`).
-  for (const { scheme, strength } of VARIANTS) {
-    const { fill } = chatBubbleRole(scheme, strength)
-    const pinned = { light: 4.53, dark: 4.80 }[scheme]
-    assert.equal(Math.round(contrastRatio(CHAT_BUBBLE_LINK_INK[scheme], fill) * 100) / 100, pinned, `${scheme}-${strength}: measured link ratio`)
-  }
 })
 
-test('the quoted excerpt becomes a blue chip with readable ink', () => {
+test('the quoted excerpt is a two-bar container in both schemes', () => {
   // 2026-11-25 report: a quoted message inside the user bubble collapsed into the
-  // body text ("现在效果变成了都是同一颜色"). DSH's `QuotePreview` reads
-  // `--dsw-alias-state-business-primary`, which the paint rule re-points at the
-  // bubble ink for the session reference chips. The user tried the palette
-  // swatches as text first (1.04-1.42:1 on the accent fill) and picked the blue
-  // swatch as a filled chip: #7FBBB3 + the bubble's deep ink (option `blue · 原色
-  // 小卡` of the demo).
-  assert.equal(CHAT_BUBBLE_QUOTE_CHIP, '#7FBBB3')
-  assert.equal(CHAT_BUBBLE_QUOTE_CHIP, FOREGROUNDS.dark.blue, 'the chip keeps the palette blue swatch')
-  assert.deepEqual({ ...CHAT_BUBBLE_QUOTE_CHIP_INK }, { light: '#2F3B33', dark: '#1B2226' })
+  // body text ("现在效果变成了都是同一颜色"). 2026-12-02 first round gave light a
+  // same-polarity groove; the second round added the right-edge bar ("右边也加上
+  // 竖线试试") and made the dark quote a raised paper, which the user then rejected
+  // ("这深色模式的效果不太行"). The third round makes both schemes read as "a
+  // heavier same-polarity paper bracketed by two bars": light recesses toward the
+  // accent, dark recesses toward `bg_green` with 2px forest-green bars.
   assert.equal(CHAT_BUBBLE_QUOTE_SELECTOR, '[data-quote-preview]')
   const css = chatBubbleStyles()
   for (const { scheme, strength } of VARIANTS) {
-    const ink = CHAT_BUBBLE_QUOTE_CHIP_INK[scheme]
-    const { fill } = chatBubbleRole(scheme, strength)
-    const text = contrastRatio(ink, CHAT_BUBBLE_QUOTE_CHIP)
-    // AA on the chip: the exact pair the demo shipped (5.38 / 7.41:1).
-    assert.ok(text >= 4.5, `${scheme}-${strength}: quote ink on the chip = ${text.toFixed(2)} < 4.5`)
-    assert.equal(Math.round(text * 100) / 100, scheme === 'light' ? 5.38 : 7.41, `${scheme}-${strength}: measured quote-chip text ratio`)
-    // The chip is a hue-only surface on the accent fill (blue vs green); it must
-    // stay visible but may never become a second emphasis fill.
-    const chipStep = contrastRatio(CHAT_BUBBLE_QUOTE_CHIP, fill)
-    assert.ok(chipStep >= 1.05, `${scheme}-${strength}: quote chip vanished on the fill (${chipStep.toFixed(2)}:1 < 1.05)`)
-    assert.ok(chipStep < 1.5, `${scheme}-${strength}: quote chip became a second filled surface (${chipStep.toFixed(2)}:1 >= 1.5)`)
-    assert.notEqual(CHAT_BUBBLE_QUOTE_CHIP, fill, `${scheme}-${strength}: the chip is not the bubble itself`)
-    // The rule carries the approved shape and is anchored on every bubble anchor.
-    assert.ok(css.includes(`--everforest-bubble-quote-ink: ${ink};`), `${scheme}-${strength}: quote chip ink is painted`)
-    assert.ok(css.includes('  color: var(--everforest-bubble-quote-ink);'), `${scheme}-${strength}: quote reads the ink var`)
-    assert.ok(css.includes(`  background-color: ${CHAT_BUBBLE_QUOTE_CHIP};`), `${scheme}-${strength}: quote chip is filled`)
-    assert.ok(css.includes('  border-radius: 6px;'), `${scheme}-${strength}: quote chip keeps its radius`)
-    assert.ok(css.includes('  padding: 0 7px;'), `${scheme}-${strength}: quote chip keeps its padding`)
+    const role = chatBubbleRole(scheme, strength)
+    const text = contrastRatio(role.quoteInk, role.quoteBg)
+    if (scheme === 'light') {
+      // The excerpt is the quieter voice: a documented 3.3-3.4 read on the green
+      // groove (G28's light floor is 2.8 — the excerpt must recede behind the
+      // 4.5+ body).
+      assert.ok(text >= 3.0, `light-${strength}: quote ink on the groove = ${text.toFixed(2)} < 3.0`)
+      assert.equal(Math.round(text * 100) / 100, LIGHT_PINNED[strength].quoteRatio)
+      assert.equal(role.quoteInk, role.question, `light-${strength}: quote reuses the softer-voice ink`)
+      assert.equal(role.quoteBorder, `2.5px solid ${FOREGROUNDS.light.statusline1}`)
+      assert.equal(role.quoteBorderEnd, role.quoteBorder)
+    } else {
+      // Dark keeps AA on the darker groove (5.42 / 5.01 / 4.57) with the body ink,
+      // bracketed by 2px forest-green bars rather than near-black brackets.
+      assert.ok(text >= 4.5, `dark-${strength}: quote ink on the groove = ${text.toFixed(2)} < 4.5`)
+      assert.equal(Math.round(text * 100) / 100, DARK_PINNED[strength].quoteRatio)
+      assert.equal(role.quoteInk, role.ink, `dark-${strength}: the quote reuses the body ink`)
+      const bar = mix(role.fill, RAMPS.dark[strength].bgGreen, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX)
+      assert.equal(role.quoteBorder, `2px solid ${bar}`)
+      assert.equal(role.quoteBorderEnd, role.quoteBorder)
+      assert.ok(contrastRatio(bar, role.quoteBg) >= 1.5, `dark-${strength}: quote bars stay visible`)
+      assert.ok(labLightness(role.quoteBg) < labLightness(role.fill), `dark-${strength}: the groove is darker than the bubble`)
+    }
+    // The surface is a step, never a second emphasis fill.
+    const step = contrastRatio(role.quoteBg, role.fill)
+    assert.ok(step >= 1.05, `${scheme}-${strength}: quote surface vanished on the bubble (${step.toFixed(2)}:1 < 1.05)`)
+    assert.ok(step < 1.5, `${scheme}-${strength}: quote surface became a second filled surface (${step.toFixed(2)}:1 >= 1.5)`)
+    assert.notEqual(role.quoteBg, role.fill, `${scheme}-${strength}: the quote is not the bubble itself`)
   }
   // Scoped inside the bubble and only there: the rule repeats every bubble anchor
   // and the composer's own quote chip keeps DSH's blue-on-canvas look.
   const quoteRules = css.split('\n\n').filter((rule) => rule.includes(CHAT_BUBBLE_QUOTE_SELECTOR))
   assert.equal(quoteRules.length, 1, 'one shared quote rule')
   for (const rule of quoteRules) {
+    assert.ok(rule.includes('  border-left: var(--everforest-bubble-quote-border);'))
+    assert.ok(rule.includes('  border-right: var(--everforest-bubble-quote-border-end);'))
     for (const selector of CHAT_BUBBLE_SELECTORS) {
       assert.ok(rule.includes(selector), 'the quote rule repeats the bubble anchor itself')
     }
@@ -326,14 +524,16 @@ test('the quoted excerpt becomes a blue chip with readable ink', () => {
 })
 
 test('losing the sheet falls back to the token layer, not to an unreadable band', () => {
-  // The accent paint lives only in the sheet: the token keeps the moss paper
-  // (light) / guarded bg1 step (dark), so the DSH-native `label-primary` ink
-  // stays AA if the sheet is ever lost.
+  // The paint lives only in the sheet: the token keeps the moss paper (light) /
+  // guarded bg1 step (dark), so the DSH-native `label-primary` ink stays AA if
+  // the sheet is ever lost. Since 2026-12-02 the light paint is paper-family
+  // again, so the fallback is a near-neighbour of the shipped look rather than a
+  // different polarity.
   for (const { scheme, strength } of VARIANTS) {
     const overlay = tokensFor({ light: strength, dark: strength })
     const bubble = overlay['--dsw-specific-bubble'][scheme]
     const fill = chatBubbleRole(scheme, strength).fill
-    assert.notEqual(bubble, fill, `${scheme}-${strength}: token surface is not the accent fill`)
+    assert.notEqual(bubble, fill, `${scheme}-${strength}: token surface is not the painted fill`)
     const fallback = contrastRatio(overlay['--dsw-alias-label-primary'][scheme], bubble)
     assert.ok(fallback >= 4.5, `${scheme}-${strength}: fallback label-primary on ${bubble} = ${fallback.toFixed(2)} < 4.5`)
   }

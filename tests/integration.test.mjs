@@ -772,20 +772,32 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
 
   // The always-on chat-bubble stylesheet replaces DSH's hard-coded
   // label-primary ink on the user bubble (2026-11-08 bubble review: light
-  // "苔纸"; 2026-11-10: both schemes take the selected-row accent pair —
-  // `statusline1` fill + canvas ink).
+  // "苔纸"; 2026-11-10: both schemes took the selected-row accent pair; 2026-12-02
+  // 方案三: light is a pale-green paper with the native slate ink again, dark keeps
+  // the accent pair).
   const chatBubbleStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/chat-bubble')
   assert.equal(chatBubbleStylesheets.length, 1, 'chat-bubble stylesheet was not injected')
   assert.ok(chatBubbleStylesheets[0].textContent.includes('[class*="_userStack"]'))
   assert.ok(chatBubbleStylesheets[0].textContent.includes('[class*="_bubble"]'))
-  assert.ok(chatBubbleStylesheets[0].textContent.includes('#93B259'))
-  assert.ok(chatBubbleStylesheets[0].textContent.includes('#FFFBEF'))
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#e9eecc'), 'light-hard paper fill')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#5C6A72'), 'light native slate ink')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#93B259'), 'light quote bar keeps the accent')
   assert.ok(chatBubbleStylesheets[0].textContent.includes('#A7C080'))
   assert.ok(chatBubbleStylesheets[0].textContent.includes('--dsw-alias-state-business-primary'))
   assert.ok(chatBubbleStylesheets[0].textContent.includes('data-everforest-color-mode="on"'))
-  // Quoted excerpts get the filled palette-blue chip (2026-11-25 user choice).
+  // Quoted excerpts: the two-bar container covers both schemes (light groove
+  // toward the accent, dark groove toward `bg_green`) since the 2026-12-02
+  // third round.
   assert.ok(chatBubbleStylesheets[0].textContent.includes('[data-quote-preview]'))
-  assert.ok(chatBubbleStylesheets[0].textContent.includes('#7FBBB3'))
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#94aa75'), 'dark quote groove')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#6c7e5d'), 'dark quote forest-green bar')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('border-right'))
+  // File references: the light cream capsule and the dark canvas-hole capsule.
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('[data-ref-chip="file"]'))
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#266D94'), 'light capsule ink')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#2c373d'), 'dark capsule surface')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#7FBBB3'), 'dark capsule ink')
+  assert.ok(chatBubbleStylesheets[0].textContent.includes('#83C092'), 'dark capsule icon')
 
   // The always-on hero stylesheet paints the new-session whale mark and title
   // with the palette text green (2026-11-09 user request on the welcome screen).
