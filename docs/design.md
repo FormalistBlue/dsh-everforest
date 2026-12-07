@@ -3287,3 +3287,59 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 - 深色胶囊的 4.61:1（soft）是六档里最紧的一档，仍过 AA；胶囊对气泡 5.01–6.10:1 是「暗窗」层级，比浅色的纸片（1.13–1.16:1）重得多——这是两个 scheme 画布明暗相反后的必然差异，写进 G26 的分支里。
 - 深色引用依旧没有独立色相：凹槽只是强调绿向 `bg_green` 压暗，竖线同族更暗；如果以后想要「暖纸」语言，需要重新讨论（本轮否掉了奶油/提亮方向）。
 - 文件胶囊的图标 aqua 与文字蓝是同一个文件引用里的两个色阶，非链接语义；hover 未单独特化（沿用 DSH 原生 hover）。
+
+## 58. 2026-12-07 问答回复卡改为方案 A「内嵌纸片回执」（Gemini）
+
+> 触发：用户打开 Gemini 里「dsh-everforest 问答气泡样式优化方案对比」的对话，在四个方向中选了方案 A，原话：「你按方案 A帮我完成调整」。
+
+### 58.1 方案 A 与现状
+
+- 现状（§46）：`[data-question-reply]` 的气泡是一块强调色表面，`dl > div` 之间只有 DSH 的 12px 间距，问题行靠「向气泡底退 6 L*」的墨与回答分层，没有第二块底色。
+- 方案 A（内嵌纸片回执）：外层绿色用户气泡保留作身份识别；每一组 `dl > div` 问答装进一张独立纸片卡（`bg0` 画布纸、10px 圆角、1px 边、轻投影），卡内顶部是主题胶囊，问题降到 12.5px 淡墨，虚线下面是 14px/600 加粗回答 + 对勾圆点；卡间距 8px、外层气泡内边距 10px。
+- 它在结构上撤销了 2026-11-15「不要第二块底色」的决定（§46.1 记的否决）。当时用户明确不要两块底色；这次是用户看过方案 A 实际效果后的主动选择，以本次为准。G23 继续负责气泡级那支「更软一档」的墨（浅色引文仍用它、卡内 `label-secondary` 也以它兜底），卡内问题墨改由 G29 负责。
+- 同日第二轮（用户回答原型问题后）：深色卡面由「暗画布洞」改成**深绿纸片**；问题字号从 12.5px 回到 **14px**；卡内边距 11px 13px → 12px 14px。其余结构不变。
+
+### 58.2 深色档的适配：卡面 = 各自的纸
+
+- 仓库的深色气泡是 2026-11-10 的强调绿 `#A7C080`（Gemini demo 的深色气泡本身是暗绿），所以「暖纸卡」不能照搬奶油：2026-12-02 已把「奶油贴纸」判死在强调绿上（1.93:1，读成白贴纸）。
+- 第一版沿用同一天定下的「各自镂空自己的画布」语言，深色卡 = 暗画布洞 `bg0`（5.62–6.88:1）。同日用户看过实机后选了「换成深绿纸片」，于是第二轮改成**深绿纸片**：`bg0` 向 `bg_green` 混 40%（hard `#2f3839` / medium `#354040` / soft `#3b4747`），对强调绿气泡 6.01 / 5.36 / 4.82:1、L* 比气泡低约 45，读作一块更深的绿纸。
+- 为什么不直接取字面的 `bg_green` 纸片：中明度绿上深墨最多 4.3:1，而 dark·soft 的奶油 `fg` 压在 `bg_green` 上只有 4.47:1 —— 14px 的问题与回答无法同时过 AA，更做不出「问题淡一档」的第二层。向画布压 40% 保留了绿色相，答案 7.12 / 6.34 / 5.71、问题 4.94 / 4.51 / 4.51 都过 AA。
+- 卡内墨仍取各自画布的语言：浅色回答把石板 `fg` 压深到 8:1、问题保持原生 `fg`；深色回答取画布 `fg`、问题从 `grey2` 出发，只在某档压不过 4.5 时向 `fg` 微暖（hard 保留 `#9DA9A0`，medium / soft 为 `#a0aba1` / `#b0b3a4`）。两档都是「问题淡一档但仍过 AA、答案更强、胶囊与对勾共用一对 AA 色」。
+
+### 58.3 取值（六档）
+
+| 变体 | 卡面 | 边 | 答案墨 | 字 / 卡 | 问题墨 | 字 / 卡 | 胶囊底 / 字 | 字 / 胶囊 | 胶囊 / 卡 | 虚线 / 卡 | 卡 / 气泡 |
+|---|---|---|---|---:|---|---:|---|---:|---:|---:|---:|
+| light·hard | `#FFFBEF` | `#d8e2b5` | `#445057` | 8.02 | `#5C6A72` | 5.40 | `#d1deac` / `#505d24` | 5.03 | 1.38 | 1.54 | 1.16 |
+| light·medium | `#FDF6E3` | `#d6dfb0` | `#434d54` | 8.02 | `#5C6A72` | 5.18 | `#cfdba8` / `#4e5b25` | 5.04 | 1.36 | 1.50 | 1.14 |
+| light·soft | `#F3EAD3` | `#ced7a7` | `#3c464d` | 8.05 | `#5C6A72` | 4.66 | `#c8d49f` / `#4a5627` | 5.04 | 1.31 | 1.44 | 1.13 |
+| dark·hard | `#2f3839` | `#4c594a` | `#D3C6AA` | 7.12 | `#9DA9A0` | 4.94 | `#36413d` / `#bdc395` | 5.76 | 1.13 | 1.83 | 6.01 |
+| dark·medium | `#354040` | `#505f4f` | `#D3C6AA` | 6.34 | `#a0aba1` | 4.51 | `#3c4944` / `#bdc395` | 5.12 | 1.14 | 1.75 | 5.36 |
+| dark·soft | `#3b4747` | `#556455` | `#D3C6AA` | 5.71 | `#b0b3a4` | 4.51 | `#42504b` / `#bdc395` | 4.60 | 1.14 | 1.69 | 4.82 |
+
+- 浅色：答案 = `fg` 向 `#2B3339` 走到 8:1（`CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR`）；问题 = 原生 `fg`（hard / medium 5.40 / 5.18，light·soft 的 4.66 就是该档画布上限）；胶囊底 = `bg_green` → `statusline1` 35%，字 = 调色板绿向 `#2B3339` 走到 5:1；虚线 = `bg_green` → `statusline1` 50%；边沿用气泡的 hairline（`bg_green` → `statusline1` 28%）。
+- 深色：卡面 = `bg0` → `bg_green` 40%（`CHAT_BUBBLE_DARK_CARD_PAPER_MIX`）；答案 = `fg` 原值；问题 = `grey2` 起步，压不过 4.5 时向 `fg` 微暖（`CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR`）；胶囊底 = 纸片 → `bg_green` 55%，字 = 调色板绿向 `fg` 混 50%（`#bdc395`）；边 = 纸片 → 绿 24%；虚线 = 纸片 → 绿 30%。
+- 全部由调色板派生（除 light 的两处 8:1 / 5:1 守卫锚点），调色板改动会让卡片跟着移动；测试把六档实测值钉在 `CARD_PINNED`。
+- 字号与间距（同日第二轮）：问题 14px/1.55（回到 DSH 正文尺寸）、答案 14px/600、胶囊 11.5px/600、卡内边距 12px 14px、卡间距 8px；问题与答案的层级由墨色 + 字重 + 虚线承担。
+
+### 58.4 结构
+
+- `src/chat-bubble.js`：新增 `CHAT_BUBBLE_CARD_SHADOW`、`CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR`、`CHAT_BUBBLE_LIGHT_CARD_PILL_MIX` / `_INK_FLOOR` / `_DASHED_MIX`、`CHAT_BUBBLE_DARK_CARD_PAPER_MIX` / `_ANSWER_FLOOR` / `_QUESTION_FLOOR` / `_BORDER_MIX` / `_DASHED_MIX` / `_PILL_MIX` / `_PILL_INK_MIX`；`chatBubbleRole()` 增加 `cardBg` / `cardBorder` / `cardShadow` / `cardAnswer` / `cardQuestion` / `cardPillBg` / `cardPillInk` / `cardDashed`；`walkInkToFloor()` 把原来的 `guardBubbleInk()` 泛化（气泡墨、卡答案墨、卡问题墨、胶囊字共用一条 1% 步进）。
+- 变量表新增 8 个 `--everforest-qa-*`；共享规则从 6 条变 14 条（新增：`[data-question-reply] [class*="_bubble"]:not([class*="_bubbleWidth"]):has(dl)` 的 10px padding、`dl > div` 卡面、`dl > div + div` 8px 间距、胶囊、胶囊圆点、问题 14px、回答行（flex + 虚线 + 14px/600 + 答案墨）、`dd::before` 对勾）。没有 `!important`，全部规则锚在 `[data-question-reply]` 下；普通气泡与命令回显不受影响。
+- 卡内问题继续走 DSH 自己的层级：卡片把 `--dsw-alias-label-secondary` 重指向 `--everforest-qa-question-ink`，`dt` 仍吃这个 token；胶囊和问题 span 用结构性选择器（`dt > span:not(:last-child)` / `span:last-child`）区分，不依赖构建哈希。对勾用 `dd::before` 的 `content: '\2713'`，不改 DOM。
+
+### 58.5 验证
+
+- `node --test` 411/411；`palette` / `build` / `contrast` 三项 `--check` 全绿；`docs/reference/contrast.md` 重新生成（新增 §2s / G29，§2m 补了「卡内墨由 G29 负责」一句）。
+- 真实 DSH 前端 CSS harness（`.tmp/qa-plan-a/preview-<scheme>-<strength>.html`，用 `QuestionReplyView` / `UserMessageBubble` 的原始类名与模块规则 + 已构建的 `chatBubbleStyles()` + token overlay）在 Chrome 里逐档渲染；实测计算值：light·hard 卡 `#FFFBEF` / 答案 `#445057` / 问题 `#5C6A72` / 胶囊 `#d1deac`+`#505d24`、气泡 padding `10px`、卡间距 `8px`、`dd` 顶部 `1px dashed`、对勾 17px 圆；dark·soft 卡 `#3b4747` / 答案 `#D3C6AA` / 问题 `#b0b3a4`；问题与答案均为 14px；自由文本回复仍是 DSH 的 `10px 16px`。
+- 截图：`.tmp/qa-plan-a/shot-light-hard.png`、`shot-dark-soft.png`（深色档为「深绿纸片」第二轮结果）。
+
+### 58.6 边界
+
+- 深色深绿纸片对气泡 4.82–6.01:1、浅色奶油纸片对气泡只有 1.13–1.16:1，差得很远：浅色靠边和投影，深色本身就是一块更深的绿纸；这是两个 scheme 气泡明暗相反后的必然差异。
+- 深色「字面 `bg_green` 纸片」被否在可读性上：中明度绿上深墨最多 4.3:1，dark·soft 的奶油 `fg` 只有 4.47:1，14px 两档正文无法同时过 AA；向画布压 40% 是折中，既保留绿色相又让两级文字都过门槛。若要更绿的卡面，需要接受正文对比下降或放大字号。
+- 浅色卡对气泡的 1.13–1.16:1 只负责「看得出是纸片」，真正的分组感由 1px 绿边 + 投影 + 8px 间距承担；这是 Plan A 视觉的一部分，不单独设更重的底色。
+- 深色胶囊对纸片只有 1.13–1.14:1 的台阶（浅色 1.31–1.38），胶囊主要靠 `#bdc395` 的字与 999px 圆角读出来；门槛因此把深色的胶囊台阶下限记到 1.10。
+- 问题回到 14px 后与答案同字号，层级只剩「淡一档的墨 + 字重（400 vs 600）+ 虚线」——这是用户明确选择「回到 14px」后的剩余手段；light·soft 的问题墨 4.66:1 是本组最紧的一对，仍过 AA。
+- `:has(dl)` 只用于把「有卡片列表」的气泡内边距压到 10px；不支持 `:has` 的宿主会自然退回 DSH 的 `10px 16px`，卡片本身不受影响。
+- 跳过的问题（`dd` 里是「已跳过」文案）也会带对勾圆点——CSS 无法按文案分支；对勾在这里读作「已记录」而不是「已选择」，与卡片「回执」的语义一致。

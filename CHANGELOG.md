@@ -11,6 +11,20 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Changed
+
+- 问答回复卡改为内嵌纸片样式，问题更淡、回答更突出
+
+---
+
+**English**
+
+### Changed
+
+- Answered question cards use nested paper tiles with a quieter question and a stronger answer
+
 ## [1.7.3] - 2026-12-02
 
 **中文**

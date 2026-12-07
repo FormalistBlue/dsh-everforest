@@ -3388,6 +3388,33 @@ const CHAT_BUBBLE_DARK_QUOTE_MIX = 0.18
 
 const CHAT_BUBBLE_DARK_QUOTE_BAR_MIX = 0.55
 
+const CHAT_BUBBLE_CARD_SHADOW = Object.freeze({
+  light: '0 1px 2px rgba(92, 106, 114, 0.06)',
+  dark: '0 1px 3px rgba(0, 0, 0, 0.20)'
+})
+
+const CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR = 8.0
+
+const CHAT_BUBBLE_LIGHT_CARD_PILL_MIX = 0.35
+
+const CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR = 5.0
+
+const CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX = 0.50
+
+const CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR = 5.0
+
+const CHAT_BUBBLE_DARK_CARD_PAPER_MIX = 0.40
+
+const CHAT_BUBBLE_DARK_CARD_BORDER_MIX = 0.24
+
+const CHAT_BUBBLE_DARK_CARD_DASHED_MIX = 0.30
+
+const CHAT_BUBBLE_DARK_CARD_PILL_MIX = 0.55
+
+const CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX = 0.50
+
+const CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR = 4.5
+
 const CHAT_BUBBLE_LIGHT_INK = Object.freeze({
   hard: lightBubbleRole('hard').ink,
   medium: lightBubbleRole('medium').ink,
@@ -3442,6 +3469,8 @@ function lightBubbleRole (strength) {
   const ink = guardBubbleInk(FOREGROUNDS.light.fg, fill)
   const question = softenInk(ink, fill)
   const hairline = mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX)
+  const cardBg = ramp.bg0
+  const cardPillBg = mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_PILL_MIX)
   return {
     fill,
     ink,
@@ -3461,7 +3490,16 @@ function lightBubbleRole (strength) {
     chipIcon: CHAT_BUBBLE_LIGHT_CHIP_INK,
     chipShadow: `inset 0 0 0 1px ${CHAT_BUBBLE_LIGHT_CHIP_RIM}`,
     chipPadding: '1px 6px',
-    chipDecoration: 'none'
+    chipDecoration: 'none',
+
+    cardBg,
+    cardBorder: hairline,
+    cardShadow: CHAT_BUBBLE_CARD_SHADOW.light,
+    cardAnswer: walkInkToFloor(FOREGROUNDS.light.fg, CHAT_BUBBLE_LIGHT_INK_GUARD, cardBg, CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR),
+    cardQuestion: FOREGROUNDS.light.fg,
+    cardPillBg,
+    cardPillInk: walkInkToFloor(FOREGROUNDS.light.green, CHAT_BUBBLE_LIGHT_INK_GUARD, cardPillBg, CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR),
+    cardDashed: mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX)
   }
 }
 
@@ -3470,6 +3508,7 @@ function darkBubbleRole (strength) {
   const fill = CHAT_BUBBLE_DARK_FILL
   const ink = CHAT_BUBBLE_DARK_INK[strength]
   const quoteBar = mix(fill, ramp.bgGreen, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX)
+  const cardBg = mix(ramp.bg0, ramp.bgGreen, CHAT_BUBBLE_DARK_CARD_PAPER_MIX)
   return {
     fill,
     ink,
@@ -3489,17 +3528,30 @@ function darkBubbleRole (strength) {
     chipIcon: CHAT_BUBBLE_DARK_CHIP_ICON,
     chipShadow: `inset 0 0 0 1px ${CHAT_BUBBLE_DARK_CHIP_RIM}`,
     chipPadding: '1px 6px',
-    chipDecoration: 'none'
+    chipDecoration: 'none',
+
+    cardBg,
+    cardBorder: mix(cardBg, FOREGROUNDS.dark.green, CHAT_BUBBLE_DARK_CARD_BORDER_MIX),
+    cardShadow: CHAT_BUBBLE_CARD_SHADOW.dark,
+    cardAnswer: FOREGROUNDS.dark.fg,
+    cardQuestion: walkInkToFloor(FOREGROUNDS.dark.grey2, FOREGROUNDS.dark.fg, cardBg, CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR),
+    cardPillBg: mix(cardBg, ramp.bgGreen, CHAT_BUBBLE_DARK_CARD_PILL_MIX),
+    cardPillInk: mix(FOREGROUNDS.dark.green, FOREGROUNDS.dark.fg, CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX),
+    cardDashed: mix(cardBg, FOREGROUNDS.dark.green, CHAT_BUBBLE_DARK_CARD_DASHED_MIX)
   }
 }
 
 function guardBubbleInk (ink, fill) {
-  if (contrastRatio(ink, fill) >= 4.5) return ink
+  return walkInkToFloor(ink, CHAT_BUBBLE_LIGHT_INK_GUARD, fill, 4.5)
+}
+
+function walkInkToFloor (ink, anchor, surface, floor) {
+  if (contrastRatio(ink, surface) >= floor) return ink
   for (let step = 1; step <= 100; step += 1) {
-    const candidate = mix(ink, CHAT_BUBBLE_LIGHT_INK_GUARD, step / 100)
-    if (contrastRatio(candidate, fill) >= 4.5) return candidate
+    const candidate = mix(ink, anchor, step / 100)
+    if (contrastRatio(candidate, surface) >= floor) return candidate
   }
-  return CHAT_BUBBLE_LIGHT_INK_GUARD
+  return anchor
 }
 
 function softenInk (ink, fill) {
@@ -3529,9 +3581,27 @@ const CHIP_ICON_VAR = '--everforest-bubble-chip-icon'
 const CHIP_SHADOW_VAR = '--everforest-bubble-chip-shadow'
 const CHIP_PADDING_VAR = '--everforest-bubble-chip-padding'
 const CHIP_DECORATION_VAR = '--everforest-bubble-chip-decoration'
+const CARD_BG_VAR = '--everforest-qa-card-bg'
+const CARD_BORDER_VAR = '--everforest-qa-card-border'
+const CARD_SHADOW_VAR = '--everforest-qa-card-shadow'
+const CARD_ANSWER_VAR = '--everforest-qa-answer-ink'
+const CARD_QUESTION_VAR = '--everforest-qa-question-ink'
+const CARD_PILL_BG_VAR = '--everforest-qa-pill-bg'
+const CARD_PILL_INK_VAR = '--everforest-qa-pill-ink'
+const CARD_DASHED_VAR = '--everforest-qa-dashed'
+
+const CHAT_BUBBLE_REPLY_ANCHOR = '[data-question-reply]'
+
+const CHAT_BUBBLE_REPLY_CARD_SELECTOR = 'dl > div'
+
+const CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR = '[class*="_bubble"]:not([class*="_bubbleWidth"]):has(dl)'
 
 function scopedBubbles (suffix = '') {
   return CHAT_BUBBLE_SELECTORS.map((selector) => `${COLOR_MODE_ON} body ${selector}${suffix}`)
+}
+
+function scopedReplyCard (suffix) {
+  return `${COLOR_MODE_ON} body ${CHAT_BUBBLE_REPLY_ANCHOR} ${suffix}`
 }
 
 function chatBubbleStyles () {
@@ -3556,6 +3626,14 @@ function chatBubbleStyles () {
       [CHIP_SHADOW_VAR, role.chipShadow],
       [CHIP_PADDING_VAR, role.chipPadding],
       [CHIP_DECORATION_VAR, role.chipDecoration],
+      [CARD_BG_VAR, role.cardBg],
+      [CARD_BORDER_VAR, role.cardBorder],
+      [CARD_SHADOW_VAR, role.cardShadow],
+      [CARD_ANSWER_VAR, role.cardAnswer],
+      [CARD_QUESTION_VAR, role.cardQuestion],
+      [CARD_PILL_BG_VAR, role.cardPillBg],
+      [CARD_PILL_INK_VAR, role.cardPillInk],
+      [CARD_DASHED_VAR, role.cardDashed],
     ],
     { colorMode: true }
   )
@@ -3602,10 +3680,82 @@ function chatBubbleStyles () {
       ['border-radius', '6px'],
       ['margin', '0 1px'],
     ]),
+
+    cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR), [
+      ['padding', '10px'],
+    ]),
+    cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_CARD_SELECTOR), [
+      ['background-color', `var(${CARD_BG_VAR})`],
+      ['border', `1px solid var(${CARD_BORDER_VAR})`],
+      ['border-radius', '10px'],
+      ['padding', '12px 14px'],
+      ['box-shadow', `var(${CARD_SHADOW_VAR})`],
+
+      [CHAT_BUBBLE_QUESTION_INK_TOKEN, `var(${CARD_QUESTION_VAR})`],
+    ]),
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} + div`), [
+      ['margin-top', '8px'],
+    ]),
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} > dt > span:not(:last-child)`), [
+      ['display', 'inline-flex'],
+      ['align-items', 'center'],
+      ['justify-self', 'start'],
+      ['gap', '5px'],
+      ['max-width', '100%'],
+      ['margin-bottom', '3px'],
+      ['padding', '2px 8px'],
+      ['border-radius', '999px'],
+      ['background-color', `var(${CARD_PILL_BG_VAR})`],
+      ['color', `var(${CARD_PILL_INK_VAR})`],
+      ['font-size', '11.5px'],
+      ['font-weight', '600'],
+      ['line-height', '1.4'],
+      ['letter-spacing', '0.01em'],
+    ]),
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} > dt > span:not(:last-child)::before`), [
+      ['content', '""'],
+      ['width', '4px'],
+      ['height', '4px'],
+      ['border-radius', '999px'],
+      ['background-color', 'currentColor'],
+      ['flex', 'none'],
+    ]),
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} > dt > span:last-child`), [
+
+      ['font-size', '14px'],
+      ['line-height', '1.55'],
+    ]),
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} > dd`), [
+      ['display', 'flex'],
+      ['align-items', 'flex-start'],
+      ['gap', '7px'],
+      ['margin', '9px 0 0'],
+      ['padding-top', '8px'],
+      ['border-top', `1px dashed var(${CARD_DASHED_VAR})`],
+      ['font-size', '14px'],
+      ['line-height', '1.5'],
+      ['font-weight', '600'],
+      ['color', `var(${CARD_ANSWER_VAR})`],
+    ]),
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} > dd::before`), [
+      ['content', "'\\2713'"],
+      ['flex', 'none'],
+      ['display', 'inline-grid'],
+      ['place-items', 'center'],
+      ['width', '17px'],
+      ['height', '17px'],
+      ['margin-top', '2px'],
+      ['border-radius', '999px'],
+      ['background-color', `var(${CARD_PILL_BG_VAR})`],
+      ['color', `var(${CARD_PILL_INK_VAR})`],
+      ['font-size', '10px'],
+      ['font-weight', '700'],
+      ['line-height', '1'],
+    ]),
   ].join('\n\n')
 }
 
-  return { CHAT_BUBBLE_LIGHT_FILL_MIX, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX, CHAT_BUBBLE_LIGHT_QUOTE_MIX, CHAT_BUBBLE_LIGHT_INK_GUARD, CHAT_BUBBLE_SELECTION_INK, CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_LIGHT_CHIP_INK, CHAT_BUBBLE_LIGHT_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_MIX, CHAT_BUBBLE_DARK_CHIP_INK, CHAT_BUBBLE_DARK_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_ICON, CHAT_BUBBLE_DARK_QUOTE_MIX, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX, CHAT_BUBBLE_LIGHT_INK, CHAT_BUBBLE_LIGHT_FILL, CHAT_BUBBLE_DARK_FILL, CHAT_BUBBLE_DARK_INK, CHAT_BUBBLE_LINK_TOKEN, CHAT_BUBBLE_LINK_SELECTOR, CHAT_BUBBLE_CHIP_SELECTOR, CHAT_BUBBLE_QUOTE_SELECTOR, CHAT_BUBBLE_SELECTORS, CHAT_BUBBLE_QUESTION_INK_TOKEN, CHAT_BUBBLE_QUESTION_INK_STEP, chatBubbleQuestionInk, chatBubbleRole, chatBubbleStyles }
+  return { CHAT_BUBBLE_LIGHT_FILL_MIX, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX, CHAT_BUBBLE_LIGHT_QUOTE_MIX, CHAT_BUBBLE_LIGHT_INK_GUARD, CHAT_BUBBLE_SELECTION_INK, CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_LIGHT_CHIP_INK, CHAT_BUBBLE_LIGHT_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_MIX, CHAT_BUBBLE_DARK_CHIP_INK, CHAT_BUBBLE_DARK_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_ICON, CHAT_BUBBLE_DARK_QUOTE_MIX, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX, CHAT_BUBBLE_CARD_SHADOW, CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR, CHAT_BUBBLE_LIGHT_CARD_PILL_MIX, CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX, CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR, CHAT_BUBBLE_DARK_CARD_PAPER_MIX, CHAT_BUBBLE_DARK_CARD_BORDER_MIX, CHAT_BUBBLE_DARK_CARD_DASHED_MIX, CHAT_BUBBLE_DARK_CARD_PILL_MIX, CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX, CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR, CHAT_BUBBLE_LIGHT_INK, CHAT_BUBBLE_LIGHT_FILL, CHAT_BUBBLE_DARK_FILL, CHAT_BUBBLE_DARK_INK, CHAT_BUBBLE_LINK_TOKEN, CHAT_BUBBLE_LINK_SELECTOR, CHAT_BUBBLE_CHIP_SELECTOR, CHAT_BUBBLE_QUOTE_SELECTOR, CHAT_BUBBLE_SELECTORS, CHAT_BUBBLE_QUESTION_INK_TOKEN, CHAT_BUBBLE_QUESTION_INK_STEP, chatBubbleQuestionInk, chatBubbleRole, CHAT_BUBBLE_REPLY_ANCHOR, CHAT_BUBBLE_REPLY_CARD_SELECTOR, CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR, chatBubbleStyles }
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js

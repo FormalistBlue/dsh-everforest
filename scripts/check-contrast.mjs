@@ -221,6 +221,24 @@
  *      "no second emphasis fill" ceiling, and both bars must clear 1.5:1 on their
  *      surface.
  *
+ * The answered-question card (src/chat-bubble.js) adds gate 29:
+ *  29. 2026-12-07 the user picked Gemini's 方案 A "内嵌纸片回执": every
+ *      answered `dl > div` inside `[data-question-reply]` becomes a nested paper
+ *      card. Light cards are the cream canvas `bg0` on the pale-green paper
+ *      bubble (a 1.13-1.16 step carried by the rim + shadow); dark cards are a
+ *      deep green sheet (`bg0` moved 40% toward `bg_green`) on the accent
+ *      bubble (4.82-6.01, a real darker sheet). The card supersedes the
+ *      2026-11-15 "one surface" decision, and brings its own inks: the light
+ *      schemes walk the native slate toward `#2B3339` until the answer clears
+ *      8:1 on the card and keep the native `fg` for the question (AA, 14px); the
+ *      dark schemes use the canvas `fg` answer and a `grey2` question that is
+ *      warmed toward `fg` only where it misses 4.5. The literal `bg_green` paper
+ *      is rejected on purpose: a mid-luminance green leaves dark ink at ≤4.3:1
+ *      and the cream `fg` at 4.47:1 (dark·soft), so it cannot hold two AA tiers
+ *      at 14px. The topic pill and the check dot share one AA pair on the card,
+ *      the rim and the dashed rule stay visible-but-quiet, and the card must
+ *      never become a second emphasis fill.
+ *
  * Report-only rows (secondary/tertiary text, links, semantic state colours, diff
  * markers and gutter numbers): upstream Everforest mutes these on purpose
  * (Enchanted does the same). They are reported with their numeric values; only
@@ -266,10 +284,16 @@ import {
   pluginUpdateRoles
 } from '../src/plugin-update.js'
 import {
+  CHAT_BUBBLE_CARD_SHADOW,
+  CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR,
+  CHAT_BUBBLE_DARK_CARD_PAPER_MIX,
+  CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR,
   CHAT_BUBBLE_DARK_CHIP_ICON,
   CHAT_BUBBLE_DARK_CHIP_INK,
   CHAT_BUBBLE_DARK_CHIP_RIM,
   CHAT_BUBBLE_DARK_QUOTE_BAR_MIX,
+  CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR,
+  CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR,
   CHAT_BUBBLE_LIGHT_CHIP_INK,
   CHAT_BUBBLE_LIGHT_CHIP_RIM,
   CHAT_BUBBLE_LINK_INK,
@@ -1547,6 +1571,132 @@ for (const variant of states) {
   }
 }
 
+/* ---- Gate 29: Plan A answered-question cards (always-on) ----------------- */
+/**
+ * 2026-12-07: the user picked Gemini's 方案 A for the answered-question bubble
+ * ("按方案 A帮我完成调整"): the green user bubble keeps its identity and every
+ * `dl > div` becomes a nested paper card — the scheme's *canvas* surface
+ * (`bg0`, the same "hole" language the file capsule established) with a topic
+ * pill, a muted question, a dashed rule and a bold answer behind a check dot.
+ *
+ * The card replaces the 2026-11-15 "one surface" decision (§2m / G23), which is
+ * superseded by this explicit pick. The card has two jobs and this gate holds
+ * both: it separates from the bubble (a paper step in the light schemes, a deep
+ * green sheet in the dark ones), and its own text stays readable — the question
+ * is muted but still AA (14px), the answer is stronger than the question, the
+ * pill ink is AA on the pill, and the rim / dashed rule are visible but quiet.
+ *
+ * The dark card is deliberately NOT the literal `bg_green` paper: a mid-luminance
+ * green leaves dark ink at ≤4.3:1 and the cream `fg` at 4.47:1 (dark·soft), so
+ * it cannot hold two AA tiers at 14px. The card is `bg0` moved 40% toward
+ * `bg_green` instead, which keeps the green hue and clears both tiers.
+ */
+const BUBBLE_CARD_LIGHT_STEP_MIN = 1.10
+const BUBBLE_CARD_LIGHT_STEP_MAX = 1.30
+const BUBBLE_CARD_DARK_STEP_MIN = 4.5
+const BUBBLE_CARD_QUESTION_FLOOR = 4.5
+const BUBBLE_CARD_PILL_FLOOR = 4.5
+const BUBBLE_CARD_RIM_MIN = 1.2
+const BUBBLE_CARD_RIM_MAX = 1.7
+const BUBBLE_CARD_PILL_STEP_MIN = 1.10
+const BUBBLE_CARD_PILL_STEP_MAX = 1.6
+const BUBBLE_CARD_DASHED_MIN = 1.35
+const BUBBLE_CARD_DASHED_MAX = 2.2
+const bubbleCardRows = []
+for (const variant of states) {
+  const role = chatBubbleRole(variant.scheme, variant.strength)
+  const ramp = RAMPS[variant.scheme][variant.strength]
+  const card = {
+    variant: variant.variant,
+    scheme: variant.scheme,
+    bg: role.cardBg,
+    border: role.cardBorder,
+    answer: role.cardAnswer,
+    question: role.cardQuestion,
+    pillBg: role.cardPillBg,
+    pillInk: role.cardPillInk,
+    dashed: role.cardDashed
+  }
+  const legal = LEGAL_ROLE_COLOR.test(card.bg) && LEGAL_ROLE_COLOR.test(card.border) &&
+    LEGAL_ROLE_COLOR.test(card.answer) && LEGAL_ROLE_COLOR.test(card.question) &&
+    LEGAL_ROLE_COLOR.test(card.pillBg) && LEGAL_ROLE_COLOR.test(card.pillInk) &&
+    LEGAL_ROLE_COLOR.test(card.dashed)
+  if (!legal) {
+    recordFailure(`g29:${variant.variant}:legal`, `${variant.variant}: Plan A card colours are not all #RRGGBB (${JSON.stringify(card)})`)
+    continue
+  }
+  const cardVsBubble = contrastRatio(card.bg, role.fill)
+  const rimRatio = contrastRatio(card.border, card.bg)
+  const answerRatio = contrastRatio(card.answer, card.bg)
+  const questionRatio = contrastRatio(card.question, card.bg)
+  const pillRatio = contrastRatio(card.pillInk, card.pillBg)
+  const pillStep = contrastRatio(card.pillBg, card.bg)
+  const dashedRatio = contrastRatio(card.dashed, card.bg)
+  const answerFloor = variant.scheme === 'light' ? CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR : CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR
+  const questionFloor = variant.scheme === 'light' ? BUBBLE_CARD_QUESTION_FLOOR : CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR
+  bubbleCardRows.push({
+    ...card,
+    fill: role.fill,
+    cardVsBubble,
+    rimRatio,
+    answerRatio,
+    questionRatio,
+    pillRatio,
+    pillStep,
+    dashedRatio,
+    answerFloor,
+    questionFloor
+  })
+  // The card surface is derived from the palette, never a pinned hex: light is
+  // the canvas `bg0`, dark is the canvas moved 40% toward `bg_green`.
+  const expectedBg = variant.scheme === 'light'
+    ? ramp.bg0
+    : mix(ramp.bg0, ramp.bgGreen, CHAT_BUBBLE_DARK_CARD_PAPER_MIX)
+  if (card.bg !== expectedBg) {
+    recordFailure(`g29:${variant.variant}:surface`, `${variant.variant}: card surface is ${card.bg}, not the derived ${expectedBg}`)
+  }
+  if (role.cardShadow !== CHAT_BUBBLE_CARD_SHADOW[variant.scheme]) {
+    recordFailure(`g29:${variant.variant}:shadow`, `${variant.variant}: card shadow is ${role.cardShadow}, not ${CHAT_BUBBLE_CARD_SHADOW[variant.scheme]}`)
+  }
+  if (variant.scheme === 'light') {
+    if (cardVsBubble < BUBBLE_CARD_LIGHT_STEP_MIN || cardVsBubble >= BUBBLE_CARD_LIGHT_STEP_MAX) {
+      recordFailure(`g29:${variant.variant}:step`, `${variant.variant}: paper card on the bubble = ${cardVsBubble.toFixed(2)}, outside ${BUBBLE_CARD_LIGHT_STEP_MIN}-${BUBBLE_CARD_LIGHT_STEP_MAX}`)
+    }
+  } else {
+    if (cardVsBubble < BUBBLE_CARD_DARK_STEP_MIN) {
+      recordFailure(`g29:${variant.variant}:step`, `${variant.variant}: dark green sheet on the bubble = ${cardVsBubble.toFixed(2)} < ${BUBBLE_CARD_DARK_STEP_MIN}`)
+    }
+    if (labLightness(card.bg) >= labLightness(role.fill)) {
+      recordFailure(`g29:${variant.variant}:polarity`, `${variant.variant}: the green sheet is not darker than the accent bubble`)
+    }
+  }
+  if (rimRatio < BUBBLE_CARD_RIM_MIN || rimRatio >= BUBBLE_CARD_RIM_MAX) {
+    recordFailure(`g29:${variant.variant}:rim`, `${variant.variant}: card rim on the card = ${rimRatio.toFixed(2)}, outside ${BUBBLE_CARD_RIM_MIN}-${BUBBLE_CARD_RIM_MAX}`)
+  }
+  if (answerRatio < answerFloor) {
+    recordFailure(`g29:${variant.variant}:answer`, `${variant.variant}: answer ink on the card = ${answerRatio.toFixed(2)} < ${answerFloor}`)
+  }
+  if (questionRatio < questionFloor) {
+    recordFailure(`g29:${variant.variant}:question`, `${variant.variant}: card question on the card = ${questionRatio.toFixed(2)} < ${questionFloor} (14px text)`)
+  }
+  if (questionRatio >= answerRatio) {
+    recordFailure(`g29:${variant.variant}:softer`, `${variant.variant}: card question (${questionRatio.toFixed(2)}) is not quieter than the answer (${answerRatio.toFixed(2)})`)
+  }
+  if (pillRatio < BUBBLE_CARD_PILL_FLOOR) {
+    recordFailure(`g29:${variant.variant}:pill`, `${variant.variant}: pill ink on the pill = ${pillRatio.toFixed(2)} < ${BUBBLE_CARD_PILL_FLOOR}`)
+  }
+  if (pillStep < BUBBLE_CARD_PILL_STEP_MIN || pillStep >= BUBBLE_CARD_PILL_STEP_MAX) {
+    recordFailure(`g29:${variant.variant}:pill-step`, `${variant.variant}: pill fill on the card = ${pillStep.toFixed(2)}, outside ${BUBBLE_CARD_PILL_STEP_MIN}-${BUBBLE_CARD_PILL_STEP_MAX}`)
+  }
+  if (dashedRatio < BUBBLE_CARD_DASHED_MIN || dashedRatio >= BUBBLE_CARD_DASHED_MAX) {
+    recordFailure(`g29:${variant.variant}:dashed`, `${variant.variant}: dashed rule on the card = ${dashedRatio.toFixed(2)}, outside ${BUBBLE_CARD_DASHED_MIN}-${BUBBLE_CARD_DASHED_MAX}`)
+  }
+  // The pill ink floor is shared with the check dot; keep the constant wired in.
+  if (pillRatio < CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR && variant.scheme === 'light') {
+    recordFailure(`g29:${variant.variant}:pill-floor`, `${variant.variant}: pill ink ${pillRatio.toFixed(2)} < the light pill floor ${CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR}`)
+  }
+}
+
 /* ---- Report-only measurements -------------------------------------------- */
 const reportRows = REPORT_PAIRS.map(([label, token, background]) => {
   const ratios = {}
@@ -1626,6 +1776,12 @@ function renderMarkdown () {
     '26. 气泡内的链接 / 文件引用（`src/chat-bubble.js`，常驻、与色彩模式无关）：DSH 把文件引用渲染成 `ReferenceChip appearance="file"`，其按钮同时带 markdown 的 `_fileMention` 类，于是拿到画布链接蓝 `--dsw-alias-link`（`fg.blue`），压在气泡上只有 2.50–2.82:1（浅色纸面）/ 1.09:1（深色强调绿）；2026-12-02 起两种 scheme 都用**同一张奶油纸片胶囊**：`bg0`/奶油底 + 加深海洋蓝 `#266D94`（浅色 5.49 / 5.27 / 4.74:1，深色 5.49:1）+ 1px 蓝调内描边、6px 圆角、无下划线，气泡作用域另把 `--dsw-alias-link` 重指向各自的可读锚点墨（浅色 `#266D94`、深色 `#204A5A` 4.80:1）；门槛要求胶囊字 ≥ 4.5:1、胶囊对气泡底在 1.05–1.5 之间（浅色档；深色档的绿底把同一张纸抬到 1.93，该档上限记 2.0）、且画布蓝本身仍不达标（否则这层 override 已多余，调色板变动时要报警）；6 档实测值见 §2p；',
     '27. 浮动通知条（`src/tokens.js` 的 `toast-*`，常驻、与色彩模式无关）：DSH 原生把 `toast-bg` / `toast-label` / `toast-action` 全解析到反色 static —— 两个 scheme 都是深色块、动作链接是品牌蓝 `var(--dsw-static-deepseek-400)`，2026-11-25 用户报告「浅色模式下弹出来的这个框也是深色模式的效果」+「蓝色的强调文字应该用绿色」；浅色档改为与菜单 / 浅色悬停卡同一档浮动纸面 `surface(p, 2)`（`#fcf8eb` / `#faf3df` / `#f0e7d0`）+ 方案主墨，深色档保持 `bgDim` + 主墨，动作与成功图标共用文字绿 `green`；门槛：标签墨 ≥ 4.5:1、动作墨必须等于成功图标绿并且不再等于画布链接蓝、浅色动作 ≥ 2.3:1（调色板绿字在奶油底上的上限，与 G18 / G24 / G25 同档）、深色动作 ≥ 4.5:1，6 档实测值见 §2q；',
     '28. 气泡内的引用容器（`src/chat-bubble.js`，常驻、与色彩模式无关）：DSH 把引用渲染成 `QuotePreview`（`[data-quote-preview]`，“ 引号 + 截断引文），文字色取 `--dsw-alias-state-business-primary`；气泡作用域为了会话引用 chip 可读已把该 token 重指向气泡墨色，于是引文和正文同色（2026-11-25 用户报告「现在效果变成了都是同一颜色」）。2026-12-02 两轮后统一成「阶梯表面 + 左右各一道 2.5px 竖线 + 问题墨」：浅色是深绿凹槽（`fill` → `statusline1` 14%，竖线取 `statusline1`，引文 3.31–3.41:1、门槛 2.8，刻意退居二线）；深色是提亮纸片（`fill` → 暖奶油 `fg` 42%，竖线取气泡墨色，引文 4.86–6.01:1，AA）；门槛要求表面与气泡底在 1.05–1.5 之间（不得变成第二块强调底）、两根竖线都在且对表面 ≥ 1.5:1，6 档实测值见 §2r；',
+    '29. 问答回复卡的内嵌纸片（`src/chat-bubble.js`，常驻、与色彩模式无关）：2026-12-07 用户选定 Gemini 方案 A「内嵌纸片回执」，每对 `dl > div` 问答装进一张小卡（浅色：浅绿纸气泡里的奶油画布纸 1.13–1.16:1 + 绿边；深色：强调绿气泡里的**深绿纸片**——`bg0` 向 `bg_green` 混 40%，4.82–6.01:1，L* 比气泡低约 45）。' +
+      '同日第二轮按用户回答把深色卡面从暗画布洞改成深绿纸片、问题字号回到 14px：字面 `bg_green` 纸片在中明度上无法让 14px 两档正文同时过 AA（深墨 ≤4.3:1、dark·soft 的奶油 `fg` 4.47:1），所以取「向画布压 40%」的深绿。' +
+      '卡内问题墨比答案淡一档但仍有 14px 的 AA，答案加粗并带对勾，主题用胶囊标出，问题与回答之间是虚线。' +
+      '这撤销了 2026-11-15「一块表面」的结构决定（§46）：当时用户不要第二块底色，本次是用户看过方案后主动选择；G23 继续负责气泡级「更软那支墨」，卡内墨由本条负责。' +
+      '门槛：卡面必须是派生值（浅色 `bg0`、深色 `bg0`→`bg_green` 40% 且比气泡暗）；浅色卡对气泡 1.10–1.30、深色 ≥ 4.5；边框 1.2–1.7、胶囊 / 卡 1.10–1.6、虚线 / 卡 1.35–2.2；' +
+      '答案墨浅色 ≥ 8、深色 ≥ 5.0，问题墨 ≥ 4.5 且必须比答案安静，胶囊墨（对勾同色）≥ 4.5；6 档实测值见 §2s；',
     '',
     '报告项（不 exit 1，仅低于 1.5 视为映射损坏）：上游 Everforest 的 muted 色对比度有意偏低（Enchanted 亦如此），下表给出数值与 native DSH 参考值对照。',
     '',
@@ -1981,7 +2137,9 @@ function renderMarkdown () {
       '所以纸条（浅色 `bg_green`、深色提亮橄榄 `#5D6E56`）连同它的几何一起撤掉，卡片回到一块强调色表面，' +
       '层次改由墨色承担：气泡子树内的 `--dsw-alias-label-secondary` 重指向 `chatBubbleQuestionInk()` —— 气泡墨色向气泡底移动 6 L*（浅色变深、深色变亮，方向永远是「更软」），' +
       '回答行保持气泡墨色，与 DSH 原生卡片（`dt` = `label-secondary`、`dd` = 气泡墨色）同一套层次。' +
-      '为什么不按对比度定档：浅色三档在 `statusline1` 上只有 2.00–2.32:1 这点余量，按比例压会直接糊进绿底，按亮度差才既看得见又不抢回答。',
+      '为什么不按对比度定档：浅色三档在 `statusline1` 上只有 2.00–2.32:1 这点余量，按比例压会直接糊进绿底，按亮度差才既看得见又不抢回答。' +
+      '2026-12-07 起问答回复卡改用方案 A 的内嵌纸片（§2s / G29），卡内问题行由 G29 的专用墨负责；' +
+      '本节的门槛继续钉气泡级那支「更软一档」的墨 —— 浅色档的引用容器仍用它，卡片子树内的 `label-secondary` 也仍以它兜底。',
     '',
     '| 变体 | 问题墨色 | 回答墨色 | 气泡底（绘制值） | 问题 / 气泡底 | 回答 / 气泡底 | L* 差 | 阈值（L* / 对比度） | 结果 |',
     '|---|---|---|---|---:|---:|---:|---:|---|'
@@ -2182,6 +2340,48 @@ function renderMarkdown () {
   )
   push(
     '',
+    '## 2s. 问答回复卡的内嵌纸片（chat-bubble answered card，硬门槛 G29）',
+    '',
+    '2026-12-07 用户看过 Gemini 的「问答气泡样式优化方案」对比面板后选方案 A（内嵌纸片回执）：保留外层绿色用户气泡作身份识别，' +
+      '把每一组问答装进一张**独立纸片卡**，顶部胶囊标主题、问题用更淡的墨、虚线下面是加粗并带对勾的回答；同日第二轮按用户回答把深色卡面改成**深绿纸片**、问题字号回到 14px、卡片内边距微调。' +
+      '它在结构上撤销了 2026-11-15「一块表面、只靠墨色分层」的决定（§46）——那次是用户当时明确不要第二块底色，这次是用户看过效果后主动选择方案 A，以本次为准（§2m 的 G23 继续负责气泡级的「更软那支墨」，卡内问题墨改由本条负责）。' +
+      '浅色卡面是**奶油画布纸** `bg0`（浅绿纸气泡里，对气泡 1.13–1.16:1，靠 1px 绿边与投影立起来）；' +
+      '深色卡面是**深绿纸片**——`bg0` 向 `bg_green` 混 40%（`#2f3839` / `#354040` / `#3b4747`，对强调绿气泡 6.01 / 5.36 / 4.82:1，L* 比气泡低约 45）。' +
+      '为什么不是字面的 `bg_green` 纸片：中明度绿上深墨最多 4.3:1、奶油 `fg` 在 dark·soft 也只有 4.47:1，14px 两档正文无法同时过 AA；向画布压 40% 既保留绿色相，又让答案 7.12 / 6.34 / 5.71、问题 4.94 / 4.51 / 4.51 都过 AA。' +
+      '浅色卡：答案取原生石板 `fg` 向 `#2B3339` 走到 8:1（`#445057` / `#434d54` / `#3c464d`），问题保持原生 `fg`（5.40 / 5.18 / 4.66），' +
+      '胶囊底 `bg_green` → `statusline1` 35%、字用调色板绿压到 5:1（`#505d24` / `#4e5b25` / `#4a5627`），虚线 `bg_green` → `statusline1` 50%。' +
+      '深色卡：答案直接取画布 `fg` `#D3C6AA`，问题从 `grey2` 出发、只在压不过 4.5 时向 `fg` 微暖（hard `#9DA9A0`、medium `#a0aba1`、soft `#b0b3a4`），' +
+      '胶囊底是深绿纸片向 `bg_green` 混 55%、字用调色板绿向 `fg` 混 50%（`#bdc395`），边与虚线是调色板绿混进纸片。' +
+      '门槛：卡面必须是派生值（浅色 `bg0`、深色 `bg0`→`bg_green` 40%，深色还必须比气泡暗）；浅色卡对气泡 1.10–1.30、深色 ≥ 4.5；' +
+      '边框 1.2–1.7、胶囊对卡 1.10–1.6、虚线 1.35–2.2；答案墨浅色 ≥ 8 / 深色 ≥ 5.0，问题墨 ≥ 4.5（14px 文本的 AA）且必须比答案安静，' +
+      '胶囊墨（同时也是对勾墨）≥ 4.5。',
+    '',
+    '| 变体 | 卡面 | 边 | 答案墨 | 字 / 卡 | 问题墨 | 字 / 卡 | 胶囊底 / 字 | 字 / 胶囊 | 胶囊 / 卡 | 虚线 / 卡 | 卡 / 气泡 | 结果 |',
+    '|---|---|---|---|---:|---|---:|---|---:|---:|---:|---:|---|'
+  )
+  for (const row of bubbleCardRows) {
+    const ok = LEGAL_ROLE_COLOR.test(row.answer) && LEGAL_ROLE_COLOR.test(row.question) &&
+      row.answerRatio >= row.answerFloor &&
+      row.questionRatio >= row.questionFloor &&
+      row.questionRatio < row.answerRatio &&
+      row.pillRatio >= BUBBLE_CARD_PILL_FLOOR &&
+      row.pillStep >= BUBBLE_CARD_PILL_STEP_MIN && row.pillStep < BUBBLE_CARD_PILL_STEP_MAX &&
+      row.rimRatio >= BUBBLE_CARD_RIM_MIN && row.rimRatio < BUBBLE_CARD_RIM_MAX &&
+      row.dashedRatio >= BUBBLE_CARD_DASHED_MIN && row.dashedRatio < BUBBLE_CARD_DASHED_MAX &&
+      row.cardVsBubble >= (row.scheme === 'light' ? BUBBLE_CARD_LIGHT_STEP_MIN : BUBBLE_CARD_DARK_STEP_MIN)
+    push(
+      `| ${row.variant} | \`${row.bg}\` | \`${row.border}\` | \`${row.answer}\` | ${format(row.answerRatio)} | \`${row.question}\` | ${format(row.questionRatio)} | \`${row.pillBg}\` / \`${row.pillInk}\` | ${format(row.pillRatio)} | ${format(row.pillStep)} | ${format(row.dashedRatio)} | ${format(row.cardVsBubble)} | ${pass(ok)} |`
+    )
+  }
+  push(
+    '',
+    '浅色三档答案 8.02–8.05:1、问题 5.40 / 5.18 / 4.66:1（light·soft 最紧，仍过 4.5）；深色三档答案 7.12 / 6.34 / 5.71:1、问题 4.94 / 4.51 / 4.51:1（medium / soft 的问题墨向 `fg` 微暖，保持 AA 且仍比答案安静）。' +
+      '两种 scheme 的卡都读作「气泡里的一块纸」：浅色是绿纸里的奶油纸片（1.13–1.16:1 的轻台阶 + 绿边），深色是强调绿里的深绿纸片（4.82–6.01:1，比画布洞更绿、更暖）。' +
+      '卡片列表还会把气泡内边距压到 10px（`dl` 存在时）；没有 `dl` 的自由文本回复保持 DSH 原生 `10px 16px`。' +
+      '卡片内边距 12px 14px、问题 14px/1.55、答案 14px/600，作用域只有 `[data-question-reply]` 下的 `dl > div`：普通用户气泡与命令回显不受影响。',
+  )
+  push(
+    '',
     '## 3. 文本承载表面（label-primary 对比度）',
     '',
     '`docs/design.md` §4 要求这些表面上的主文本可读；`src/tokens.js` 的 `readableSurface` 会在不达标时向方案背景色 `bg0` 微调（light 提亮、dark 压暗，bg0 始终是该 scheme 下与 `fg` 对比最高的背景），实际值如下。',
@@ -2280,7 +2480,8 @@ function renderMarkdown () {
     '- **嵌套元素统一（2026-12-02 第二、三轮）**：用户现场走查后要求「右边也加上竖线试试」，并指出「深色模式看着两边就不一样了，看看怎么调整一下深色模式的显示样式」。第二轮把两档统一成「阶梯表面 + 左右各一道竖线」的引文容器与同一张奶油纸片胶囊，但深色实机被否（「这深色模式的效果不太行」）：奶油等于浅色画布、在强调绿上就是白贴纸（1.93:1），提亮纸片只差 1.08:1 且偏脏橄榄绿。第三轮按 Gemini 方向 1 改成「各自镂空自己的画布」：浅色引用仍是深绿凹槽 + `statusline1` 双竖线（引文 3.31–3.41:1）、文件仍是 `bg0` 奶油胶囊 + `#266D94`；深色引用改为向 `bg_green` 压 18% 的同极性凹槽 + 2px 森林绿双竖线 + 正文墨（引文 4.57–5.42:1，AA），文件改成 `bg0` 向 `bg_blue` 30% 的暗画布洞 + palette 蓝 `#7FBBB3`（4.61–5.61:1）与 aqua 图标。深色档的 `--dsw-alias-link` 仍留 2026-11-19 的 `#204A5A` 只服务防御性锚点。门槛见 §2p（G26）、§2r（G28）。',
     '- **门槛**：硬门槛 §2d（token 气泡 vs `bg-base` ≥ 1.10:1，light·soft 1.05:1；2026-12-02 起同时测实际绘制的 sheet 值，G7b）+ §3 的文本承载表面检查（气泡文字 ≥ 4.5:1，测的是 token 表面 + 官方墨）。`--dsw-specific-bubble-highlight` 当前 chat 未使用，保持 `surface(p, 2)`。',
     '- **影响范围**：light 三档 `--dsw-specific-bubble` + 常驻样式表 `dsh-everforest/chat-bubble`；2026-11-10 只改该样式表（两个 scheme 改为 accent 绘制；浅色长文本曾试派生深墨，随后换回奶油白），全部 token 不变；2026-11-13 同一张表再加各档一条气泡作用域的 `::selection`（见 §2k），token 仍不变。',
-    '- **回复卡与命令回显（2026-11-15）**：同一套绿底原先只锚在 `[class*="_userStack"]` 上，而 DSH 的问答回复卡（`QuestionReplyView`：`row > bubbleWidth > UserMessageBubble`）与 `/goal` 命令回显都不在 `_userStack` 里，卡片仍显示 token 的苔纸底。样式表改为三条锚点各带一次作用域；复卡锚点还要排除 `_bubbleWidth` 包装盒，否则绿底画在方角外盒上、20px 圆角消失。卡内问题行由气泡子树内的 `--dsw-alias-label-secondary` 承担：2026-11-15 曾重指向气泡墨色并另压一块纸条（浅色 `bg_green`、深色 `#5D6E56`），随后用户判「不好看」、要求「不想要两个不同颜色的块…问题用浅一点的文字稍微弱化」，纸条撤掉，该 token 改指「气泡墨色向气泡底移动 6 L*」的问题墨（浅色 1.70–1.99:1、深色 4.52–5.59:1，门槛见 §2m）。',
+    '- **回复卡与命令回显（2026-11-15）**：同一套绿底原先只锚在 `[class*="_userStack"]` 上，而 DSH 的问答回复卡（`QuestionReplyView`：`row > bubbleWidth > UserMessageBubble`）与 `/goal` 命令回显都不在 `_userStack` 里，卡片仍显示 token 的苔纸底。样式表改为三条锚点各带一次作用域；复卡锚点还要排除 `_bubbleWidth` 包装盒，否则绿底画在方角外盒上、20px 圆角消失。卡内问题行由气泡子树内的 `--dsw-alias-label-secondary` 承担：2026-11-15 曾重指向气泡墨色并另压一块纸条（浅色 `bg_green`、深色 `#5D6E56`），随后用户判「不好看」、要求「不想要两个不同颜色的块…问题用浅一点的文字稍微弱化」，纸条撤掉，该 token 改指「气泡墨色向气泡底移动 6 L*」的问题墨（浅色 1.70–1.99:1、深色 4.52–5.59:1，门槛见 §2m）。2026-12-07 方案 A 起，问答回复卡改为内嵌纸片卡（见下一条）。',
+    '- **问答回复卡改为内嵌纸片（2026-12-07，方案 A）**：用户在 Gemini 的对比面板里选定「内嵌纸片回执」——外层绿气泡不变，`[data-question-reply]` 下每个 `dl > div` 变成一张纸片卡（浅色 `bg0` 奶油画布纸 / 深色 `bg0` → `bg_green` 40% 的深绿纸片），卡内带主题胶囊、14px 淡问题、虚线分隔、14px/600 加粗回答与对勾圆点；卡片列表把气泡内边距压到 10px，自由文本回复保持 DSH 原生 padding。同日第二轮按用户回答把深色从暗画布洞改成深绿纸片、问题字号从 12.5px 回到 14px。这一条撤销了 2026-11-15「一块表面」的结构决定（当时是用户不要第二块底色，本次是用户看过方案后主动选择），G23 继续钉气泡级「更软那支墨」，卡内墨由 §2s（G29）负责。',
     '- **文字选区（2026-11-13）**：全局 `src/selection.js` 的 `bg_visual` 配气泡原字色不可读（旧浅色奶油字 1.36–1.38:1、深色气泡字 1.22–1.27:1；2026-12-02 浅色纸面自带石板灰在选区带上 3.98:1，仍不足 AA）。第一版给气泡单独换选区底色，用户随即要求「勾选颜色各处都统一」，于是改为只重指选中文字颜色：浅色 `#2F3B33`（7.09–8.33:1）、深色 `#FFFBEF`（8.91–10.49:1）；选区底色保持全局 `bg_visual`，画布 / 代码块 / 侧栏不变。2026-11-18 起浅色三档换成同色相的三档梯度（`#DED8DB` / `#D9D4D6` / `#CFC9CC`，对各自 `bg0` 同为 1.36:1），见 `docs/reference/palette.md` §3。门槛见 §2k（G21）；浅色选区带对纸面气泡 1.17–1.21:1，是「各处同色」的既有代价。',
     '',
     '## 7. 复现',

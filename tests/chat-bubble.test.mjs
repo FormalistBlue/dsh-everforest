@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  CHAT_BUBBLE_CARD_SHADOW,
   CHAT_BUBBLE_CHIP_SELECTOR,
+  CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR,
+  CHAT_BUBBLE_DARK_CARD_BORDER_MIX,
+  CHAT_BUBBLE_DARK_CARD_DASHED_MIX,
+  CHAT_BUBBLE_DARK_CARD_PAPER_MIX,
+  CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX,
+  CHAT_BUBBLE_DARK_CARD_PILL_MIX,
+  CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR,
   CHAT_BUBBLE_DARK_CHIP_ICON,
   CHAT_BUBBLE_DARK_CHIP_INK,
   CHAT_BUBBLE_DARK_CHIP_MIX,
@@ -11,6 +19,10 @@ import {
   CHAT_BUBBLE_DARK_INK,
   CHAT_BUBBLE_DARK_QUOTE_BAR_MIX,
   CHAT_BUBBLE_DARK_QUOTE_MIX,
+  CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR,
+  CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX,
+  CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR,
+  CHAT_BUBBLE_LIGHT_CARD_PILL_MIX,
   CHAT_BUBBLE_LIGHT_CHIP_INK,
   CHAT_BUBBLE_LIGHT_CHIP_RIM,
   CHAT_BUBBLE_LIGHT_FILL,
@@ -25,6 +37,9 @@ import {
   CHAT_BUBBLE_QUESTION_INK_STEP,
   CHAT_BUBBLE_QUESTION_INK_TOKEN,
   CHAT_BUBBLE_QUOTE_SELECTOR,
+  CHAT_BUBBLE_REPLY_ANCHOR,
+  CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR,
+  CHAT_BUBBLE_REPLY_CARD_SELECTOR,
   CHAT_BUBBLE_SELECTION_INK,
   CHAT_BUBBLE_SELECTORS,
   chatBubbleQuestionInk,
@@ -37,6 +52,16 @@ import { tokensFor } from '../src/tokens.js'
 
 /** All six variants, `light-hard` … `dark-soft`. */
 const VARIANTS = ['light', 'dark'].flatMap((scheme) => STRENGTHS.map((strength) => ({ scheme, strength })))
+
+/** Mirror of `src/chat-bubble.js`'s private ink walk, for derivation assertions. */
+function walkInkToFloor (ink, anchor, surface, floor) {
+  if (contrastRatio(ink, surface) >= floor) return ink
+  for (let step = 1; step <= 100; step += 1) {
+    const candidate = mix(ink, anchor, step / 100)
+    if (contrastRatio(candidate, surface) >= floor) return candidate
+  }
+  return anchor
+}
 
 /** The pinned 2026-12-02 light paper values (derived, asserted via the mix below). */
 const LIGHT_PINNED = {
@@ -54,6 +79,25 @@ const DARK_PINNED = {
   hard: { quoteBg: '#94aa75', quoteRatio: 5.42, quoteStep: 1.27, bar: '#6c7e5d', barRatio: 1.73, chipBg: '#2c373d', chipRatio: 5.61, chipStep: 6.10 },
   medium: { quoteBg: '#95ac76', quoteRatio: 5.01, quoteStep: 1.24, bar: '#6f8261', barRatio: 1.67, chipBg: '#313d45', chipRatio: 5.13, chipStep: 5.57 },
   soft: { quoteBg: '#96ad77', quoteRatio: 4.57, quoteStep: 1.23, bar: '#738765', barRatio: 1.59, chipBg: '#37444d', chipRatio: 4.61, chipStep: 5.01 }
+}
+
+/**
+ * The 2026-12-07 Plan A answered-question cards (Gemini 方案 A "内嵌纸片回执",
+ * the user's pick; second round: the dark card is a deeper green sheet instead of
+ * the canvas hole, and the question returns to 14px). Light cards are the cream
+ * canvas `bg0` inked with a deepened slate answer over the native slate question;
+ * dark cards are `bg0` moved 40% toward `bg_green` with the canvas `fg` answer
+ * over a `grey2` question (warmed only where the palette grey misses 4.5).
+ * Measured values are pinned here and re-derived in the test, and gated as G29
+ * in `scripts/check-contrast.mjs`.
+ */
+const CARD_PINNED = {
+  'light-hard': { bg: '#FFFBEF', border: '#d8e2b5', answer: '#445057', answerRatio: 8.02, question: '#5C6A72', questionRatio: 5.40, pillBg: '#d1deac', pillInk: '#505d24', pillRatio: 5.03, dashed: '#c3d499', dashedRatio: 1.54, cardVsBubble: 1.16, borderStep: 1.31, pillStep: 1.38 },
+  'light-medium': { bg: '#FDF6E3', border: '#d6dfb0', answer: '#434d54', answerRatio: 8.02, question: '#5C6A72', questionRatio: 5.18, pillBg: '#cfdba8', pillInk: '#4e5b25', pillRatio: 5.04, dashed: '#c2d296', dashedRatio: 1.50, cardVsBubble: 1.14, borderStep: 1.29, pillStep: 1.36 },
+  'light-soft': { bg: '#F3EAD3', border: '#ced7a7', answer: '#3c464d', answerRatio: 8.05, question: '#5C6A72', questionRatio: 4.66, pillBg: '#c8d49f', pillInk: '#4a5627', pillRatio: 5.04, dashed: '#bccc8f', dashedRatio: 1.44, cardVsBubble: 1.13, borderStep: 1.26, pillStep: 1.31 },
+  'dark-hard': { bg: '#2f3839', border: '#4c594a', answer: '#D3C6AA', answerRatio: 7.12, question: '#9DA9A0', questionRatio: 4.94, pillBg: '#36413d', pillInk: '#bdc395', pillRatio: 5.76, dashed: '#53614e', dashedRatio: 1.83, cardVsBubble: 6.01, borderStep: 1.62, pillStep: 1.13 },
+  'dark-medium': { bg: '#354040', border: '#505f4f', answer: '#D3C6AA', answerRatio: 6.34, question: '#a0aba1', questionRatio: 4.51, pillBg: '#3c4944', pillInk: '#bdc395', pillRatio: 5.12, dashed: '#576653', dashedRatio: 1.75, cardVsBubble: 5.36, borderStep: 1.58, pillStep: 1.14 },
+  'dark-soft': { bg: '#3b4747', border: '#556455', answer: '#D3C6AA', answerRatio: 5.71, question: '#b0b3a4', questionRatio: 4.51, pillBg: '#42504b', pillInk: '#bdc395', pillRatio: 4.60, dashed: '#5b6b58', dashedRatio: 1.69, cardVsBubble: 4.82, borderStep: 1.53, pillStep: 1.14 }
 }
 
 test('the bubble paint is the 2026-12-02 light paper and the 2026-11-10 dark accent pair', () => {
@@ -231,22 +275,27 @@ test('bubble rules cover every surface DSH paints a user message on', () => {
   for (const selector of CHAT_BUBBLE_SELECTORS) {
     assert.ok(css.includes(selector), `${selector}: anchor is painted`)
     // Each anchor appears in the six shared rules (paint + selection + link +
-    // file capsule + file icon + quote).
-    assert.equal(css.split(selector).length - 1, 6, `${selector}: paint + selection + link + chip + chip icon + quote rule`)
+    // file capsule + file icon + quote); the reply anchor gains the Plan A
+    // bubble-padding rule (2026-12-07), which is scoped to the same anchor.
+    const expected = selector === CHAT_BUBBLE_SELECTORS[1] ? 7 : 6
+    assert.equal(css.split(selector).length - 1, expected, `${selector}: shared rules (+ reply-card padding)`)
   }
   assert.ok(!css.includes('!important'))
-  // Six variant variable blocks + six shared rules.
-  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 6, 'six variable blocks + six shared rules')
+  // Six variant variable blocks + fourteen shared rules (six bubble rules + the
+  // eight Plan A reply-card rules added 2026-12-07).
+  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 14, 'six variable blocks + fourteen shared rules')
   assert.equal(
     (css.match(/::selection/g) ?? []).length,
     CHAT_BUBBLE_SELECTORS.length,
     'every bubble anchor is covered by the selection rule'
   )
   // The shared paint rule re-points reference-chip, question-ink and link tokens,
-  // and draws the light hairline as an inset shadow (no layout shift).
+  // and draws the light hairline as an inset shadow (no layout shift). Since
+  // 2026-12-07 the Plan A card re-points `label-secondary` a second time on the
+  // card itself (to the card's readable muted ink).
   assert.equal((css.match(/--dsw-alias-state-business-primary/g) ?? []).length, 1)
   assert.equal(CHAT_BUBBLE_QUESTION_INK_TOKEN, '--dsw-alias-label-secondary')
-  assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}:`, 'g')) ?? []).length, 1)
+  assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}:`, 'g')) ?? []).length, 2)
   assert.equal(CHAT_BUBBLE_LINK_TOKEN, '--dsw-alias-link')
   assert.equal((css.match(new RegExp(`  ${CHAT_BUBBLE_LINK_TOKEN}:`, 'g')) ?? []).length, 1)
   assert.ok(css.includes('  box-shadow: var(--everforest-bubble-hairline-shadow);'))
@@ -267,15 +316,35 @@ test('bubble rules cover every surface DSH paints a user message on', () => {
     assert.ok(css.includes(`--everforest-bubble-chip-shadow: ${role.chipShadow};`), `${scheme}-${strength}: capsule rim is painted`)
     assert.ok(css.includes(`--everforest-bubble-chip-padding: ${role.chipPadding};`), `${scheme}-${strength}: capsule padding is painted`)
     assert.ok(css.includes(`--everforest-bubble-chip-decoration: ${role.chipDecoration};`), `${scheme}-${strength}: capsule decoration is painted`)
+    assert.ok(css.includes(`--everforest-qa-card-bg: ${role.cardBg};`), `${scheme}-${strength}: reply card surface is painted`)
+    assert.ok(css.includes(`--everforest-qa-card-border: ${role.cardBorder};`), `${scheme}-${strength}: reply card rim is painted`)
+    assert.ok(css.includes(`--everforest-qa-card-shadow: ${role.cardShadow};`), `${scheme}-${strength}: reply card shadow is painted`)
+    assert.ok(css.includes(`--everforest-qa-answer-ink: ${role.cardAnswer};`), `${scheme}-${strength}: reply answer ink is painted`)
+    assert.ok(css.includes(`--everforest-qa-question-ink: ${role.cardQuestion};`), `${scheme}-${strength}: reply question ink is painted`)
+    assert.ok(css.includes(`--everforest-qa-pill-bg: ${role.cardPillBg};`), `${scheme}-${strength}: topic pill fill is painted`)
+    assert.ok(css.includes(`--everforest-qa-pill-ink: ${role.cardPillInk};`), `${scheme}-${strength}: topic pill ink is painted`)
+    assert.ok(css.includes(`--everforest-qa-dashed: ${role.cardDashed};`), `${scheme}-${strength}: dashed rule is painted`)
+  }
+  // The Plan A card rules are all under the published reply anchor; the bubble
+  // padding is the only one that also names the bubble primitive (and only when
+  // the bubble carries the `dl`, so free-text replies keep DSH's padding).
+  assert.equal(CHAT_BUBBLE_REPLY_ANCHOR, '[data-question-reply]')
+  assert.equal(CHAT_BUBBLE_REPLY_CARD_SELECTOR, 'dl > div')
+  assert.equal(CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR, '[class*="_bubble"]:not([class*="_bubbleWidth"]):has(dl)')
+  for (const rule of css.split('\n\n')) {
+    if (rule.startsWith('html[') || !rule.includes('--everforest-qa-')) continue
+    assert.ok(rule.includes(CHAT_BUBBLE_REPLY_ANCHOR), 'every card rule is scoped to the reply anchor')
   }
 })
 
-test('the reply card is one surface and the question recedes by its ink', () => {
+test('the bubble softer-voice ink steps 6 L* toward the fill', () => {
   // 2026-11-15: the user looked at the paper block and asked for the default
   // theme instead ("不想要两个不同颜色的块来做显示，参考默认主题…问题用浅一点的文字稍微
-  // 弱化显示就行了"). So the paper is gone; `dt` keeps the bubble ink's hue and
-  // only steps back, `dd` keeps the answer ink — DSH's own `QuestionReplyView`
-  // hierarchy (`dt` = `label-secondary`, `dd` = the bubble ink).
+  // 弱化显示就行了"). The bubble's `label-secondary` re-point carries that softer
+  // voice (6 L* toward the fill). Since 2026-12-07 the *answered-question card*
+  // paints its own muted ink on the nested paper (G29 below) and re-points
+  // `label-secondary` inside the card to it; this token still carries the light
+  // schemes' quote excerpt and any defensive `label-secondary` content.
   assert.equal(CHAT_BUBBLE_QUESTION_INK_STEP, 6)
   for (const { scheme, strength } of VARIANTS) {
     const { fill, ink } = chatBubbleRole(scheme, strength)
@@ -325,6 +394,160 @@ test('the reply card is one surface and the question recedes by its ink', () => 
     assert.ok(css.includes(`  --everforest-bubble-question: ${question};`), `${scheme}-${strength}: question var carries the softened ink`)
     assert.ok(!css.includes(`  --everforest-bubble-question: ${ink};`), `${scheme}-${strength}: the question is not the answer ink`)
   }
+})
+
+test('the answered reply card is Plan A nested parchment cards', () => {
+  // 2026-12-07: the user picked Gemini's 方案 A ("内嵌纸片回执", the artifact in the
+  // conversation): keep the green user bubble, put every answered Q&A pair in its
+  // own paper card, mark the topic with a pill, mute the question, separate it
+  // with a dashed rule and back the final answer with a check dot. The earlier
+  // "one surface" decision (2026-11-15, §46) is superseded by this explicit pick.
+  // Same-day second round after the user's answers: the dark card is a *deep
+  // green sheet* (not the neutral canvas hole) and the question returns to 14px.
+  //
+  // Light: cream canvas `bg0` card inside the pale-green paper bubble (a
+  // 1.13-1.16:1 step, carried by the rim + shadow), answer = native slate `fg`
+  // walked to 8:1 on the card, question = the native slate `fg`.
+  // Dark: `bg0` moved 40% toward `bg_green` — a deep green sheet inside the
+  // accent bubble (4.8-6.0:1) — with the canvas `fg` answer and a `grey2`
+  // question that is warmed toward `fg` only where the palette grey misses 4.5.
+  assert.equal(CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR, 8)
+  assert.equal(CHAT_BUBBLE_LIGHT_CARD_PILL_MIX, 0.35)
+  assert.equal(CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR, 5)
+  assert.equal(CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX, 0.5)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR, 5.0)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_PAPER_MIX, 0.4)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_BORDER_MIX, 0.24)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_DASHED_MIX, 0.30)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_PILL_MIX, 0.55)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX, 0.5)
+  assert.equal(CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR, 4.5)
+  assert.deepEqual({ ...CHAT_BUBBLE_CARD_SHADOW }, {
+    light: '0 1px 2px rgba(92, 106, 114, 0.06)',
+    dark: '0 1px 3px rgba(0, 0, 0, 0.20)'
+  })
+  for (const { scheme, strength } of VARIANTS) {
+    const role = chatBubbleRole(scheme, strength)
+    const ramp = RAMPS[scheme][strength]
+    const pinned = CARD_PINNED[`${scheme}-${strength}`]
+    // Light card = the canvas paper; dark card = the canvas moved 40% toward
+    // `bg_green` (a deeper green sheet, never the neutral hole and never the
+    // mid-luminance `bg_green` paper itself — that cannot hold AA text).
+    const expectedCardBg = scheme === 'light'
+      ? ramp.bg0
+      : mix(ramp.bg0, ramp.bgGreen, CHAT_BUBBLE_DARK_CARD_PAPER_MIX)
+    assert.equal(role.cardBg, expectedCardBg, `${scheme}-${strength}: card surface derivation`)
+    const cardVsBubble = contrastRatio(role.cardBg, role.fill)
+    assert.equal(Math.round(cardVsBubble * 100) / 100, pinned.cardVsBubble, `${scheme}-${strength}: measured card/bubble step`)
+    if (scheme === 'light') {
+      assert.ok(cardVsBubble >= 1.10 && cardVsBubble < 1.30, `light-${strength}: paper card step = ${cardVsBubble.toFixed(2)}`)
+    } else {
+      assert.ok(cardVsBubble >= 4.5, `dark-${strength}: the green sheet reads as a deeper card (${cardVsBubble.toFixed(2)}:1)`)
+      assert.ok(labLightness(role.cardBg) < labLightness(role.fill), `dark-${strength}: the sheet is darker than the accent bubble`)
+    }
+    assert.equal(role.cardBorder, pinned.border)
+    const borderStep = contrastRatio(role.cardBorder, role.cardBg)
+    assert.equal(Math.round(borderStep * 100) / 100, pinned.borderStep, `${scheme}-${strength}: measured card rim step`)
+    assert.ok(borderStep >= 1.2 && borderStep < 1.7, `${scheme}-${strength}: card rim is a paper edge (${borderStep.toFixed(2)}:1)`)
+    // Answer: stronger than the question, AA (light target 8:1, dark green sheet
+    // keeps the canvas `fg` above 5.5), pinned values.
+    assert.equal(role.cardAnswer, pinned.answer)
+    const answerRatio = contrastRatio(role.cardAnswer, role.cardBg)
+    assert.equal(Math.round(answerRatio * 100) / 100, pinned.answerRatio, `${scheme}-${strength}: measured answer pair`)
+    assert.ok(
+      answerRatio >= (scheme === 'light' ? CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR : CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR),
+      `${scheme}-${strength}: answer ink on the card = ${answerRatio.toFixed(2)}`
+    )
+    // Question: the muted voice, still AA on the card (14px text since the
+    // second round).
+    assert.equal(role.cardQuestion, pinned.question)
+    const questionRatio = contrastRatio(role.cardQuestion, role.cardBg)
+    assert.equal(Math.round(questionRatio * 100) / 100, pinned.questionRatio, `${scheme}-${strength}: measured question pair`)
+    assert.ok(questionRatio >= 4.5, `${scheme}-${strength}: card question clears AA (${questionRatio.toFixed(2)})`)
+    assert.ok(questionRatio < answerRatio, `${scheme}-${strength}: the question stays quieter than the answer`)
+    if (scheme === 'light') {
+      assert.equal(role.cardQuestion, FOREGROUNDS.light.fg)
+      const share = Array.from({ length: 100 }, (_, index) => (index + 1) / 100)
+        .find((value) => mix(FOREGROUNDS.light.fg, CHAT_BUBBLE_LIGHT_INK_GUARD, value) === role.cardAnswer)
+      assert.ok(share !== undefined && share <= 0.7, `light-${strength}: answer moves only ${share} toward the guard`)
+    } else {
+      assert.equal(role.cardAnswer, FOREGROUNDS.dark.fg, `dark-${strength}: the answer is the canvas fg`)
+      // The palette `grey2` is kept where it already clears 4.5 on the sheet;
+      // only the medium / soft sheets need the small warm step toward `fg`.
+      assert.equal(
+        role.cardQuestion,
+        walkInkToFloor(FOREGROUNDS.dark.grey2, FOREGROUNDS.dark.fg, role.cardBg, CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR),
+        `dark-${strength}: the question ink derivation`
+      )
+      assert.ok(
+        Math.abs(labLightness(role.cardAnswer) - labLightness(role.cardQuestion)) >= 6,
+        `dark-${strength}: the question steps back far enough`
+      )
+    }
+    // Topic pill + check dot share the same pair: AA on their own fill, and the
+    // fill itself is a visible chip on the card.
+    assert.equal(role.cardPillBg, pinned.pillBg)
+    assert.equal(role.cardPillInk, pinned.pillInk)
+    const pillRatio = contrastRatio(role.cardPillInk, role.cardPillBg)
+    assert.equal(Math.round(pillRatio * 100) / 100, pinned.pillRatio, `${scheme}-${strength}: measured pill pair`)
+    assert.ok(pillRatio >= 4.5, `${scheme}-${strength}: pill ink on the pill = ${pillRatio.toFixed(2)}`)
+    const pillStep = contrastRatio(role.cardPillBg, role.cardBg)
+    assert.equal(Math.round(pillStep * 100) / 100, pinned.pillStep, `${scheme}-${strength}: measured pill step`)
+    assert.ok(pillStep >= 1.10 && pillStep < 1.6, `${scheme}-${strength}: pill is a chip, not a second fill`)
+    // The dashed rule is a visible but quiet line on the card.
+    assert.equal(role.cardDashed, pinned.dashed)
+    const dashedRatio = contrastRatio(role.cardDashed, role.cardBg)
+    assert.equal(Math.round(dashedRatio * 100) / 100, pinned.dashedRatio, `${scheme}-${strength}: measured dashed rule`)
+    assert.ok(dashedRatio >= 1.35 && dashedRatio < 2.2, `${scheme}-${strength}: dashed rule is quiet (${dashedRatio.toFixed(2)}:1)`)
+  }
+  // Derivation, not pinned hexes: every card surface / rim / pill / dashed rule
+  // comes off the palette, so a palette edit moves the card with the bubble.
+  for (const strength of STRENGTHS) {
+    const rampLight = RAMPS.light[strength]
+    const accent = FOREGROUNDS.light.statusline1
+    const light = chatBubbleRole('light', strength)
+    assert.equal(light.cardPillBg, mix(rampLight.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_PILL_MIX))
+    assert.equal(light.cardDashed, mix(rampLight.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX))
+    const rampDark = RAMPS.dark[strength]
+    const dark = chatBubbleRole('dark', strength)
+    assert.equal(dark.cardBg, mix(rampDark.bg0, rampDark.bgGreen, CHAT_BUBBLE_DARK_CARD_PAPER_MIX))
+    assert.equal(dark.cardBorder, mix(dark.cardBg, FOREGROUNDS.dark.green, CHAT_BUBBLE_DARK_CARD_BORDER_MIX))
+    assert.equal(dark.cardPillBg, mix(dark.cardBg, rampDark.bgGreen, CHAT_BUBBLE_DARK_CARD_PILL_MIX))
+    assert.equal(dark.cardPillInk, mix(FOREGROUNDS.dark.green, FOREGROUNDS.dark.fg, CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX))
+    assert.equal(dark.cardDashed, mix(dark.cardBg, FOREGROUNDS.dark.green, CHAT_BUBBLE_DARK_CARD_DASHED_MIX))
+  }
+  // The rules paint the geometry Plan A asked for: 10px cards, 8px gaps, a 14px
+  // muted question over a dashed rule and a 14px/600 answer with the check dot;
+  // the pill is 11.5px/600.
+  const css = chatBubbleStyles()
+  const cardRule = css.split('\n\n').find((rule) => rule.includes('var(--everforest-qa-card-bg)') &&
+    rule.includes(CHAT_BUBBLE_REPLY_CARD_SELECTOR) && rule.includes('border-radius: 10px'))
+  assert.ok(cardRule, 'the card rule is painted')
+  for (const line of [
+    '  padding: 12px 14px;',
+    '  border-radius: 10px;',
+    '  box-shadow: var(--everforest-qa-card-shadow);',
+    '  background-color: var(--everforest-qa-card-bg);',
+    '  border: 1px solid var(--everforest-qa-card-border);'
+  ]) {
+    assert.ok(cardRule.includes(line), `card rule carries "${line}"`)
+  }
+  const rules = css.split('\n\n')
+  const ruleFor = (needle) => rules.find((rule) => rule.includes(needle))
+  assert.ok(ruleFor('margin-top: 8px;')?.includes(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} + div`), 'cards are 8px apart')
+  const pillRule = ruleFor('font-size: 11.5px;')
+  assert.ok(pillRule.includes('border-radius: 999px;') && pillRule.includes('gap: 5px;'), 'the pill is a capsule with the dot gap')
+  const questionRule = ruleFor('span:last-child')
+  assert.ok(questionRule.includes('font-size: 14px;') && questionRule.includes('line-height: 1.55;'), 'the question is 14px/1.55')
+  const answerRule = ruleFor('border-top: 1px dashed var(--everforest-qa-dashed);')
+  for (const line of ['  display: flex;', '  gap: 7px;', '  margin: 9px 0 0;', '  padding-top: 8px;', '  font-size: 14px;', '  font-weight: 600;', '  color: var(--everforest-qa-answer-ink);']) {
+    assert.ok(answerRule.includes(line), `answer rule carries "${line}"`)
+  }
+  assert.ok(ruleFor("content: '\\2713';"), 'the answer carries the check dot')
+  assert.ok(css.includes('  padding: 10px;'), 'the card list tightens the bubble padding to 10px')
+  // The question keeps DSH's own hierarchy: `dt` = `label-secondary`, re-pointed
+  // to the card's readable muted ink inside the card subtree.
+  assert.ok(cardRule.includes(`  ${CHAT_BUBBLE_QUESTION_INK_TOKEN}: var(--everforest-qa-question-ink);`))
 })
 
 test('the question-reply bubble is re-inked, not just re-filled', () => {
