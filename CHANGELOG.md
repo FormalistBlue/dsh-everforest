@@ -16,6 +16,7 @@
 ### Changed
 
 - 问答回复卡改为内嵌纸片样式，问题更淡、回答更突出
+- 深色问答回复卡改为冰川青蓝纸片，问题冰白、回答草甸绿
 
 ---
 
@@ -24,6 +25,7 @@
 ### Changed
 
 - Answered question cards use nested paper tiles with a quieter question and a stronger answer
+- Dark-mode answered question cards use a glacier-blue paper with ice-white questions and meadow-green answers
 
 ## [1.7.3] - 2026-12-02
 

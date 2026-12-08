@@ -75,6 +75,27 @@
 //     card list also tightens the bubble padding to 10px; the free-text reply
 //     (no `dl`) keeps DSH's own padding.
 //
+//   - 2026-12-08 (Gemini 方案 C "深潭冰川青蓝", the user's pick: "深色模式按方案 C
+//     · 深潭冰川青蓝 再改一版出来"): only the dark schemes move; the light cream
+//     paper stays as approved on 2026-12-07. The *answered-question* bubble's
+//     frame leaves the accent fill (the other user bubbles keep it) for a muted
+//     moss green, and the nested card leaves the green-sheet family for a glacier
+//     blue sheet: an ice-white question tier, a meadow-green answer tier, an amber
+//     topic pill and a green check dot. The bubble frame and card are the demo's
+//     own hand-tuned tokens, pinned in `CHAT_BUBBLE_DARK_PLAN_C` rather than mixed
+//     from the palette — the approved look does not sit on any palette blend (a
+//     `bg0` → `bg_blue` mix lands in teal, not in this steel blue), and pinning
+//     keeps the reviewed values reviewable. The rim / dashed rule are the demo's
+//     translucent ice-white strokes composited over the card (14% / 20%), and the
+//     frame hairline is its 12% white stroke over the frame.
+//
+//     Plan C inverts the dark hierarchy the 2026-12-07 round used: the *question*
+//     is now the brightest tier (6.13-7.82) and the answer is the saturated one
+//     (5.62-7.17), so G29's dark branch stops asking for "question quieter than
+//     answer" and asks both tiers to exist instead: both AA, the answer at its
+//     5:1 floor, and a visible separation between the two inks. The light schemes
+//     keep the Plan A relation (answer louder than question by contrast).
+//
 // Current pairs:
 //
 //   light-hard   #e9eecc fill + #5C6A72 ink   4.67:1  (boundary 1.16)
@@ -341,37 +362,33 @@ export const CHAT_BUBBLE_DARK_QUOTE_MIX = 0.18
 export const CHAT_BUBBLE_DARK_QUOTE_BAR_MIX = 0.55
 
 /**
- * The answered-question card (2026-12-07, Gemini 方案 A "内嵌纸片回执", the
- * user's pick; second round same day: "换成深绿纸片" + question back to 14px):
- * the reply bubble keeps its green identity, and every Q&A pair sits in its own
- * nested paper card. The card surface is *paper*, not a neutral panel: the light
- * schemes use the cream canvas `bg0` inside the pale-green bubble, the dark
- * schemes use a deep-green sheet (`bg0` moved 40% toward the palette `bg_green`)
- * inside the accent-green bubble. The card carries a topic pill, a muted
- * question, a dashed rule and a bold answer with a check dot.
+ * The answered-question card. 2026-12-07 (Gemini 方案 A "内嵌纸片回执", the
+ * user's pick; second round same day: "换成深绿纸片" + question back to 14px): the
+ * reply bubble keeps its green identity and every Q&A pair sits in its own nested
+ * paper card with a topic pill, a muted question, a dashed rule and a bold answer
+ * behind a check dot. 2026-12-08 (Gemini 方案 C "深潭冰川青蓝", the user's pick
+ * "深色模式按方案 C · 深潭冰川青蓝 再改一版出来"): the *dark* card and its frame
+ * leave the green family for the glacier-blue set below; the light cream paper is
+ * unchanged.
  *
- * Why the dark card is a deep green sheet and not the literal `bg_green` paper:
- * a mid-luminance green cannot hold AA text. `#A7C080`-family values leave dark
- * ink at ≤4.3:1 and the palette `bg_green` leaves the cream `fg` at 4.47:1
- * (dark·soft), so a literal green card would either fail G29 or lose the muted
- * question tier entirely. Mixing the canvas 40% toward `bg_green` keeps the
- * green hue, clears AA for both tiers (answer 5.7-7.1, question 4.5-4.9) and
- * still reads as a *deeper green sheet* on the accent bubble (4.8-6.0:1).
+ * Light (unchanged since 2026-12-07): the card is the cream canvas `bg0` inside
+ * the pale-green bubble, the answer is the native slate `fg` pressed toward the
+ * bubble guard until it clears 8:1 on the card (Plan A's "answer louder than the
+ * question"), the question stays the native slate `fg` (5.40 / 5.18 / 4.66 on
+ * the three `bg0`), the pill is `bg_green` moved 35% toward the interaction
+ * accent with the palette green deepened to 5:1 on it, and the dashed rule is
+ * `bg_green` moved 50% toward the accent.
  *
- * The light card inks are derived from the palette:
- *
- *   - light: the answer is the native slate `fg` pressed toward the bubble guard
- *     until it clears 8:1 on the cream card (Plan A's "answer louder than the
- *     question"), the question stays the native slate `fg` (5.40 / 5.18 / 4.66
- *     on the three `bg0`), the pill is `bg_green` moved 35% toward the
- *     interaction accent with the palette green deepened to 5:1 on it, and the
- *     dashed rule is `bg_green` moved 50% toward the accent;
- *   - dark: the card is the deep-green sheet, the answer is the canvas `fg`
- *     (5.71-7.12), the question starts at `grey2` and only warms toward `fg`
- *     where the palette grey misses 4.5 on the sheet (#9DA9A0 on hard,
- *     #a0aba1 / #b0b3a4 on medium / soft), the pill is the sheet moved 55%
- *     toward `bg_green` with the green mixed halfway to `fg` (AA on the pill),
- *     and the rim / dashed rule are the palette green mixed into the sheet.
+ * Dark (2026-12-08, Plan C): the reply bubble's frame is a muted moss green
+ * (`CHAT_BUBBLE_DARK_PLAN_C.*.frame`) instead of the accent fill the other user
+ * bubbles keep, and the card is a glacier-blue sheet with an ice-white question
+ * tier (6.13-7.82 on the card), a meadow-green answer tier (5.62-7.17), an amber
+ * pill and a green check dot. The values are pinned from the approved demo rather
+ * than mixed from the palette: the approved card does not sit on any palette
+ * blend (a `bg0` → `bg_blue` mix lands in teal, not in this steel blue) and the
+ * frame was tuned by eye per strength. The rim / dashed rule are the demo's 14% /
+ * 20% ice-white strokes composited over the card, the frame hairline is its 12%
+ * white stroke, and G29 holds every relation.
  *
  * @type {Readonly<Record<'light' | 'dark', string>>}
  */
@@ -393,30 +410,71 @@ export const CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR = 5.0
 export const CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX = 0.50
 
 /**
- * Dark-scheme answer ink floor on the deep-green paper card (2026-12-07 second
- * round, the user's pick "换成深绿纸片"): the card is darkened toward the palette
- * `bg_green` instead of the neutral canvas hole, so the warm canvas `fg` sits at
- * 5.7-7.1:1 and the muted question can keep AA at the restored 14px size.
+ * The dark Plan C answered-question tokens (2026-12-08, Gemini 方案 C "深潭冰川
+ * 青蓝"): the muted reply-bubble frame, the glacier card, the ice-white question,
+ * the meadow-green answer, the amber topic pill and the check dot, per strength.
+ * Pinned from the approved demo because the values are hand-tuned there (see the
+ * `CHAT_BUBBLE_CARD_SHADOW` note above); G29 still holds every relation.
+ *
+ * The one deliberate deviation is `hard.pillBg`: the demo keeps a single flat pill
+ * shade across strengths, and on the darker hard card that shade steps only
+ * 1.03:1 — `#2A3D48` keeps the chip visible (1.11:1) with the same amber ink.
+ *
+ * @type {Readonly<Record<'hard' | 'medium' | 'soft', Readonly<{
+ *   frame: string, card: string, question: string, answer: string,
+ *   pillBg: string, pillInk: string, checkBg: string, checkInk: string
+ * }>>>}
  */
+export const CHAT_BUBBLE_DARK_PLAN_C = Object.freeze({
+  hard: Object.freeze({
+    frame: '#6D825B',
+    card: '#30444F',
+    question: '#D6E4EA',
+    answer: '#C7E29E',
+    pillBg: '#2A3D48',
+    pillInk: '#E5C787',
+    checkBg: '#4C6957',
+    checkInk: '#C7E29E'
+  }),
+  medium: Object.freeze({
+    frame: '#768B63',
+    card: '#364C58',
+    question: '#D6E4EA',
+    answer: '#C7E29E',
+    pillBg: '#2D424D',
+    pillInk: '#E5C787',
+    checkBg: '#4C6957',
+    checkInk: '#C7E29E'
+  }),
+  soft: Object.freeze({
+    frame: '#7F956B',
+    card: '#3C5461',
+    question: '#D6E4EA',
+    answer: '#C7E29E',
+    pillBg: '#2D424D',
+    pillInk: '#E5C787',
+    checkBg: '#4C6957',
+    checkInk: '#C7E29E'
+  })
+})
+
+/** Dark-scheme answer ink floor on the Plan C card (14px semibold text). */
 export const CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR = 5.0
 
-/** Dark-scheme card paper: `bg0` moved 40% toward `bg_green` (a deep green sheet). */
-export const CHAT_BUBBLE_DARK_CARD_PAPER_MIX = 0.40
-
-/** Dark-scheme card rim: the green paper moved 24% toward the palette green. */
-export const CHAT_BUBBLE_DARK_CARD_BORDER_MIX = 0.24
-
-/** Dark-scheme dashed rule: the green paper moved 30% toward the palette green. */
-export const CHAT_BUBBLE_DARK_CARD_DASHED_MIX = 0.30
-
-/** Dark-scheme topic-pill fill: the green paper moved 55% toward `bg_green`. */
-export const CHAT_BUBBLE_DARK_CARD_PILL_MIX = 0.55
-
-/** Dark-scheme topic-pill ink: the palette green mixed 50% toward the canvas `fg`. */
-export const CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX = 0.50
-
-/** Dark-scheme card question floor on the green paper (14px text). */
+/** Dark-scheme card question floor on the Plan C card (14px text). */
 export const CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR = 4.5
+
+/** The ice-white tint the Plan C demo strokes the card rim / dashed rule with. */
+export const CHAT_BUBBLE_DARK_CARD_ICE = '#D6E4EA'
+
+/** Dark-scheme card rim: the ice tint composited 14% over the glacier card. */
+export const CHAT_BUBBLE_DARK_CARD_RIM_MIX = 0.14
+
+/** Dark-scheme dashed rule: the ice tint composited 20% over the glacier card. */
+export const CHAT_BUBBLE_DARK_CARD_DASHED_MIX = 0.20
+
+/** Dark-scheme frame hairline: white composited 12% over the muted moss frame. */
+export const CHAT_BUBBLE_DARK_FRAME_RIM_MIX = 0.12
 
 /**
  * The light-scheme bubble ink per strength: the scheme's native slate `fg`,
@@ -556,6 +614,13 @@ export function chatBubbleQuestionInk (scheme, strength) {
  *                               groove with 2px forest-green bars on both edges
  *                               and the body ink, and a `bg0` → `bg_blue` canvas
  *                               hole file capsule with the palette blue ink.
+ *
+ * The answered-question card fields (`card*`) are documented on
+ * `CHAT_BUBBLE_CARD_SHADOW` above. Plan C (2026-12-08) adds two roles the light
+ * card did not need: the reply bubble's own frame (`cardOuterBg` /
+ * `cardOuterShadow`, so only the answered-question bubble leaves the accent
+ * fill) and a check-dot pair (`cardCheckBg` / `cardCheckInk`), because the dark
+ * scheme inks the dot meadow-green while the pill is amber.
  * @param {'light' | 'dark'} scheme
  * @param {'hard' | 'medium' | 'soft'} strength
  * @returns {{
@@ -584,7 +649,11 @@ export function chatBubbleQuestionInk (scheme, strength) {
  *   cardQuestion: string,
  *   cardPillBg: string,
  *   cardPillInk: string,
- *   cardDashed: string
+ *   cardDashed: string,
+ *   cardCheckBg: string,
+ *   cardCheckInk: string,
+ *   cardOuterBg: string,
+ *   cardOuterShadow: string
  * }}
  */
 export function chatBubbleRole (scheme, strength) {
@@ -602,8 +671,10 @@ function lightBubbleRole (strength) {
   const ink = guardBubbleInk(FOREGROUNDS.light.fg, fill)
   const question = softenInk(ink, fill)
   const hairline = mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX)
+  const hairlineShadow = `inset 0 0 0 1px ${hairline}`
   const cardBg = ramp.bg0
   const cardPillBg = mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_PILL_MIX)
+  const cardPillInk = walkInkToFloor(FOREGROUNDS.light.green, CHAT_BUBBLE_LIGHT_INK_GUARD, cardPillBg, CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR)
   return {
     fill,
     ink,
@@ -611,7 +682,7 @@ function lightBubbleRole (strength) {
     selectionInk: CHAT_BUBBLE_SELECTION_INK.light,
     linkInk: CHAT_BUBBLE_LINK_INK.light,
     hairline,
-    hairlineShadow: `inset 0 0 0 1px ${hairline}`,
+    hairlineShadow,
     quoteBg: mix(fill, accent, CHAT_BUBBLE_LIGHT_QUOTE_MIX),
     quoteInk: question,
     quoteBorder: `2.5px solid ${accent}`,
@@ -635,8 +706,14 @@ function lightBubbleRole (strength) {
     cardAnswer: walkInkToFloor(FOREGROUNDS.light.fg, CHAT_BUBBLE_LIGHT_INK_GUARD, cardBg, CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR),
     cardQuestion: FOREGROUNDS.light.fg,
     cardPillBg,
-    cardPillInk: walkInkToFloor(FOREGROUNDS.light.green, CHAT_BUBBLE_LIGHT_INK_GUARD, cardPillBg, CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR),
-    cardDashed: mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX)
+    cardPillInk,
+    cardDashed: mix(ramp.bgGreen, accent, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX),
+    // Plan C only re-colours the dark reply card; the light card keeps the Plan A
+    // pair for the check dot and simply re-states the bubble it already paints.
+    cardCheckBg: cardPillBg,
+    cardCheckInk: cardPillInk,
+    cardOuterBg: fill,
+    cardOuterShadow: hairlineShadow
   }
 }
 
@@ -650,6 +727,11 @@ function lightBubbleRole (strength) {
  * 30%) with the palette blue ink and aqua icon. The second round's raised cream
  * paper and cream capsule are retired — they read as white stickers/muddy olive
  * on the accent fill ("这深色模式的效果不太行").
+ *
+ * 2026-12-08 (Plan C): the bubble paint above still serves every user message, but
+ * the answered-question bubble gets its own muted moss frame and its nested cards
+ * switch to the glacier-blue set — see `CHAT_BUBBLE_DARK_PLAN_C` and
+ * `CHAT_BUBBLE_CARD_SHADOW`.
  * @param {'hard' | 'medium' | 'soft'} strength
  */
 function darkBubbleRole (strength) {
@@ -657,7 +739,8 @@ function darkBubbleRole (strength) {
   const fill = CHAT_BUBBLE_DARK_FILL
   const ink = CHAT_BUBBLE_DARK_INK[strength]
   const quoteBar = mix(fill, ramp.bgGreen, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX)
-  const cardBg = mix(ramp.bg0, ramp.bgGreen, CHAT_BUBBLE_DARK_CARD_PAPER_MIX)
+  const planC = CHAT_BUBBLE_DARK_PLAN_C[strength]
+  const cardBg = planC.card
   return {
     fill,
     ink,
@@ -679,20 +762,23 @@ function darkBubbleRole (strength) {
     chipShadow: `inset 0 0 0 1px ${CHAT_BUBBLE_DARK_CHIP_RIM}`,
     chipPadding: '1px 6px',
     chipDecoration: 'none',
-    // 2026-12-07 Plan A, second round ("换成深绿纸片"): the card is a deep
-    // green sheet — the canvas moved 40% toward `bg_green` — not the neutral
-    // canvas hole and not the literal mid-green paper (which cannot hold AA
-    // text). The warm canvas `fg` stays the answer ink; `grey2` is the muted
-    // question wherever it clears 4.5 on the sheet and is warmed toward `fg`
-    // only on medium / soft.
+    // 2026-12-08 Plan C ("深潭冰川青蓝"): the answered-question card leaves the
+    // green-sheet family for the approved glacier-blue set. The frame is the muted
+    // moss green that only this bubble uses; the card carries the ice question, the
+    // meadow answer, the amber pill and the green check dot. The rim / dashed rule
+    // are the demo's translucent ice-white strokes composited over the card.
     cardBg,
-    cardBorder: mix(cardBg, FOREGROUNDS.dark.green, CHAT_BUBBLE_DARK_CARD_BORDER_MIX),
+    cardBorder: mix(cardBg, CHAT_BUBBLE_DARK_CARD_ICE, CHAT_BUBBLE_DARK_CARD_RIM_MIX),
     cardShadow: CHAT_BUBBLE_CARD_SHADOW.dark,
-    cardAnswer: FOREGROUNDS.dark.fg,
-    cardQuestion: walkInkToFloor(FOREGROUNDS.dark.grey2, FOREGROUNDS.dark.fg, cardBg, CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR),
-    cardPillBg: mix(cardBg, ramp.bgGreen, CHAT_BUBBLE_DARK_CARD_PILL_MIX),
-    cardPillInk: mix(FOREGROUNDS.dark.green, FOREGROUNDS.dark.fg, CHAT_BUBBLE_DARK_CARD_PILL_INK_MIX),
-    cardDashed: mix(cardBg, FOREGROUNDS.dark.green, CHAT_BUBBLE_DARK_CARD_DASHED_MIX)
+    cardAnswer: planC.answer,
+    cardQuestion: planC.question,
+    cardPillBg: planC.pillBg,
+    cardPillInk: planC.pillInk,
+    cardDashed: mix(cardBg, CHAT_BUBBLE_DARK_CARD_ICE, CHAT_BUBBLE_DARK_CARD_DASHED_MIX),
+    cardCheckBg: planC.checkBg,
+    cardCheckInk: planC.checkInk,
+    cardOuterBg: planC.frame,
+    cardOuterShadow: `inset 0 0 0 1px ${mix(planC.frame, '#FFFFFF', CHAT_BUBBLE_DARK_FRAME_RIM_MIX)}`
   }
 }
 
@@ -771,6 +857,10 @@ const CARD_QUESTION_VAR = '--everforest-qa-question-ink'
 const CARD_PILL_BG_VAR = '--everforest-qa-pill-bg'
 const CARD_PILL_INK_VAR = '--everforest-qa-pill-ink'
 const CARD_DASHED_VAR = '--everforest-qa-dashed'
+const CARD_CHECK_BG_VAR = '--everforest-qa-check-bg'
+const CARD_CHECK_INK_VAR = '--everforest-qa-check-ink'
+const CARD_OUTER_BG_VAR = '--everforest-qa-outer-bg'
+const CARD_OUTER_SHADOW_VAR = '--everforest-qa-outer-shadow'
 
 /**
  * The answered-question card anchor: `QuestionReplyView` renders
@@ -822,7 +912,8 @@ function scopedReplyCard (suffix) {
 /**
  * The always-on bubble stylesheet: six variant variable blocks + six shared
  * rules (paint + hairline, text selection, links, file-reference capsule, file
- * icon, quote) + the answered-question card rules (2026-12-07, Plan A).
+ * icon, quote) + the answered-question card rules (2026-12-07 Plan A; 2026-12-08
+ * Plan C re-colours and re-frames the dark reply card through the same rules).
  * @returns {string}
  */
 export function chatBubbleStyles () {
@@ -855,6 +946,10 @@ export function chatBubbleStyles () {
       [CARD_PILL_BG_VAR, role.cardPillBg],
       [CARD_PILL_INK_VAR, role.cardPillInk],
       [CARD_DASHED_VAR, role.cardDashed],
+      [CARD_CHECK_BG_VAR, role.cardCheckBg],
+      [CARD_CHECK_INK_VAR, role.cardCheckInk],
+      [CARD_OUTER_BG_VAR, role.cardOuterBg],
+      [CARD_OUTER_SHADOW_VAR, role.cardOuterShadow],
     ],
     { colorMode: true }
   )
@@ -901,11 +996,16 @@ export function chatBubbleStyles () {
       ['border-radius', '6px'],
       ['margin', '0 1px'],
     ]),
-    // Plan A (2026-12-07): each answered Q&A pair becomes a nested paper card
-    // on the canvas surface. The bubble keeps its green identity; the padding is
-    // tightened only for the card list (free-text replies keep DSH's padding).
+    // The answered-question bubble itself (2026-12-07 Plan A; 2026-12-08 Plan C).
+    // Every Q&A pair is a nested card, so the bubble is only the 10px frame around
+    // the list (free-text replies keep DSH's own padding). Plan C gives *this*
+    // bubble its own muted frame and hairline — the shared paint rule above still
+    // serves every other user message, so the reply card is the only bubble that
+    // leaves the accent fill in the dark schemes.
     cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR), [
       ['padding', '10px'],
+      ['background-color', `var(${CARD_OUTER_BG_VAR})`],
+      ['box-shadow', `var(${CARD_OUTER_SHADOW_VAR})`],
     ]),
     cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_CARD_SELECTOR), [
       ['background-color', `var(${CARD_BG_VAR})`],
@@ -914,8 +1014,8 @@ export function chatBubbleStyles () {
       ['padding', '12px 14px'],
       ['box-shadow', `var(${CARD_SHADOW_VAR})`],
       // Keep DSH's own hierarchy: `dt` = `label-secondary`, and inside a card
-      // that token is the readable muted ink (5.40 / 5.18 / 4.66 on the cream
-      // card; 5.65 / 5.12 / 4.61 on the dark hole).
+      // that token is the readable question ink (light 5.40 / 5.18 / 4.66 on the
+      // cream card; dark Plan C 6.13 / 6.92 / 7.82 on the glacier card).
       [CHAT_BUBBLE_QUESTION_INK_TOKEN, `var(${CARD_QUESTION_VAR})`],
     ]),
     cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_CARD_SELECTOR} + div`), [
@@ -973,8 +1073,8 @@ export function chatBubbleStyles () {
       ['height', '17px'],
       ['margin-top', '2px'],
       ['border-radius', '999px'],
-      ['background-color', `var(${CARD_PILL_BG_VAR})`],
-      ['color', `var(${CARD_PILL_INK_VAR})`],
+      ['background-color', `var(${CARD_CHECK_BG_VAR})`],
+      ['color', `var(${CARD_CHECK_INK_VAR})`],
       ['font-size', '10px'],
       ['font-weight', '700'],
       ['line-height', '1'],
