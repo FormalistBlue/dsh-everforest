@@ -28,7 +28,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const PACKAGE_ID = 'dsh-everforest'
 const read = (relative) => readFileSync(join(ROOT, relative), 'utf8')
 const readJson = (relative) => JSON.parse(read(relative))
-const EXPECTED_TOKEN_COUNT = 244 // 82 static + 138 alias + 13 specific + 11 shiki
+const EXPECTED_TOKEN_COUNT = 247 // 82 static + 141 alias + 13 specific + 11 shiki
 /** Tokens of the contract that resolve through the rewritten static / alias layer. */
 const EXPECTED_INHERITED_COUNT = 13
 /** Colour tokens the overlay emits itself. */

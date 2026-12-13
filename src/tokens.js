@@ -13,14 +13,14 @@
 // Coverage (docs/design.md §4, 2026-10-18 audit; inventory: docs/reference/token-inventory.json)
 // ---------------------------------------------------------------------------
 //   82 `--dsw-static-*` colour tokens   (derived: luminance-anchored ramp interpolation)
-//  122 `--dsw-alias-*` colour tokens    (explicit role mapping, see ALIAS_TOKENS)
+//  130 `--dsw-alias-*` colour tokens    (explicit role mapping, see ALIAS_TOKENS)
 //   11 `--dsw-specific-*` colour tokens (explicit role mapping)
 //   11 `--shiki-*` tokens               (explicit; shiki.css light values on :root and
 //                                        --shiki-foreground/background reference body-level
 //                                        aliases, so alias inheritance cannot be relied on)
-//   = 231 explicitly covered colour tokens (DSH 0.2.2-rc.2; 217 through rc.1)
+//   = 234 explicitly covered colour tokens (DSH 0.3.0-rc.1; 231 through 0.2.2-rc.5)
 //   + 13 contract tokens that resolve through the rewritten static / alias layer
-//     instead of being emitted again (`INHERITED_TOKEN_NAMES`) = 244 in total
+//     instead of being emitted again (`INHERITED_TOKEN_NAMES`) = 247 in total
 //   + 6 auxiliary tokens (menu material, think gradients, onboarding gradient stops)
 //
 // Not covered (kept at DSH native values; see TOKEN_COVERAGE.uncovered):
@@ -57,7 +57,7 @@
 //    foreground = bg0, tooltip = inverted surface / toast = scheme card,
 //    illustration artwork = neutral luminance anchors, JSON tree = the same
 //    syntax roles as shiki, ...).
-//    231 tokens are explicit; the remaining 13 contract tokens are inherited by
+//    234 tokens are explicit; the remaining 13 contract tokens are inherited by
 //    design (`INHERITED_TOKEN_NAMES`) because their only declaration is a
 //    reference to a static / alias token this layer already rewrites — except
 //    `--dsw-alias-label-on-color`, DSH's literal "white ink on saturated fills"
@@ -100,6 +100,17 @@ const SURFACE_CONTRAST_TARGET = 4.5
  * @type {string}
  */
 const ON_COLOR_INK = '#FFFFFF'
+
+/**
+ * Deep green-black backdrop behind the office presentation stage
+ * (`--dsw-alias-bg-presentation-stage`). DSH paints the slide stage with the
+ * fixed neutral-1000 (pure black) in BOTH schemes; the luminance-anchored
+ * static remap would instead resolve it to the scheme ink (a mid grey-green
+ * `#5c6a72` in the light schemes), so this semantic constant keeps the stage
+ * dark on every variant. `#1E2326` is Everforest's deep `bgDim` (dark·hard).
+ * @type {string}
+ */
+const STAGE_BACKDROP = '#1E2326'
 
 /** How far light-scheme text surfaces are blended toward bg0 (flat-style baseline). */
 const LIGHT_SURFACE_MIX = 0.25
@@ -728,10 +739,11 @@ function illustrationNeutral (p, role) {
  * ------------------------------------------------------------------ */
 
 /**
- * The 127 mapped `--dsw-alias-*` colour tokens of the DSH 0.2.2-rc.2 ui-theme
+ * The 130 mapped `--dsw-alias-*` colour tokens of the DSH 0.3.0-rc.1 ui-theme
  * sheets (0.2.1-rc.2 … rc.5 carried 107; 0.2.2-rc.1 added the illustration
  * family and `state-done-primary`; 0.2.2-rc.2 added 24 alias tokens for cards,
- * charts, hovercards, JSON trees and the trajectory accent; see docs/design.md
+ * charts, hovercards, JSON trees and the trajectory accent; 0.3.0-rc.1 added
+ * the appearance selected pair and the presentation stage; see docs/design.md
  * §12). Every entry here is an explicit role mapping (docs/design.md §4); the
  * 11 alias tokens that are *not* listed only reference static / alias tokens
  * this layer already rewrites (`INHERITED_TOKEN_NAMES`).
@@ -755,6 +767,10 @@ const ALIAS_TOKENS = {
   '--dsw-alias-bg-module-platform': (p) => surface(p, 2),
   '--dsw-alias-bg-multi-select': (p) => surface(p, 2),
   '--dsw-alias-bg-overlay': (p) => surface(p, 2),
+  // Office presentation stage (0.3.0-rc.1): a deliberately scheme-independent
+  // near-black so slides keep their own colours, instead of the scheme ink the
+  // static remap would produce in the light schemes (see STAGE_BACKDROP).
+  '--dsw-alias-bg-presentation-stage': () => STAGE_BACKDROP,
   '--dsw-alias-bg-skeleton': (p) => (p.scheme === 'light' ? alpha('#000000', 0.04) : alpha('#ffffff', 0.06)),
 
   // Borders (Enchanted: border = bg5 alpha, hover = bg3; dark lifts the ink and
@@ -930,6 +946,19 @@ const ALIAS_TOKENS = {
   '--dsw-alias-settings-card-fill': (p) => surface(p, 2),
   '--dsw-alias-settings-card-stroke': (p) => border(p, 'l2'),
 
+  // Appearance cubes (Settings → General, ui-theme's AppearanceRow; 0.3.0-rc.1
+  // added the selected-state pair) -------------------------------------------------
+  // Native unselected is `bg-module-platform` and native selected differs by a
+  // hair (1.08 light / 1.26 dark). Under Everforest the inherited aliases
+  // resolved to the SAME surface (`bg-module-platform` and `ghost-active-fill`
+  // are both surface(p,2)), so the fill carried no cue at all. The selected cube
+  // therefore keeps the accent border every other selected surface in this theme
+  // uses (docs/design.md §21) and takes a deeper ramp step in the dark schemes;
+  // the light schemes stay on surface(p,2) because their guard already sits on
+  // the 4.5:1 label floor (docs/reference/contrast.md, text-bearing surface gate).
+  '--dsw-alias-appearance-selected-border': (p) => interactionAccent(p),
+  '--dsw-alias-appearance-selected-fill': (p) => (p.scheme === 'light' ? surface(p, 2) : surface(p, 1)),
+
   // Illustration artwork (schedule empty state; DSH maps these to neutral
   // statics, so the Everforest values are the same luminance positions on the
   // scheme's neutral ramp — see ILLUSTRATION_NEUTRAL_ANCHORS) -----------------
@@ -983,7 +1012,7 @@ const ALIAS_TOKENS = {
 }
 
 /**
- * The 11 mapped `--dsw-specific-*` colour tokens (of 13 in the 0.2.2-rc.2
+ * The 11 mapped `--dsw-specific-*` colour tokens (of 13 in the 0.3.0-rc.1
  * contract; `guide-hero` and `sidebar-right-flash` are inherited).
  * @type {Record<string, (p: object) => string>}
  */
@@ -1025,7 +1054,7 @@ const SHIKI_TOKENS = {
 }
 
 /**
- * Six auxiliary tokens that are not part of the 244-token colour contract but are
+ * Six auxiliary tokens that are not part of the 247-token colour contract but are
  * explicitly required by docs/design.md §4 (menu material, think gradients,
  * onboarding gradient stops). They are emitted with the same overlay.
  * @type {Record<string, (p: object) => string>}
@@ -1099,15 +1128,15 @@ const TOKEN_ENTRIES = [
 ]
 
 /**
- * The six auxiliary tokens emitted on top of the 244-token colour contract
+ * The six auxiliary tokens emitted on top of the 247-token colour contract
  * (docs/design.md §4 explicitly requires menu material, think gradients and the
- * onboarding gradient stops; they are not part of the 231 colour + 11 shiki count).
+ * onboarding gradient stops; they are not part of the 234 colour + 11 shiki count).
  * @type {string[]}
  */
 export const AUXILIARY_TOKEN_NAMES = Object.freeze(Object.keys(AUXILIARY_TOKENS).sort())
 
 /**
- * Colour tokens of the 0.2.2-rc.2 contract that this layer deliberately does not
+ * Colour tokens of the 0.3.0-rc.1 contract that this layer deliberately does not
  * emit: each one is declared by DSH as a reference to a static token (or another
  * alias) that the overlay already rewrites, so the resolved value is the palette
  * colour by construction. Listing them keeps the inventory test honest — if DSH
@@ -1163,7 +1192,7 @@ const COVERED_NAMES = TOKEN_ENTRIES.map(([name]) => name).sort()
  *
  * This bridge defines the guessed names with the value of the closest real
  * token. It is deliberately NOT part of `tokensFor`/`TOKEN_COVERAGE.covered`:
- * the official 244-token contract stays untouched, and the aliases are layered
+ * the official 247-token contract stays untouched, and the aliases are layered
  * on only where the override layer is built (the Client entry), so the bridge
  * can be removed in one place once upstream plugin fixes land.
  *
@@ -1299,7 +1328,7 @@ export function tokensFor (state = DEFAULT_STATE) {
 
 /**
  * Token coverage bookkeeping for docs / startup diagnostics.
- * - `covered`: every CSS variable emitted by `tokensFor` (231 colour + 6 auxiliary)
+ * - `covered`: every CSS variable emitted by `tokensFor` (234 colour + 6 auxiliary)
  * - `uncovered`: native DSH tokens this layer intentionally leaves alone
  *
  * The third-party compatibility aliases (`compatAliasesFor`) are layered on by

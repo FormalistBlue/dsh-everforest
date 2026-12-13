@@ -33,12 +33,12 @@ function isLegalColor (value) {
 }
 
 test('token inventory on disk matches the docs/design.md §4 counting convention', () => {
-  assert.deepEqual(inventory.counts, { static: 82, alias: 138, specific: 13, shiki: 11, total: 244 })
-  assert.equal(inventory.tokens.length, 244)
+  assert.deepEqual(inventory.counts, { static: 82, alias: 141, specific: 13, shiki: 11, total: 247 })
+  assert.equal(inventory.tokens.length, 247)
   assert.equal(inventory.generatedBy, 'scripts/extract-theme-tokens.mjs')
   assert.equal(inventory.sheets.length, 8)
-  assert.equal(inventoryNames.length, 244)
-  assert.equal(new Set(inventoryNames).size, 244)
+  assert.equal(inventoryNames.length, 247)
+  assert.equal(new Set(inventoryNames).size, 247)
   for (const category of Object.keys(inventoryCategories)) {
     assert.ok(['static', 'alias', 'specific', 'shiki'].includes(category), category)
   }
@@ -65,8 +65,8 @@ test('tokensFor emits every explicitly covered colour token with light and dark 
     assert.ok(!pair.light.includes('var('), `${name} light must be explicit`)
     assert.ok(!pair.dark.includes('var('), `${name} dark must be explicit`)
   }
-  // 231 colour tokens + the 6 auxiliary gradients.
-  assert.equal(Object.keys(overlay).length, 237)
+  // 234 colour tokens + the 6 auxiliary gradients.
+  assert.equal(Object.keys(overlay).length, 240)
 })
 
 test('the inherited list is exactly what the overlay leaves to the static layer', () => {
@@ -95,14 +95,14 @@ test('the inherited list is exactly what the overlay leaves to the static layer'
 test('TOKEN_COVERAGE is consistent with tokensFor', () => {
   const overlay = tokensFor(DEFAULT_STATE)
   assert.deepEqual([...TOKEN_COVERAGE.covered].sort(), Object.keys(overlay).sort())
-  assert.equal(TOKEN_COVERAGE.covered.length, 237) // 231 colour + 6 auxiliary
+  assert.equal(TOKEN_COVERAGE.covered.length, 240) // 234 colour + 6 auxiliary
   const covered = new Set(TOKEN_COVERAGE.covered)
   const inherited = new Set(INHERITED_TOKEN_NAMES)
   for (const name of inventoryNames) {
     if (inherited.has(name)) continue
     assert.ok(covered.has(name), name)
   }
-  // Auxiliary tokens required by design §4 but outside the 244-token contract.
+  // Auxiliary tokens required by design §4 but outside the 247-token contract.
   assert.deepEqual([...AUXILIARY_TOKEN_NAMES], [
     '--dsw-gradient-onboarding-blue-stops',
     '--dsw-gradient-onboarding-cyan-stops',
@@ -122,7 +122,7 @@ test('compat aliases fill guessed third-party token names without touching the o
   const covered = new Set(TOKEN_COVERAGE.covered)
 
   // Every alias is a guessed name, never an official token and never counted
-  // as Everforest coverage; deleting the bridge cannot change the 244-token
+  // as Everforest coverage; deleting the bridge cannot change the 247-token
   // contract or the boot palette.
   assert.deepEqual([...COMPAT_ALIAS_NAMES], Object.keys(aliases).sort())
   for (const [name, pair] of Object.entries(aliases)) {
@@ -721,3 +721,36 @@ test('brand foreground on brand keeps the documented accent-pair floor', () => {
   }
 })
 
+test('0.3.0-rc.1 appearance and presentation-stage tokens follow the theme', () => {
+  // docs/design.md §4 (2026-12-13 correction): the three new alias tokens are
+  // emitted instead of inherited — inherited, the selected cube fill collapsed
+  // onto the unselected surface (contrast 1.00) and the light presentation stage
+  // resolved to the scheme ink. Selection is the accent border every other
+  // selected surface in this theme uses; the stage stays a fixed deep canvas.
+  for (const scheme of ['light', 'dark']) {
+    for (const strength of STRENGTHS) {
+      const overlay = tokensFor({ light: strength, dark: strength })
+      const value = (name) => overlay[name][scheme]
+      assert.equal(
+        value('--dsw-alias-appearance-selected-border'),
+        value('--dsw-alias-brand-primary'),
+        `${scheme}-${strength}: selected appearance border must be the interaction accent`
+      )
+      assert.equal(
+        value('--dsw-alias-appearance-selected-fill'),
+        value(scheme === 'light' ? '--dsw-alias-bg-module-platform' : '--dsw-alias-bg-layer-1'),
+        `${scheme}-${strength}: selected appearance fill`
+      )
+      assert.equal(
+        value('--dsw-alias-bg-presentation-stage'),
+        '#1E2326',
+        `${scheme}-${strength}: presentation stage must stay a deep canvas`
+      )
+      // The selection cue is the accent border, so the border must stay
+      // distinguishable from the fill it sits on (the fill itself cannot gain
+      // headroom in the light schemes without dropping the label below AA).
+      const cue = contrastRatio(value('--dsw-alias-appearance-selected-border'), value('--dsw-alias-appearance-selected-fill'))
+      assert.ok(cue >= 1.5, `${scheme}-${strength}: appearance selection border vs fill = ${cue.toFixed(2)} < 1.5`)
+    }
+  }
+})

@@ -17,6 +17,12 @@
 
 - 问答回复卡改为内嵌纸片样式，问题更淡、回答更突出
 - 深色问答回复卡改为冰川青蓝纸片，问题冰白、回答草甸绿
+- 适配 DSH 0.3.0-rc
+- 外观选中色块改用主题绿描边
+
+### Fixed
+
+- 权限确认勾选框不再出现双勾
 
 ---
 
@@ -26,6 +32,12 @@
 
 - Answered question cards use nested paper tiles with a quieter question and a stronger answer
 - Dark-mode answered question cards use a glacier-blue paper with ice-white questions and meadow-green answers
+- Support DSH 0.3.0-rc
+- The selected appearance cube uses the theme green outline
+
+### Fixed
+
+- The permission confirmation checkbox no longer shows a double tick
 
 ## [1.7.3] - 2026-12-02
 

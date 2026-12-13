@@ -7,7 +7,7 @@
 
 - 硬门槛：**全部通过** ✅
 - 报告项（次要文本 / 语义色 / diff / 反色前景）：全部 ≥ 1.5，无映射损坏 ✅
-- 覆盖 token 数：237（231 颜色 + 6 辅助 token）
+- 覆盖 token 数：240（234 颜色 + 6 辅助 token）
 
 硬门槛定义：
 
@@ -399,6 +399,7 @@ DSH 的共享通知条（`ui-workspace` 的 toast 工厂 → `ui-primitives` 的
 | `--dsw-alias-bg-overlay` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 6.20 ✅ | 5.57 ✅ | 4.99 ✅ |
 | `--dsw-alias-bg-document-preview` | 5.34 ✅ | 5.12 ✅ | 4.61 ✅ | 7.11 ✅ | 6.40 ✅ | 5.75 ✅ |
 | `--dsw-alias-bg-module-platform` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 6.20 ✅ | 5.57 ✅ | 4.99 ✅ |
+| `--dsw-alias-appearance-selected-fill` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 7.11 ✅ | 6.40 ✅ | 5.75 ✅ |
 | `--dsw-alias-bg-multi-select` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 6.20 ✅ | 5.57 ✅ | 4.99 ✅ |
 | `--dsw-alias-settings-card-fill` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 6.20 ✅ | 5.57 ✅ | 4.99 ✅ |
 | `--dsw-alias-markdown-code-block` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 9.39 ✅ | 8.62 ✅ | 7.83 ✅ |
@@ -481,7 +482,7 @@ DSH 的共享通知条（`ui-workspace` 的 toast 工厂 → `ui-primitives` 的
 - design 写「最暗 = bg5、最亮 = bg0」。对 dark scheme 而言 `bg5` 比 `bg0` **更亮**，按字面会得到反向亮度（statics 无法作为浅色文本色）。
 - 实现按「绝对亮度锚定」解释：DSH static 是双 scheme 相同的绝对色阶（00 = 白 … 1000 = 黑），映射到各 scheme 的最亮锚点 → `bg5` → 最暗锚点：
   - light：`bg0` → `bg5` → `fg`；dark：`fg` → `bg5` → `bgDim`；色相族为「浅 tint → fg 色相 → 深 tint」。
-- 该解释让所有 `var(--dsw-static-*)` 引用在两个 scheme 下都保持方向正确（design 对 static 层的目标），且不改变 231 个 token 的显式覆盖。
+- 该解释让所有 `var(--dsw-static-*)` 引用在两个 scheme 下都保持方向正确（design 对 static 层的目标），且不改变 234 个 token 的显式覆盖。
 
 ### 6.3 diff 底色
 

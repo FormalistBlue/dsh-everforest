@@ -6,6 +6,7 @@ import {
   FORM_CHECKBOX,
   FORM_CHECKBOX_CHECKED,
   FORM_CHECKBOX_FOCUS,
+  FORM_CHECKBOX_HOST_MARK,
   formCheckboxStyles
 } from '../src/form-checkbox.js'
 import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palette.js'
@@ -46,10 +47,29 @@ test('the checked state takes the accent fill and the scheme canvas tick', () =>
   const checked = CSS.slice(CSS.indexOf(`${FORM_CHECKBOX_CHECKED} {`), CSS.indexOf(`${FORM_CHECKBOX_CHECKED}::after`))
   assert.match(checked, /border-color: var\(--dsw-alias-brand-primary\);/)
   assert.match(checked, /background-color: var\(--dsw-alias-brand-primary\);/)
-  const tick = CSS.slice(CSS.indexOf(`${FORM_CHECKBOX_CHECKED}::after`), CSS.indexOf(`${FORM_CHECKBOX_FOCUS} {`))
+  const tick = CSS.slice(CSS.indexOf(`${FORM_CHECKBOX_CHECKED}::after`), CSS.indexOf(`${FORM_CHECKBOX_HOST_MARK} {`))
   assert.match(tick, /border: solid var\(--dsw-alias-bg-base\);/)
   assert.match(tick, /border-width: 0 1\.5px 1\.5px 0;/)
   assert.match(tick, /transform: translate\(-50%, -58%\) rotate\(42deg\);/)
+})
+
+test('DSH 0.3.0-rc.1 own SVG tick is hidden so the box shows one mark', () => {
+  // The component draws `input:checked:not(:indeterminate) + .mark { visibility:
+  // visible }`; this rule repeats the state on a selector that carries one extra
+  // attribute selector, so it wins on specificity instead of `!important`.
+  assert.match(FORM_CHECKBOX_HOST_MARK, /input\[type="checkbox"\]:checked:not\(:indeterminate\) \+ \[class\*="_mark"\]/)
+  const rule = CSS.slice(CSS.indexOf(`${FORM_CHECKBOX_HOST_MARK} {`), CSS.indexOf(`${FORM_CHECKBOX_FOCUS} {`))
+  assert.match(rule, /visibility: hidden;/)
+  assert.doesNotMatch(CSS, /!important/)
+})
+
+test('forced-colors hands the control back to the system', () => {
+  const block = CSS.slice(CSS.indexOf('@media (forced-colors: active)'))
+  assert.match(block, new RegExp(`${FORM_CHECKBOX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`))
+  assert.match(block, /-webkit-appearance: auto;/)
+  assert.match(block, /appearance: auto;/)
+  assert.match(block, new RegExp(`${FORM_CHECKBOX_CHECKED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}::after \\{`))
+  assert.match(block, /display: none;/)
 })
 
 test('the tick pair is the palette pair, and clears its documented floor', () => {

@@ -1,7 +1,7 @@
 {
   "source": "@deepseek-ai/dsh-client-ui-theme lib/client.js (8 inlined sheets)",
   "generatedBy": "scripts/extract-theme-tokens.mjs",
-  "sourceSha256": "fdfc460e70de24a188c4ef357634357ae8cf69b15fe0a58595fcbf4b5e1a89e8",
+  "sourceSha256": "5d34c3bd48086cd7718f6d07a360a28e692a8ac3977e794d71c8c0bee89c1f15",
   "sheets": [
     "base",
     "corner-shape",
@@ -14,12 +14,28 @@
   ],
   "counts": {
     "static": 82,
-    "alias": 138,
+    "alias": 141,
     "specific": 13,
     "shiki": 11,
-    "total": 244
+    "total": 247
   },
   "tokens": [
+    {
+      "name": "--dsw-alias-appearance-selected-border",
+      "category": "alias",
+      "light": "var(--dsw-static-neutral-bluish-700)",
+      "dark": "var(--dsw-static-neutral-bluish-500)",
+      "lightKind": "var-static",
+      "darkKind": "var-static"
+    },
+    {
+      "name": "--dsw-alias-appearance-selected-fill",
+      "category": "alias",
+      "light": "var(--dsw-alias-button-ghost-active-fill)",
+      "dark": "var(--dsw-alias-button-ghost-active-fill)",
+      "lightKind": "alias-ref",
+      "darkKind": "alias-ref"
+    },
     {
       "name": "--dsw-alias-bg-base",
       "category": "alias",
@@ -129,6 +145,14 @@
       "category": "alias",
       "light": "var(--dsw-static-neutral-bluish-150)",
       "dark": "var(--dsw-static-neutral-bluish-700)",
+      "lightKind": "var-static",
+      "darkKind": "var-static"
+    },
+    {
+      "name": "--dsw-alias-bg-presentation-stage",
+      "category": "alias",
+      "light": "var(--dsw-static-neutral-1000)",
+      "dark": "var(--dsw-static-neutral-1000)",
       "lightKind": "var-static",
       "darkKind": "var-static"
     },

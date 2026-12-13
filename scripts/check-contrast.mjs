@@ -373,6 +373,10 @@ const TEXT_SURFACES = [
   '--dsw-alias-bg-overlay',
   '--dsw-alias-bg-document-preview',
   '--dsw-alias-bg-module-platform',
+  // Selected appearance cube (ui-theme AppearanceRow, 0.3.0-rc.1): the cube's
+  // own label rides this fill, so it is a text surface like the unselected
+  // `bg-module-platform` it replaces.
+  '--dsw-alias-appearance-selected-fill',
   '--dsw-alias-bg-multi-select',
   '--dsw-alias-settings-card-fill',
   '--dsw-alias-markdown-code-block',

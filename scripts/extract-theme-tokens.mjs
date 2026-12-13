@@ -2,25 +2,28 @@
 /**
  * Extract the DSH theme token inventory from the built `@deepseek-ai/dsh-client-ui-theme`
  * client bundle (a JavaScript module whose eight CSS sheets are embedded as inline
- * `//#region \0dsh-inline-css:<sheet>.css.mjs` string literals).
+ * CSS text).
  *
  * Usage:
  *   node scripts/extract-theme-tokens.mjs --from <path-to-ui-theme/lib/client.js> [--out-dir <dir>] [--check]
  *
  * Outputs (zero dependencies, deterministic):
- *   docs/reference/token-inventory.json  machine-readable list of the 244 colour tokens
+ *   docs/reference/token-inventory.json  machine-readable list of the 247 colour tokens
  *   docs/reference/token-inventory.md    human-readable tables + statistics
  *
- * Counting convention (docs/design.md §4; 0.2.2-rc.2 re-audit, §12):
- *   colours: 82 static + 138 alias + 13 specific = 233
+ * Counting convention (docs/design.md §4; 0.3.0-rc.1 re-audit, §12):
+ *   colours: 82 static + 141 alias + 13 specific = 236
  *   syntax highlighting: 9 `--shiki-token-*` + --shiki-foreground + --shiki-background = 11
- *   -> total covered token inventory: 244
- *   (0.2.2-rc.1 carried 217: 82 static + 114 alias + 10 specific + 11 shiki;
+ *   -> total covered token inventory: 247
+ *   (0.2.2-rc.5 carried 244: 82 static + 138 alias + 13 specific + 11 shiki;
+ *    0.2.2-rc.1 carried 217: 82 static + 114 alias + 10 specific + 11 shiki;
  *    0.2.1-rc.2 … rc.5 carried 206: 77 static + 107 alias + 11 specific + 11 shiki)
  *
- * Two inline-sheet encodings are supported: 0.2.2-rc.2 emits each sheet as a
- * `var <name>_css_default = \`…\`;` template literal, older builds put a
- * `//#region … dsh-inline-css:<sheet>` marker in front of a JSON string.
+ * Three inline-sheet encodings are supported: 0.3.0-rc.1 emits a
+ * `{ "src/styles/<sheet>.css": { text: context => \`…\` } }` stylesheet registry,
+ * 0.2.2-rc.2 emits each sheet as a `var <name>_css_default = \`…\`;` template
+ * literal, and older builds put a `//#region … dsh-inline-css:<sheet>` marker in
+ * front of a JSON string.
  *
  * Value kinds:
  *   literal     a concrete colour literal (#hex, rgb(), ...)
@@ -46,14 +49,21 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(SCRIPT_DIR, '..')
 const DEFAULT_OUT_DIR = join(REPO_ROOT, 'docs', 'reference')
 
-/** Expected colour-token counts, fixed by docs/design.md §4 (0.2.2-rc.2 audit). */
-const EXPECTED_COUNTS = { static: 82, alias: 138, specific: 13, shiki: 11, total: 244 }
+/** Expected colour-token counts, fixed by docs/design.md §4 (0.3.0-rc.1 audit). */
+const EXPECTED_COUNTS = { static: 82, alias: 141, specific: 13, shiki: 11, total: 247 }
 
 const SHEET_REGION_RE =
   /\/\/#region [^\n]*dsh-inline-css:([^\n]+)\r?\n[^\n]*?= ("(?:[^"\\]|\\.)*");/g
 
 /** 0.2.2-rc.2 encoding: `var <name>_css_default = \`…\`;` per sheet. */
 const SHEET_TEMPLATE_RE = /var ([A-Za-z0-9_]+)_css_default ?= ?`/g
+
+/**
+ * 0.3.0-rc.1 encoding: one compiled stylesheet registry entry
+ * (`{"src/styles/<sheet>.css":{"text":context=>\`…\`}}`), emitted by the Client
+ * build preset from a plain `import '<sheet>.css'`.
+ */
+const SHEET_REGISTRY_RE = /"([^"]+\.css)"\s*:\s*\{\s*text\s*:\s*[A-Za-z_$][\w$]*\s*=>\s*`/g
 
 const CATEGORY_ORDER = ['static', 'alias', 'specific', 'shiki']
 
@@ -222,6 +232,46 @@ function decodeTemplateSheets(bundle) {
 }
 
 /**
+ * Decode the sheets from a bundle that publishes a compiled-stylesheet registry
+ * (0.3.0-rc.1: `{"src/styles/design-platform.css":{"text":context=>\`…\`}}`).
+ * The browser module metadata turns each entry into a `<style>` element later;
+ * here only the path (for the sheet name) and the CSS text matter.
+ * @param {string} bundle
+ * @returns {Array<{name: string, css: string}>}
+ */
+function decodeRegistrySheets(bundle) {
+  const sheets = []
+  SHEET_REGISTRY_RE.lastIndex = 0
+  let match
+  while ((match = SHEET_REGISTRY_RE.exec(bundle)) !== null) {
+    let index = SHEET_REGISTRY_RE.lastIndex
+    let css = ''
+    let closed = false
+    while (index < bundle.length) {
+      const char = bundle[index]
+      if (char === '\\') {
+        css += bundle[index + 1] ?? ''
+        index += 2
+        continue
+      }
+      if (char === '`') {
+        closed = true
+        break
+      }
+      css += char
+      index += 1
+    }
+    if (!closed) break
+    const sheetName = match[1].split(/[\\/]/).pop().replace(/\.css$/, '')
+    // The registry also carries the package's CSS modules
+    // (`src/client/*.module.css`); only the global sheets define DSH tokens.
+    if (!match[1].endsWith('.module.css')) sheets.push({ name: sheetName, css })
+    SHEET_REGISTRY_RE.lastIndex = index + 1
+  }
+  return sheets
+}
+
+/**
  * Read the bundle, decode every inline sheet, and build the token inventory.
  * Supports both the 0.2.2-rc.2 template-literal encoding and the older
  * `//#region … dsh-inline-css:` + JSON-string encoding.
@@ -244,6 +294,7 @@ function extract(file) {
     sheets.push({ name: sheetName, css })
   }
   if (sheets.length === 0) sheets.push(...decodeTemplateSheets(bundle))
+  if (sheets.length === 0) sheets.push(...decodeRegistrySheets(bundle))
   if (sheets.length === 0) {
     throw new Error(
       'no inline CSS sheets found; is --from the built @deepseek-ai/dsh-client-ui-theme/lib/client.js?',
@@ -407,7 +458,7 @@ function renderMarkdown(inventory) {
     '# DSH token inventory',
     '',
     '> 由 `node scripts/extract-theme-tokens.mjs --from <ui-theme/lib/client.js>` 生成，请勿手改。',
-    '> 对应：DSH 0.2.2-rc.2 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的 2026-10-18 审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244，见 §12）。',
+    '> 对应：DSH 0.3.0-rc.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247，见 §12）。',
     '',
     `来源：\`${SOURCE_LABEL}\`；提取内容 SHA-256 \`${inventoryDigest(inventory)}\`。`,
     '该指纹与 `--from` 的绝对路径无关，因此任意路径下的同版本文件都可复现 `--check`。',
@@ -448,7 +499,7 @@ function renderMarkdown(inventory) {
       `| ${sheet} | ${kinds.literal} | ${kinds['var-static']} | ${kinds['color-mix']} | ${kinds['alias-ref']} | ${kinds.total} |`,
     )
   }
-  const dp = inventory.aliasSpecificLightKinds['design-platform.css'] ?? {
+  const dp = inventory.aliasSpecificLightKinds['design-platform'] ?? {
     literal: 0,
     'var-static': 0,
     'color-mix': 0,
@@ -460,7 +511,7 @@ function renderMarkdown(inventory) {
     `\`design-platform.css\` 承载 light 侧 ${dp.total} 条 alias/specific 声明。按值形态提取为：`,
     '',
     `- var-static ${dp['var-static']} + color-mix ${dp['color-mix']} + literal ${dp.literal} + alias-ref ${dp['alias-ref']} = ${dp.total}；`,
-    `- 分类边界（\`--dsw-alias-tooltip-key-bg\` 的 \`color-mix()\` 内引用 alias 而非 static、\`--dsw-specific-menu\` 引用非 static/alias 的 \`--dsw-menu-surface-fill\` 等）不改变覆盖结论：插件显式覆盖 226 个 token；其余 18 个（\`INHERITED_TOKEN_NAMES\`）的声明只引用已覆盖的 static / alias，按继承得到主题色，不重复给值。`,
+    `- 分类边界（\`--dsw-alias-tooltip-key-bg\` 的 \`color-mix()\` 内引用 alias 而非 static、\`--dsw-specific-menu\` 引用非 static/alias 的 \`--dsw-menu-surface-fill\` 等）不改变覆盖结论：插件在 \`src/tokens.js\` 里显式映射契约 token；只有声明值只引用已覆盖 static / alias 的少数项（\`INHERITED_TOKEN_NAMES\`）按继承得到主题色，不重复给值。具体显式 / 继承计数以 \`src/tokens.js\` 与 \`tests/tokens.test.mjs\` 为准。`,
     '',
     `### 1.3 必须显式给值的声明（light 侧 literal + alias-ref）`,
     '',

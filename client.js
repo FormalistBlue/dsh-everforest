@@ -335,6 +335,8 @@ const SURFACE_CONTRAST_TARGET = 4.5
 
 const ON_COLOR_INK = '#FFFFFF'
 
+const STAGE_BACKDROP = '#1E2326'
+
 const LIGHT_SURFACE_MIX = 0.25
 
 const SCHEME_NAMES = ['light', 'dark']
@@ -638,6 +640,8 @@ const ALIAS_TOKENS = {
   '--dsw-alias-bg-module-platform': (p) => surface(p, 2),
   '--dsw-alias-bg-multi-select': (p) => surface(p, 2),
   '--dsw-alias-bg-overlay': (p) => surface(p, 2),
+
+  '--dsw-alias-bg-presentation-stage': () => STAGE_BACKDROP,
   '--dsw-alias-bg-skeleton': (p) => (p.scheme === 'light' ? alpha('#000000', 0.04) : alpha('#ffffff', 0.06)),
 
   '--dsw-alias-border-inverted': (p) => borderTint(p, p.scheme === 'light' ? 0.28 : 0.1),
@@ -751,6 +755,9 @@ const ALIAS_TOKENS = {
 
   '--dsw-alias-settings-card-fill': (p) => surface(p, 2),
   '--dsw-alias-settings-card-stroke': (p) => border(p, 'l2'),
+
+  '--dsw-alias-appearance-selected-border': (p) => interactionAccent(p),
+  '--dsw-alias-appearance-selected-fill': (p) => (p.scheme === 'light' ? surface(p, 2) : surface(p, 1)),
 
   '--dsw-alias-illustration-background': (p) => illustrationNeutral(p, 'background'),
   '--dsw-alias-illustration-backing': (p) => illustrationNeutral(p, 'backing'),
@@ -3127,6 +3134,8 @@ const FORM_CHECKBOX = `:is(${DSH_ANCHORS.checkbox}, ${DSH_ANCHORS.acknowledgemen
 
 const FORM_CHECKBOX_CHECKED = `${FORM_CHECKBOX}:checked`
 
+const FORM_CHECKBOX_HOST_MARK = `${FORM_CHECKBOX_CHECKED}:not(:indeterminate) + [class*="_mark"]`
+
 const FORM_CHECKBOX_FOCUS = `${FORM_CHECKBOX}:focus-visible`
 
 function formCheckboxStyles () {
@@ -3159,15 +3168,32 @@ function formCheckboxStyles () {
     '  transform: translate(-50%, -58%) rotate(42deg);',
     '}',
     '',
+    `${FORM_CHECKBOX_HOST_MARK} {`,
+    '  visibility: hidden;',
+    '}',
+    '',
     `${FORM_CHECKBOX_FOCUS} {`,
     '  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));',
     '  outline-offset: 2px;',
+    '}',
+    '',
+    '/* Author colours are ignored in forced-colors mode; hand the control back to',
+    ' * the system instead of painting a box the mode cannot recolour. */',
+    '@media (forced-colors: active) {',
+    `  ${FORM_CHECKBOX} {`,
+    '    -webkit-appearance: auto;',
+    '    appearance: auto;',
+    '  }',
+    '',
+    `  ${FORM_CHECKBOX_CHECKED}::after {`,
+    '    display: none;',
+    '  }',
     '}',
     ''
   ].join('\n')
 }
 
-  return { FORM_CHECKBOX, FORM_CHECKBOX_CHECKED, FORM_CHECKBOX_FOCUS, formCheckboxStyles }
+  return { FORM_CHECKBOX, FORM_CHECKBOX_CHECKED, FORM_CHECKBOX_HOST_MARK, FORM_CHECKBOX_FOCUS, formCheckboxStyles }
 })()
 
 // ---------------------------------------------------------------- src/hero-title.js
