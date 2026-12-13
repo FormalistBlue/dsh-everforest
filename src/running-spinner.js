@@ -7,15 +7,15 @@
 // leading ring was the last neutral glyph on an otherwise green row.
 //
 // Surface: the row's leading slot renders ui-primitives' `StateDot(state="ongoing")`
-// while the Session is live — `<span class="…slot"><svg data-state="ongoing"
-// class="_spinner_…"><g class="_spinnerMotion_…"><circle class="_spinnerTrack_…">
-// <circle class="_spinnerArc_…">` (verified against the installed 0.2.2-rc.3
-// bundle and the live DOM). Its own rule sets the ring's colour once, on the
-// `<svg>`: `._spinner_1i3xo_37 { flex: none; color: var(--dsw-alias-label-tertiary) }`,
-// and both circles then take that colour through `stroke: currentColor` (track
-// `opacity: .25`, arc the animated dash). So re-pointing `color` on the svg
-// recolours ring and arc together — no `stroke`, no `stroke-width`, no dash
-// pattern, no animation in this sheet: DSH keeps owning the geometry.
+// while the Session is live. Through 0.2.2-rc.5 that was an `<svg data-state="ongoing"
+// class="_spinner_…">` whose `color` fed two `stroke: currentColor` circles; 0.3.0-rc.1
+// replaced it with an HTML ring — `<span class="…spinner" data-state="ongoing">`
+// wrapping `spinnerTrack` / `spinnerRotor` / `spinnerClip` / `spinnerArc` spans,
+// painted with `border: … solid currentColor` (`StateDot.tsx` / `StateDot.module.css`,
+// and its own rule still sets `color: var(--dsw-alias-label-tertiary)` once on the
+// root). Re-pointing `color` recolours ring and arc on both markups, so this sheet
+// keeps doing exactly one thing — no `border`, no `stroke-width`, no animation:
+// DSH keeps owning the geometry.
 //
 // The ink is the palette *text* green `green` — the same colour as the running
 // title's resting green (`src/running-title.js`) and the workspace folder names
@@ -52,12 +52,15 @@ import { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } from './css-ut
 import { RUNNING_SESSION_ROW } from './running-title.js'
 
 /**
- * The running spinner of an unselected session row: the real `StateDot` markup
- * (`<svg data-state="ongoing">`) inside the row's leading slot. The row anchor
- * is shared with the running-title glare so the title and the ring can never
- * cover different rows.
+ * The running spinner of an unselected session row: whatever element
+ * `StateDot(state="ongoing")` renders inside the row's leading slot — the
+ * `<svg data-state="ongoing">` of 0.2.x and the `<span … data-state="ongoing">`
+ * ring of 0.3.0-rc.1 both match, so the qualifier is the data attribute only
+ * (2026-12-13: the old `svg[…]` selector went dead on rc.1 and the ring stayed
+ * neutral grey). The row anchor is shared with the running-title glare so the
+ * title and the ring can never cover different rows.
  */
-export const RUNNING_SPINNER = `${RUNNING_SESSION_ROW} svg[data-state="ongoing"]`
+export const RUNNING_SPINNER = `${RUNNING_SESSION_ROW} [data-state="ongoing"]`
 
 /** One rule per scheme: a single `color` declaration (the ink is strength-invariant). */
 export const RUNNING_SPINNER_RULES_PER_SCHEME = 1

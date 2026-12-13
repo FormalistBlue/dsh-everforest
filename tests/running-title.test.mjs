@@ -9,6 +9,7 @@ import { tokensFor } from '../src/tokens.js'
 import {
   RUNNING_SESSION_ROW,
   RUNNING_SESSION_TITLE,
+  RUNNING_SESSION_TITLE_INK,
   RUNNING_TITLE_CYCLE_MS,
   RUNNING_TITLE_DARK_BAND_CONTRAST,
   RUNNING_TITLE_DARK_LIFT,
@@ -189,6 +190,7 @@ test('the sheet emits scheme variables, three shared rules and one keyframes blo
   assert.equal(RUNNING_SESSION_ROW,
     '[role="treeitem"][data-row-key^="session:"]:has([data-state="ongoing"]):not([aria-selected="true"])')
   assert.equal(RUNNING_SESSION_TITLE, `${RUNNING_SESSION_ROW} > span[class*="title"]`)
+  assert.equal(RUNNING_SESSION_TITLE_INK, `${RUNNING_SESSION_TITLE} > [class*="travel"]`)
   for (const scheme of SCHEMES) {
     const scope = schemeScope(scheme)
     const vars = rules.find((entry) => entry.startsWith(`${scope} {`))
@@ -198,12 +200,15 @@ test('the sheet emits scheme variables, three shared rules and one keyframes blo
     assert.ok(vars.includes(`--everforest-running-title-band: ${band};`), `${scheme}: band var`)
   }
   const selector = `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`
-  const fallback = rules.find((entry) => entry.startsWith(`${selector} {`))
+  const inkSelector = `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE_INK}`
+  const fallback = rules.find((entry) => entry.startsWith(`${selector},`))
   assert.ok(fallback, 'missing fallback rule')
+  assert.ok(fallback.includes(inkSelector), 'the fallback must cover the marquee ink span too')
   assert.ok(fallback.includes('color: var(--everforest-running-title-rest);'))
   assert.ok(!fallback.includes('transparent'))
   const glare = rules.find((entry) => entry.startsWith('@supports (') && entry.includes(selector))
   assert.ok(glare, 'missing glare rule')
+  assert.ok(glare.includes(inkSelector), 'the glare must be clipped on the marquee ink span too')
   assert.ok(glare.includes('color: transparent'))
   assert.ok(glare.includes('background-image: linear-gradient(100deg, var(--everforest-running-title-rest) 0%'))
   assert.ok(glare.includes('var(--everforest-running-title-band)'))
@@ -213,6 +218,7 @@ test('the sheet emits scheme variables, three shared rules and one keyframes blo
   assert.ok(glare.includes(`animation: ${RUNNING_TITLE_KEYFRAMES} ${RUNNING_TITLE_CYCLE_MS}ms linear infinite`))
   const still = rules.find((entry) => entry.startsWith('@media (prefers-reduced-motion: reduce)') && entry.includes(selector))
   assert.ok(still, 'missing reduced-motion rule')
+  assert.ok(still.includes(inkSelector), 'reduced motion must reset the marquee ink span too')
   assert.ok(still.includes('color: var(--everforest-running-title-rest);'))
   assert.ok(still.includes('background-image: none'))
   assert.ok(still.includes('animation: none'))

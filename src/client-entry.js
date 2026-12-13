@@ -87,6 +87,7 @@ import { turnRailStyles } from './turn-rail.js'
 import { questionChoiceStyles } from './question-choices.js'
 import { formCheckboxStyles } from './form-checkbox.js'
 import { hoverCardStyles } from './hover-card.js'
+import { timelinePanelStyles } from './timeline-panel.js'
 import { createSettingsNavIcon, NAV_ICON_SLOT } from './nav-icon.js'
 import { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } from './tokens.js'
 import { readState, readStoredState, STORAGE_KEY, writeState } from './state.js'
@@ -461,6 +462,7 @@ export function apply(ctx) {
     [PACKAGE_ID + '/question-choices', questionChoiceStyles, 'everforest: question choices'],
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
+    [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)

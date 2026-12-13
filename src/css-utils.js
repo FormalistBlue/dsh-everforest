@@ -38,6 +38,7 @@ export const DSH_ANCHORS = Object.freeze({
   projectText: '[class*="projectText"]',
   folderActive: '[class*="folderActive"]',
   sessionTitle: 'span[class*="title"]',
+  marqueeTravel: '[class*="travel"]',
   hoverContent: '[class*="hoverContent"]',
   heroHeadline: '[class*="headline"]',
   heroFishHitbox: '[class*="fishHitbox"]',

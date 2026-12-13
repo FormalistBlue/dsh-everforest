@@ -750,7 +750,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   // (2026-11-18 request) and leaves the selected row to the accent band.
   const runningSpinnerStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/running-spinner')
   assert.equal(runningSpinnerStylesheets.length, 1, 'running-spinner stylesheet was not injected')
-  assert.ok(runningSpinnerStylesheets[0].textContent.includes('svg[data-state="ongoing"]'))
+  assert.ok(runningSpinnerStylesheets[0].textContent.includes('[data-state="ongoing"]'))
   assert.ok(runningSpinnerStylesheets[0].textContent.includes(':not([aria-selected="true"])'))
   assert.ok(runningSpinnerStylesheets[0].textContent.includes('color: #A7C080'))
   assert.ok(runningSpinnerStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
@@ -878,6 +878,16 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(hoverCardStylesheets[0].textContent.includes('var(--dsw-alias-border-l4)'))
   assert.ok(hoverCardStylesheets[0].textContent.includes('var(--dsw-shadow-lv3'))
 
+  // The always-on timeline-panel accents (0.3.0-rc.1's 「时间线」 sidebar): the
+  // panel's own text / line / focus accent and its level-0 marker are re-pointed
+  // inside the panel roots only, so markdown and file links keep the blue ink.
+  const timelinePanelStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/timeline-panel')
+  assert.equal(timelinePanelStylesheets.length, 1, 'timeline-panel stylesheet was not injected')
+  assert.ok(timelinePanelStylesheets[0].textContent.includes('.dsh-timeline'))
+  assert.ok(timelinePanelStylesheets[0].textContent.includes('.timeline-dock'))
+  assert.ok(timelinePanelStylesheets[0].textContent.includes('--dsw-alias-link: #8DA101'))
+  assert.ok(timelinePanelStylesheets[0].textContent.includes('--dsw-alias-chart-messages: #93B259'))
+
   // The table column-resize stylesheet and its DOM interaction are mounted with
   // the token layer, not with the Settings UI.
   const tableResizeStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize')
@@ -929,6 +939,10 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
     effectLabels.includes('everforest: hover card rim'),
     'the hover-card rim stylesheet must be mounted with the token layer'
   )
+  assert.ok(
+    effectLabels.includes('everforest: timeline panel accent'),
+    'the timeline-panel accent stylesheet must be mounted with the token layer'
+  )
 
   // Locale dictionaries, page stylesheet, Settings page registration.
   assert.equal(recorded.localeRegistrations.length, 1)
@@ -938,7 +952,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
-  assert.equal(styleTags.length, 20, 'exactly twenty <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + turn rail + question choices + form checkbox + hover card + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
+  assert.equal(styleTags.length, 21, 'exactly twenty-one <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + turn rail + question choices + form checkbox + hover card + timeline panel + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
   assert.equal(recorded.slotRegistrations.length, 2)
   const settingsRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settingsRegistration, 'the Settings page was not registered')
@@ -1094,7 +1108,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 0)
-  assert.equal(styleTags.length, 19)
+  assert.equal(styleTags.length, 20)
   assert.equal(recorded.injectCalls.length, 2)
   assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['configForms'])
   assert.equal(recorded.injectCalls[0].delivered, true)
@@ -1107,7 +1121,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(recorded.slotRegistrations[1].options.name, 'settings.section.icon')
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.equal(styleTags.length, 20)
+  assert.equal(styleTags.length, 21)
 
   // Releasing again must not double-register (the router is idempotent).
   harness.releaseUiServices()
@@ -1679,7 +1693,7 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 1)
-  assert.equal(styleTags.length, 20)
+  assert.equal(styleTags.length, 21)
   assert.equal(warnings.length, 1)
   assert.match(warnings[0], /settings UI setup failed/)
 
@@ -2180,4 +2194,3 @@ test('the OS-flip wrapper leaves every other theme publish on the instant path',
     harness.disposeAll()
   }
 })
-

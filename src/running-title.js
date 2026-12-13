@@ -49,6 +49,20 @@
 // `[data-state="ongoing"]` (the real StateDot markup), `aria-selected`, and the
 // title's CSS-module local name `title` on a direct child of the row — never the
 // hashed prefix.
+//
+// 2026-12-13 rc.1 fix (user: 「切换到其他对话，再hover正在进行中的对话，颜色显示不对」):
+// 0.3.0-rc.1 moved the title text one level down into ui-primitives' `MarqueeText`
+// — `<span class="…text …title"><span class="…travel">text</span></span>` — and
+// marquees it on hover by animating `transform: translateX()` on that inner span
+// (`Marquee.module.css`: `.text[data-marquee] > .travel { animation: dsh-marquee-travel }`,
+// triggered by `useHoverMarquee` in `Rows.tsx`). A transformed child paints in its
+// own layer, so it no longer participates in the parent's text-clip mask: the
+// cell's `background-clip: text` background got clipped to nothing and the title
+// went completely transparent the moment the pointer entered the row — a bare
+// canvas-coloured stripe where the marquee row used to be. The glare is therefore
+// now painted on the ink layer as well (`RUNNING_SESSION_TITLE_INK`); hosts that
+// predate the marquee span simply do not match the second selector and keep the
+// old cell-only paint.
 
 import { DEFAULT_STATE, resolvePalette } from './palette.js'
 import { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } from './css-utils.js'
@@ -65,6 +79,14 @@ export const RUNNING_SESSION_ROW =
  * and the search rows' `searchResultTitle` are not children of a session row).
  */
 export const RUNNING_SESSION_TITLE = `${RUNNING_SESSION_ROW} > ${DSH_ANCHORS.sessionTitle}`
+
+/**
+ * The inline span that actually holds the glyphs on 0.3.0-rc.1+ (`MarqueeText`'s
+ * `travel` span, the one the hover marquee translates). Painting the glare here
+ * as well keeps the text visible while it travels; on 0.2.x the selector matches
+ * nothing and the cell rule alone is the whole effect.
+ */
+export const RUNNING_SESSION_TITLE_INK = `${RUNNING_SESSION_TITLE} > ${DSH_ANCHORS.marqueeTravel}`
 
 /** One full glare cycle: a 1.08s sweep followed by a 1.32s rest. */
 export const RUNNING_TITLE_CYCLE_MS = 2400
@@ -152,10 +174,17 @@ const BAND_VAR = '--everforest-running-title-band'
  *   1. the resting green on the title (also the no-`background-clip` fallback);
  *   2. the glare itself, emitted only where text clipping exists;
  *   3. the reduced-motion opt-out back to the resting green.
+ *
+ * Every rule targets the title cell **and** the inline ink span, because
+ * 0.3.0-rc.1's hover marquee transforms the latter (see the header note): the
+ * clip has to live on the layer that carries the glyphs while they travel.
  * @returns {string[]}
  */
 function runningTitleSharedRules () {
-  const title = `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`
+  const title = [
+    `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`,
+    `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE_INK}`,
+  ].join(',\n')
   const gradient = `linear-gradient(100deg, var(${REST_VAR}) 0%, var(${REST_VAR}) 36%, var(${BAND_VAR}) 44%, var(${BAND_VAR}) 54%, var(${REST_VAR}) 62%, var(${REST_VAR}) 100%)`
   return [
     `${title} {\n  color: var(${REST_VAR});\n}`,

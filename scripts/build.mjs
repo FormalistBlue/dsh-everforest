@@ -60,6 +60,7 @@ const SOURCES = [
   'turn-rail.js',
   'question-choices.js',
   'form-checkbox.js',
+  'timeline-panel.js',
   'hero-title.js',
   'ui-accents.js',
   'plugin-update.js',

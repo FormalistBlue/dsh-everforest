@@ -19,10 +19,13 @@
 - 深色问答回复卡改为冰川青蓝纸片，问题冰白、回答草甸绿
 - 适配 DSH 0.3.0-rc
 - 外观选中色块改用主题绿描边
+- 时间线面板的强调色改用主题绿
 
 ### Fixed
 
 - 权限确认勾选框不再出现双勾
+- 运行中对话的标题在鼠标移入时不再消失
+- 运行中对话的转圈图标恢复主题绿
 
 ---
 
@@ -34,10 +37,13 @@
 - Dark-mode answered question cards use a glacier-blue paper with ice-white questions and meadow-green answers
 - Support DSH 0.3.0-rc
 - The selected appearance cube uses the theme green outline
+- The timeline panel accents use the theme green
 
 ### Fixed
 
 - The permission confirmation checkbox no longer shows a double tick
+- Running conversation titles stay visible when the pointer enters the row
+- The running conversation spinner is green again
 
 ## [1.7.3] - 2026-12-02
 

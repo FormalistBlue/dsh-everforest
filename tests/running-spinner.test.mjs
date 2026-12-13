@@ -131,11 +131,14 @@ test('the sheet emits one colour-only rule per scheme', () => {
 test('the anchor is the running row of the title glare, selected rows excluded', () => {
   assert.equal(RUNNING_SESSION_ROW,
     '[role="treeitem"][data-row-key^="session:"]:has([data-state="ongoing"]):not([aria-selected="true"])')
-  assert.equal(RUNNING_SPINNER, `${RUNNING_SESSION_ROW} svg[data-state="ongoing"]`)
+  // 0.3.0-rc.1 replaced the `<svg data-state="ongoing">` ring with a
+  // `<span … data-state="ongoing">`; the data attribute is the contract, the
+  // element name is not.
+  assert.equal(RUNNING_SPINNER, `${RUNNING_SESSION_ROW} [data-state="ongoing"]`)
   const css = runningSpinnerStyles()
   assert.ok(css.includes(':has([data-state="ongoing"])'))
   assert.ok(css.includes(':not([aria-selected="true"])'), 'the selected row must keep the band ink')
-  assert.ok(css.includes('svg[data-state="ongoing"]'), 'the real StateDot markup is the hook')
+  assert.ok(css.includes('[data-state="ongoing"]'), 'the real StateDot markup is the hook')
   // Semantic dots never match: only the `ongoing` state is inked here.
   for (const state of ['warning', 'done', 'error']) {
     assert.ok(!css.includes(`data-state="${state}"`), `the sheet must not touch the ${state} dot`)

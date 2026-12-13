@@ -854,14 +854,15 @@ DSH Desktop 已升级到 `0.2.2-rc.3`（`window.__DSH_BOOT__.release.version` = 
 - **真机复核**：Desktop（0.2.2-rc.3）16 张常驻样式表挂载（设置页未打开，其样式表按需挂载，全部生效共 17 张），`window.__EVERFOREST_BOOT__ = { version: 1, light: 'hard', dark: 'soft' }`，聊天气泡实测 `#93B259` + `#FFFBEF`，token 覆盖层生效。
 - **升级影响**：`engines.dsh` 不变（`>=0.2.1-rc.2 <0.3.0-0` 覆盖 rc.3）；旧宿主仍可用，新锚点命不中时只是没有对应样式。
 
-### 2026-12-13 0.3.0-rc.1 复核（token 247 + 三处新界面适配 + 复选框单勾）
+### 2026-12-13 0.3.0-rc.1 复核（token 247 + 三处新界面适配 + 复选框单勾；同日晚补记时间线与两处标记漂移，见 §60）
 
 DSH Desktop 已从 0.2.2-rc.5 跨到 **0.3.0-rc.1**（`cordis_inspect` 的 Host `Runtime.getVersion` = `0.3.0-rc.1`；`app.asar` 内全部 `@deepseek-ai/*` 包均为 rc.1，共 390 个，含 src/）。这是 0.2.x → 0.3.0 的 minor 升级，客户端架构换了一代，但主题层没有破坏性变更。逐项结论：
 
 - **契约变化只有 token 计数**：颜色 token **244 → 247**（82 static + 141 alias + 13 specific + 11 shiki，+3 / −0 / 改值 0），新增 `--dsw-alias-appearance-selected-fill/-border` 与 `--dsw-alias-bg-presentation-stage`。三条按继承会落到「选中与未选中同色」（1.00）和浅色档中灰舞台（`#5c6a72`），因此按 §4 的 2026-12-13 修正显式接管（选中描边 = 强调绿，舞台 = `#1E2326`）。`reference/token-inventory.*` 用 rc.1 产物重新生成（SHA-256 `5d34c3bd…`），`reference/contrast.md` 覆盖 240 个 token。
 - **CSS 投递机制换代（对第三方插件是加法式）**：rc.1 的 Web 前端从「单 bundle + 静态 CSS」改为「按包 `lib/client.js` + `meta().stylesheets` 资源表」，由 `dsh-client-ui-renderer` 的 `DocumentStyles` 统一安装（`<style data-plugin data-path>`），前端外壳 CSS 从 92 KB 降到 4.2 KB。第三方插件的 `document.head.appendChild(<style>)` **仍受支持**（`meta` 可选、渲染器只管理自有节点、`__unstable_enable_client_isolation` 默认关闭且只作用于 `meta.stylesheets`），本插件 6~17 张手挂样式表的路径不变；唯一机制风险是 DSH 主题 8 张表的安装时机从「各模块激活时」变为「全部插件 apply 之后」，等特异性规则的层叠顺序反转 —— token 覆盖走 `body` 内联不受影响，元素规则以真机取色复核（见下）。
 - **渲染锚点全部存活**：`src/css-utils.js` 的 26 个 `DSH_ANCHORS`、内联 `data-*` 契约（`data-chat-node-key` / `data-question-key` / `data-question-reply` / `data-option-row` / `data-conversation-scroll` / `data-shortcut-modal="settings"` / `data-row-key` / `data-plugin-update` / `data-market-entry` 等）与 24 个 `[class*="…"]` 片段在 rc.1 全部命中；CSS-module 生成格式仍是 `Hash_localName`，部分组件迁入新包 `dsh-client-ui-primitives` 后哈希前缀变了，但插件从不钉前缀。新增的 slot root（`[data-slot-factory]` / `[data-slot-item]` / `[data-slot-children]`）统一 `display:contents`，逐条核对的 7 条直接子 / 兄弟链（更新弹窗、`tableScroll > table`、市场卡片、会话行标题、选中行 span、悬停卡 `:has()`）**无一被插层**。
-- **唯一语义破点：共享 `Checkbox` 改自绘**（0.3.0-rc.1 起 `appearance:none` + `<span class="_mark">` 里的 12px SVG 勾）。插件 `src/form-checkbox.js` 自绘的 `::after` 与它叠成双勾，且插件的 `appearance:none` 会盖掉 DSH 的 `@media (forced-colors: active)` 原生回退。已改为隐藏 `_mark`（用多一个属性选择器提升特异性，不用 `!important`）、保留自有单勾，并在 `forced-colors` 下把自己切回 `appearance:auto` 且隐藏自绘勾；0.2.x 宿主没有 `_mark` 时行为不变。
+- **语义破点一：共享 `Checkbox` 改自绘**（0.3.0-rc.1 起 `appearance:none` + `<span class="_mark">` 里的 12px SVG 勾）。插件 `src/form-checkbox.js` 自绘的 `::after` 与它叠成双勾，且插件的 `appearance:none` 会盖掉 DSH 的 `@media (forced-colors: active)` 原生回退。已改为隐藏 `_mark`（用多一个属性选择器提升特异性，不用 `!important`）、保留自有单勾，并在 `forced-colors` 下把自己切回 `appearance:auto` 且隐藏自绘勾；0.2.x 宿主没有 `_mark` 时行为不变。
+- **语义破点二 / 三：真机复核补记（同日晚）**——本轮初版只核对了「类片段存活」，漏掉两处**标记形态**变更，由用户的两张真机截图暴露，见 §60：① 会话标题改为 `MarqueeText`、hover 时给内层 span 加 `transform`，把 §42 打在标题单元上的 `background-clip: text` 扫光裁成空，标题在 hover 时整块透明；② 运行中状态环从 `<svg data-state="ongoing">` 改成 `<span data-state="ongoing">`，§49 的 `svg[…]` 选择器落空、环退回中性灰。同时新增的 `dsh-timeline` 面板用 `--dsw-alias-link` 与 `--dsw-alias-chart-messages` 两个 token 画强调（本主题都解析成蓝），已按 §60 在面板作用域内改指主题绿。教训：升级复核要看**元素类型 / 属性**而不只是类名片段，动画类改写（marquee、transform）会改变 CSS 的裁切 / 层叠语义。
 - **新界面盘点**：Client 包 70 → 85（+17 / −2）。其中 `ui-primitives` / `ui-slots` / `ui-dockkit` / `ui-react` 只是从静态链接改为 `immediately` 动态包（不是新 UI）；真正的**新界面 8 个**（连接器、连接器账号徽标、执行主机、Office 只读预览、朗读、会话面板、远程连接设置、slots 检查器）里 **7 个 100% 走 `--dsw-*`**，自动跟随主题；唯一例外是 `dsh-client-remote-connection` 的**匿名登录 / 配对页**（独立文档、25 处写死 `light-dark(#…)`、不加载 Client boot），主题 Client 半部够不到，属 DSH 自身登录墙，记为**接受边界**。删除的 `ui-settings-plugins` / `ui-settings-plugin-inventory` 已并入 `ui-plugin-manager`（`settings.section.view` Factory），插件对这两页没有任何选择器假设。
 - **官方升级指南已读**：rc.1 把 `docs/upgrade-guide/` 打进 npm 包与 Desktop asar（`dsh/node_modules/@deepseek-ai/dsh/docs/`，不是 `dsh/docs/`），rc.5 → rc.1 跨 6 个版本目录共 **92 条**。与主题强相关的 12 条逐条核对：React 19（插件只用 `createElement`/`useState`/`useEffect`/`useRef`/`useSyncExternalStore`，不受影响）、新增 `useTheme` 标准 prop（插件是主题提供方，不注入私有主题源）、三种 slot DOM root（无插层）、`contextMenu.button`/`hero.brand.mark` 去 `className`（插件不用）、通用设置行 slot 迁移（插件用自己的 `settings.section`）、面板 indicator 插槽移除、chat node `usePresentation`、`ui-rewind` 移除、`ctx.emit` 错误聚合 —— **0 条造成主题失效**。
 - **加载契约 / 清单 / API 未变**：`window.__ModuleLoader__.load({id, factory})` 旧写法有效（新增可选 `deps/meta/provides`）；`dsh.client.platform: "web"` 仍是必需值，`dsh.client.inject` 仍是裸包名（不能带 `/client`，缺失名静默忽略），现有 `ui-theme / locale / ui-settings` 三行有效；`manifestVersion: 1` 运行期不校验；`cordis.patch.yml` 的 `insert / id / name` 语义未变（`id: everforest` 仍是 settings 命名空间）；`settings.configure({auto:false}, ctx.fiber)`、`webserver/index-inject` 行形状、`ctx.theme`（overrideTokens / getTheme / setTheme / theme/change）、`configForms`、`slots`、`locale` 在两版逐字节 / 语义一致。rc.1 的 `require` 静态基线变化（`react` 改由 `dsh-client-ui-react` 行提供）不影响默认组合。
@@ -3418,6 +3419,53 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 
 - 方案 C 的深色取值是**钉住的评审值**，调色板若大改，卡面不会自动跟着移动；这是为「忠实于用户看过并选中的效果」做的取舍，由 G29 反向校验、测试钉住六档实测值，改色必须同时改表。
 - 深色只有问答气泡换外框，所以同一屏里普通用户气泡是亮绿、问答气泡是暗苔绿；这是方案 C demo 的构图（外框降噪让蓝卡成为焦点），不是漏改。若以后想统一，需要把整个用户气泡层一起换色并重跑 G7b / G23。
+
+## 60. 2026-12-13 rc.1 真机复核：时间线面板改主题绿 + 运行中会话的两处标记漂移
+
+> 触发：§12 的 0.3.0-rc.1 复核收尾后，用户贴了两张真机截图（「时间线」侧边栏的「报告」标签与层级顶栏被红框圈出；暗色档会话列表里一条被 hover 的运行中对话），原话：「这个问题你看漏了，切换到其他对话，再hover正在进行中的对话，颜色显示不对。」「新增的时间线侧边栏，这些蓝色应该改成主题绿色。」两处都复现、都定位到根因，代码级证据见下。
+
+### 60.1 时间线面板的两个蓝：`dsh-timeline` 自己的两个 token
+
+- 0.3.0-rc.1 新增插件 `dsh-timeline`（「时间线」右侧边栏，`src/client/timeline.css`，全局类名不哈希）。它自带的强调色只走两个变量，而这两个变量在本主题里都解析成蓝色：
+  1. `--dsw-alias-link` —— 选中的标签 `.timeline-tabs > button[aria-selected=true] { color }` 与它的 2px 下划线（`::after` 画 `currentColor`）、「现在」刻度线 / 文本（`.timeline-now`）、按下的播放按钮（`.timeline-task-action[aria-pressed=true]`）、`add-level` 的 hover，以及它自己画的每个焦点环（`outline: 2px solid var(--dsw-alias-link)`）。本主题的 `--dsw-alias-link` 是调色板蓝（`fg.blue`，`#3A94C5` / `#7FBBB3`），也就是正文 / markdown 链接用的那支墨。
+  2. `--dsw-alias-chart-messages` —— 报告的**层级 0** 标记（`.dsh-timeline [data-level="0"] { --timeline-level }`），落到批复页的 3px 顶栏（`.timeline-summary:has(.timeline-detail-header) { border-top: 3px solid var(--timeline-level) }`）、层级圆点与带底色的报告链接。DSH 把它映射到 `--dsw-static-blue-450`，本主题的静态阶再把它解析成同一支蓝（浅色档 `#3C95C5`）。截图里那根蓝条就是它：标题写「层级 1」= `report.level + 1`，`data-level` 实际是 0。
+- 两个取色与真机截图逐位吻合（截图标签 `#3A94C5`、顶栏 `#3C95C5`）；用真样式表 + 插件 token 叠层搭的 harness 读计算值也一致：`data-level=0` 的 `border-top-color: rgb(60, 149, 197)`。
+- 只改**面板作用域内的变量**，不重指全局 `--dsw-alias-link`：那支蓝是正文与文件链接的既定墨色，全局改绿会连带改掉 markdown 链接。新 sheet `src/timeline-panel.js` 在 `schemeScope` 后面挂 `.dsh-timeline` / `.timeline-dock` 两个根（`timeline-dock` 是输入框上方那条进度坞，同一套 token），只写两行自定义属性，规则、焦点环、`color-mix()` 派生全部自动跟随。
+
+### 60.2 时间线面板的取值与对比度
+
+| 变体 | `--dsw-alias-link`（文字 / 线 / 焦点环） | 对画布 | `--dsw-alias-chart-messages`（层级 0） | 对画布 |
+|---|---|---:|---|---:|
+| light·hard / medium / soft | `#8DA101` | 2.81 / 2.69 / 2.42 | `#93B259` | 2.32 / 2.22 / 2.00 |
+| dark·hard / medium / soft | `#A7C080` | 6.88 / 6.23 / 5.62 | `#A7C080` | 6.88 / 6.23 / 5.62 |
+
+- 文字侧取**调色板文字绿** `fg.green`：它与侧栏目录名、运行中标题、转圈图标同一支绿（§42 / §49 / 2026-11-08 的目录名评审），浅色档 2.42–2.81:1 是这套浅色调色板的既有取舍（§2h 的 G18 已按 2.3 钉住），深色档是 5.62–6.88:1 的 AA 对。
+- 层级 0 取**交互强调绿** `statusline1`（`#93B259` / `#A7C080`）：层级 1 走 `--dsw-alias-state-success-primary`，本主题已经是文字绿 `#8DA101`，层级 0 若也取文字绿两级就同色；浅色档因此多一支绿。深色档两档同为 `#A7C080`（上游深色只有一支绿），测试显式钉住这条差异。
+- 焦点环跟着变量走：`outline-color` 由 `focus.css` 的 `:focus-visible` 定义，timeline.css 自己的 `outline: 2px solid var(--dsw-alias-link)` 也会读到新值，所以面板内不再有蓝环。
+
+### 60.3 运行中会话：标题在 hover 时整块消失
+
+- 现象：暗色档里把鼠标移到「进行中」的会话行上，标题（绿字 + 扫光）整个不见了，只剩行底色 `#475258` 与左侧转圈、右侧按钮；行底色本身是对的（`--dsw-alias-interactive-bg-hover`，本主题 `alpha(bg4, 0.5)` 叠在侧栏上是 `#475258`，与截图逐位一致）。
+- 根因是 0.3.0-rc.1 把会话标题换成了 `MarqueeText`：`<span class="…text …title"><span class="…travel">文字</span></span>`，并在 hover 时给内层 `travel` 加 `transform: translateX()` 跑马灯（`dsh-client-ui-primitives` 的 `Marquee.module.css` + `Rows.tsx` 的 `useHoverMarquee`）。被 transform 提升成独立图层的子元素不再参与父级的 text-clip 遮罩，而 §42 的扫光是 `color: transparent` + `background-clip: text` 打在**标题单元**上——遮罩被裁成空，字就是透明的。0.2.2-rc.5 的文字直接在该 span 里、伪滚动只改 `scrollLeft`，所以没有这个问题。
+- 修法：把三条共享规则（常亮绿兜底 / `@supports` 扫光 / reduced-motion）的目标从「标题单元」扩成「标题单元 + 内层墨层」：新增 `RUNNING_SESSION_TITLE_INK = ${RUNNING_SESSION_TITLE} > [class*="travel"]`（`DSH_ANCHORS.marqueeTravel`），裁切与渐变同时写在内层，字形移动时自带背景。0.2.x 没有这层 span，第二个选择器不命中，行为与旧版完全一致。
+- 副作用：`background-size: 260% 100%` 现在按**文字宽度**而不是单元格宽度算，可见区内的扫光节奏会略快；这是为「hover 时不消失」付的代价，观感在真机截图上仍是同一条扫光带。
+
+### 60.4 运行中会话：转圈图标的选择器在同一轮里失效
+
+- 同一张截图里环是灰的：0.3.0-rc.1 把 `StateDot(state="ongoing")` 从 `<svg data-state="ongoing">`（两支 `stroke: currentColor` 的圆）改成 HTML 环 `<span class="…spinner" data-state="ongoing">`（`spinnerTrack` / `spinnerRotor` / `spinnerClip` / `spinnerArc`，靠 `border: … solid currentColor` 上色）。§49 的选择器 `… svg[data-state="ongoing"]` 于是彻底落空，环一直是 `label-tertiary`（暗色 `#959887`）。
+- 修法：`RUNNING_SPINNER` 去掉 `svg` 限定，改成 `… [data-state="ongoing"]`。两代标记靠同一个 data 属性命中，`color` 一项同时染环与弧，几何仍归 DSH。选中行不受影响（§15 的实色带另有 `[data-state="ongoing"]` 墨色规则，本来就是属性锚点）。
+
+### 60.5 验证
+
+- harness（`.tmp/r2/timeline-harness-light|dark-*.html`：ui-theme 的 `base` / `design-platform` / `focus` 三张真表 + 真 `timeline.css` + 插件 token 叠层 + 新 sheet + 手搭的面板 DOM）逐档读计算值：面板内蓝色元素 0 个；浅色档标签 / 下划线 / now 线 / 按下按钮 `rgb(141, 161, 1)`、层级 0 `rgb(147, 178, 89)`、层级 1 `rgb(141, 161, 1)`；深色档全部 `rgb(167, 192, 128)`。
+- 行 harness（`.tmp/r2/harness/gen-row.mjs`：rc.1 真标记 + 插件**真实**产物 `runningTitleStyles()` / `runningSpinnerStyles()`）逐档量标题区字形像素：修复前 hover 行 **0** 像素（与截图一致），修复后 **551** 像素、主色 `#A7C080`；转圈环在两行都是 `#A7C080`。横向对照：把内层墨层的渐变手动去掉，hover 行又回到 0 像素——机制因此闭合。
+- 门禁：`node --test` 420/420（新增 `tests/timeline-panel.test.mjs` 6 例 + `tests/running-title` 的内层选择器断言 + `tests/running-spinner` / `integration` 的锚点更新）；palette / build / contrast / token-inventory 四项 `--check` 全绿。
+
+### 60.6 边界与观察
+
+- 时间线面板只改这两个 token；`--dsw-alias-trajectory-accent`（蓝色，`dsh-client-ui-trajectory`）与输入框里的上下文构成条（`ContextMeter` 的 `chart-messages` / `chart-tools` / `chart-system` 三段）仍按主题的调色板蓝 / 紫 / 灰显示——它们是**数据可视化**配色，不是一个强调面；用户没提，本轮不动。
+- 会话悬停卡的纸面（`--dsw-alias-hovercard-bg` = `surface(p, 2)`，暗色 `#434F55`）与 hover 行的合成底色 `#475258` 只差 1.03:1，浮卡贴着被 hover 的行弹出时会「融」进去。这是既有取值（§53）与 0.3.0-rc.1 行 hover 的真实值撞车，不是本轮引入；要修需要重新选一档暗色纸面（并重跑 §53 的对比度断言），留作待定项。
+- 匿名登录页仍属接受边界（不加载 Client boot，拿不到 token）。
 - 深色问题的对比（6.13–7.82）高于答案（5.62–7.17）：这是方案 C 的刻意反转，不是层级事故；G29 的深色分支已按此改写并注释。浅色仍是方案 A 的「答案更强」。
 - 胶囊在 hard 档的偏离（`#2A3D48`）是 demo 平铺取值的修正：原值在 `#30444F` 卡上只有 1.03:1，胶囊会消失；修正后 1.11:1，仍低于浅色的 1.31–1.38，属于深色档「胶囊靠字 + 圆角读出来」的既有取舍（§58.6）。
 - 对勾按非文本 3:1 而不是 4.5:1：它是 `dd::before` 的装饰字符，真正的语义在答案文字里；若以后把对勾换成承载信息的图标，需要把门槛抬到 4.5 并调整 `#C7E29E` 或圆底色。
