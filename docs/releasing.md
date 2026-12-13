@@ -149,6 +149,16 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 > - **registry 传播**：publish run 成功后约 2 分钟，`registry.npmjs.org/dsh-everforest/1.7.3` 与 tarball 才 200（此前版本端点也 404，不只是 tarball）；`registry.npmmirror.com` 同步更慢，复核用 npmjs.org 并加 `?cb=…`。workflow 的「Verify published version」步骤发布瞬间读到的是 1.7.2（CDN 缓存），以 run 日志里的 `+ dsh-everforest@1.7.3` 与 `dist.shasum` 为准。
 > - **2026-12-02 已发布**：tag `v1.7.3`（commit `d9a68d8`）→ publish run `46915308017` → npm `latest` = `1.7.3`（`dist.shasum` `c81cb182506386bdb93265c070da14d74c63338f`，SLSA provenance v1，transparency log index `4218346587`），GitHub Release `v1.7.3` 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.7.3>，正文取自 CHANGELOG 1.7.3 小节，593 字节）；verify run `46915307790` 在 Linux / Windows × Node 20/22/24 全绿。
 
+> **1.7.5 发布注意（已发布，2026-12-13）**
+>
+> - **只改 Client 半部，升级不需要重启 DSH**：本版把两批已入库未发的 Client 侧改动一起发出——① DSH 0.3.0-rc 适配（token 契约 247、外观选中态与放映舞台三条新 token、复选框单勾、token 清单与对比度报告重生成、rc.1 资源表解码）；② 时间线面板强调色改主题绿（新增常驻样式表 `src/timeline-panel.js`，只在 `.dsh-timeline` / `.timeline-dock` 作用域内重指 `--dsw-alias-link` 与 `--dsw-alias-chart-messages`）、运行中会话标题在 hover 跑马灯下不再消失（扫光改写到 `MarqueeText` 内层墨层）、运行中状态环改按 `[data-state="ongoing"]` 命中（rc.1 的 `<svg>` 换成 `<span>` 后旧选择器落空、环退回灰色）。Host 半部（`index.js` / `src/host-config.js`）与 `Config` schema 未变，刷新页面即可（HMR 会热替换 `client.js`）。
+> - **升级版本必须重建 `client.js`**：`scripts/build.mjs` 把 `package.json#version` 写进 `client.js` 第一行注释；只改版本号不重建会让 `build.mjs -C` 判陈旧、`npm run check` 失败（本次已在发布提交 `306b010` 里重建，189,101 字节 / 5,583 行）。
+> - **token / API 契约**：颜色 token 由 244 变为 **247**（82 static + 141 alias + 13 specific + 11 shiki，+3 / −0 / 改值 0），三条新 token 已显式接管（外观选中填充 / 描边、放映舞台固定 `#1E2326`）；`engines.dsh` 仍是 `>=0.2.1-rc.2`（不设上限），2026-12-13 复核 0.3.0-rc.1 满足该下限、未抬高下限。插件 API / 加载契约 / profile patch 语义均未变。
+> - **1.7.4 未发布**：0.3.0-rc 适配完成后用户要求直接发 1.7.5（补丁版本，用过的版本号不回收，同 1.7.1 → 1.7.2 的先例）。
+> - **验收口径**：`node --test` **420/420**（新增 `tests/timeline-panel.test.mjs` 6 例）；palette / build / contrast / token-inventory 四项 `--check` 全绿；`release-notes --version 1.7.5 --check` 1,025 字节（中文 + English 合计），远低于市场 4096 字符截断线；`npm pack --dry-run` 16 个文件（86.3 kB packed，324.9 kB unpacked），`src/` 下仍只有白名单的 5 个运行期文件（`timeline-panel.js` 已打进 `client.js`，不进 tarball）。
+> - **真机复核**：0.3.0-rc.1 桌面取色画布 `#FFFBEF` / 侧栏 `#F9F6E6` / 选中行 `#93B259` / 正文 `#5C6A72`（light·hard）；两处 Bug 的根因与修法见 [design.md](design.md) §60，复现与验收 harness 在 `.tmp/r2/`（本地留档、不入库）。
+> - **2026-12-13 已发布**：tag `v1.7.5`（commit `306b010`）→ publish run `49080519172` → npm `latest` = `1.7.5`（`dist.shasum` `04eb58b0ea97c6dfc939fbee9870cf83f46f0982`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4373227229`），GitHub Release `v1.7.5` 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.7.5>，正文取自 CHANGELOG 1.7.5 小节，1,025 字节）；verify run `49080519240` 在 Linux / Windows × Node 20/22/24 全绿。发布瞬间 packument 仍返回 1.7.3（CDN 缓存），用 `registry.npmjs.org/dsh-everforest/1.7.5?cb=…` 复核已 200、`dist-tags` 已是 `latest: 1.7.5`。市场「更新内容」按 §5 的链路每天探测一次，冷静期同前（发布后 24 小时内市场可能仍装 1.7.3）。
+
 ## 0. 发布前必须确认
 
 - npm 账号已注册并**验证邮箱**；为账号启用 **2FA**（发布时要求 OTP 或使用自动化 token）。
@@ -429,4 +439,3 @@ description:
 - 刚发 npm 版本 24 小时内，pnpm 的 `minimumReleaseAge` 会让市场静默装到上一个成熟版本——上架时先发最终版并过一个冷静期（2026-10-19 上架时的经验，仍适用）；
 - 市场更新弹窗的「更新内容」= **最新 GitHub Release 的正文**（每日探测、只取前 4096 个字符、跳过 prerelease），也就是 `CHANGELOG.md` 对应小节；发版时漏写小节会先被 publish 门禁拦下（§4 / §5）；
 - `engines.dsh`（当前 `>=0.2.1-rc.2`，不设上限）决定市场卡片的“宿主要求”与兼容过滤：低于它的用户可能被隐藏，放宽下限前需在旧宿主验证 token 覆盖；0.2.1-rc.3 / rc.5、0.2.2-rc.1 / rc.2 / rc.3 与 0.3.0-rc.1 均已满足该下限（2026-10-24 / 2026-10-30 / 2026-11-06 / 2026-11-13 / 2026-11-15 / 2026-12-13 复核），不抬高下限以免隐藏仍用 rc.2 的用户。0.3.0-rc.1 复核结论：token 契约扩到 247、CSS 投递改为按包资源表，主题功能不受影响（design.md §12）；后续 0.3.x 升级仍逐版本复核，2026-11-18 起不再预先封版。
-
