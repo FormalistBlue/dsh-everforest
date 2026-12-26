@@ -621,6 +621,21 @@ test('the removed explanatory copy is gone from the page', () => {
   assert.equal(findAll(header, (node) => node.type === 'p').length, 0)
 })
 
+test('the embedded settings page omits its own heading for the plugin detail page', () => {
+  const { tree } = renderPage({ props: { embedded: true } })
+  // The plugin detail hero already draws the package title; a second
+  // "Everforest" h2 immediately below it would duplicate that heading.
+  assert.equal(findOne(tree, byClass('everforest-header')), undefined)
+  assert.equal(findOne(tree, byClass('everforest-title')), undefined)
+  assert.equal(findAll(tree, isCard).length, 6)
+  assert.equal(findAll(tree, isAppearanceOption).length, 3)
+
+  // The Settings-section page keeps its heading: that shell has no hero title.
+  const { tree: standalone } = renderPage()
+  assert.ok(findOne(standalone, byClass('everforest-header')))
+  assert.ok(findOne(standalone, byClass('everforest-title')))
+})
+
 test('color mode has no control on the page any more (shipped default since 2026-10-24)', () => {
   const { tree } = renderPage()
   // No section, heading, switch, chip preview or copy for the mode.

@@ -458,7 +458,7 @@ function renderMarkdown(inventory) {
     '# DSH token inventory',
     '',
     '> 由 `node scripts/extract-theme-tokens.mjs --from <ui-theme/lib/client.js>` 生成，请勿手改。',
-    '> 对应：DSH 0.3.0-rc.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247，见 §12）。',
+    '> 对应：DSH 0.4.0-alpha.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247；2026-12-26 0.4.0-alpha.1 复核仍为 247，见 §12）。',
     '',
     `来源：\`${SOURCE_LABEL}\`；提取内容 SHA-256 \`${inventoryDigest(inventory)}\`。`,
     '该指纹与 `--from` 的绝对路径无关，因此任意路径下的同版本文件都可复现 `--check`。',

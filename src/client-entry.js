@@ -9,7 +9,9 @@
  *    so DSH's own Appearance switch (light / dark / system) keeps working;
  *  - the Settings page (`settings.section`) with the palette pickers and the
  *    Appearance control (`follow system` / `dark` / `light`, which writes the
- *    same global preference as DSH's own Appearance switch);
+ *    same global preference as DSH's own Appearance switch); the same page is
+ *    also the bundle's own configuration page (`plugins.bundle.config`, DSH
+ *    0.4+), so the plugin detail page's Settings tab shows it inline;
  *  - a small observable store that the page subscribes to
  *    (`useSyncExternalStore`) and that persists the chosen strengths through
  *    DSH's Host settings form (`ctx.configForms`, see `src/durable.js`). The
@@ -88,6 +90,7 @@ import { questionChoiceStyles } from './question-choices.js'
 import { formCheckboxStyles } from './form-checkbox.js'
 import { hoverCardStyles } from './hover-card.js'
 import { timelinePanelStyles } from './timeline-panel.js'
+import { codeViewerStyles } from './code-viewer.js'
 import { createSettingsNavIcon, NAV_ICON_SLOT } from './nav-icon.js'
 import { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } from './tokens.js'
 import { readState, readStoredState, STORAGE_KEY, writeState } from './state.js'
@@ -434,7 +437,7 @@ export function apply(ctx) {
     }
   }, 'everforest: token layer')
 
-  // 1b–1t. Always-on content and chrome stylesheets, installed independently of
+  // 1b–1u. Always-on content and chrome stylesheets, installed independently of
   // the Settings UI so they keep working when `slots` / `locale` arrive later.
   //
   // The order mirrors the one-sheet-per-effect installation this list replaced:
@@ -463,6 +466,7 @@ export function apply(ctx) {
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
     [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
+    [PACKAGE_ID + '/code-viewer', codeViewerStyles, 'everforest: code viewer syntax'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
@@ -897,7 +901,18 @@ export function apply(ctx) {
         locale: NS,
         inject: () => ({ t, store }),
       }
-      settingsUiSection = { options, Section }
+      // The plugin detail page's Settings tab renders a bundle's own
+      // configuration page. Without this registration that tab has no inline
+      // phase: the `settings.section` entry is claimed by our single row
+      // (`everforest`, module `dsh-everforest`), which only adds the row's
+      // "Configure" control. Show the same component in both places.
+      const bundleOptions = {
+        name: 'plugins.bundle.config',
+        key: PACKAGE_ID,
+        locale: NS,
+        inject: () => ({ t, store, embedded: true }),
+      }
+      settingsUiSection = { options, bundleOptions, Section }
       settingsUiPrepared = true
     }
 
@@ -918,6 +933,19 @@ export function apply(ctx) {
       )),
       'everforest: settings nav icon',
     )
+
+    // DSH 0.4+ inlines a bundle's own configuration page in the plugin
+    // detail page's Settings tab. `slots.inject` waits while the Plugins
+    // page has not declared the slot yet; hosts without it simply keep the
+    // Settings entry. The row-level claim of `settings.section` stays as is.
+    try {
+      slots.inject('plugins.bundle.config', () => slots.register(
+        settingsUiSection.bundleOptions,
+        settingsUiSection.Section,
+      ))
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} plugin page settings registration failed; Settings → Everforest is still available`, error)
+    }
   }
 
   try {

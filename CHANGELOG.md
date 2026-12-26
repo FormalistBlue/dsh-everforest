@@ -11,6 +11,24 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Changed
+
+- 适配 DSH 0.4.0-alpha.1
+- 文件预览的语法高亮改用主题配色
+- 插件详情页的设置页签直接显示配色设置
+
+---
+
+**English**
+
+### Changed
+
+- Support DSH 0.4.0-alpha.1
+- File preview syntax highlighting uses the theme colours
+- The plugin detail page's Settings tab shows the palette settings directly
+
 ## [1.7.5] - 2026-12-13
 
 **中文**

@@ -3245,8 +3245,81 @@ const TIMELINE_PANEL_RULES = SCHEMES.length
   return { TIMELINE_PANEL, TIMELINE_DOCK, TIMELINE_SCOPES, TIMELINE_LINK_TOKEN, TIMELINE_LEVEL_TOKEN, timelineAccentRoles, timelinePanelStyles, TIMELINE_PANEL_RULES }
 })()
 
+// ---------------------------------------------------------------- src/code-viewer.js
+const __mod_19_code_viewer_js = (() => {
+  const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
+  const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
+
+const CODE_VIEWER_SYNTAX_CLASSES = Object.freeze({
+  light: Object.freeze({
+    keyword: 'ͼ5',
+    entity: 'ͼ6',
+    constant: 'ͼ7',
+    heading: 'ͼ8',
+    string: 'ͼ9',
+    link: 'ͼa',
+    variable: 'ͼb',
+    tag: 'ͼc',
+    comment: 'ͼd',
+    invalid: 'ͼe',
+    foreground: 'ͼf'
+  }),
+  dark: Object.freeze({
+    keyword: 'ͼj',
+    entity: 'ͼk',
+    constant: 'ͼl',
+    heading: 'ͼm',
+    string: 'ͼn',
+    link: 'ͼo',
+    variable: 'ͼp',
+    tag: 'ͼq',
+    comment: 'ͼr',
+    invalid: 'ͼs',
+    foreground: 'ͼt'
+  })
+})
+
+const SYNTAX_ROLE_FIELDS = Object.freeze({
+  keyword: 'blue',
+  entity: 'green',
+  constant: 'purple',
+  heading: 'purple',
+  string: 'yellow',
+  link: 'headerBlue',
+  variable: 'orange',
+  tag: 'aqua',
+  comment: 'grey1',
+  invalid: 'red',
+  foreground: 'fg'
+})
+
+const SYNTAX_VAR_PREFIX = '--everforest-code-viewer-'
+
+function codeViewerSyntaxRoles () {
+  return buildVariantRoles((scheme, strength) => {
+    const palette = resolvePalette({ ...DEFAULT_STATE, [scheme]: strength })[scheme]
+    const roles = {}
+    for (const [role, field] of Object.entries(SYNTAX_ROLE_FIELDS)) roles[role] = palette.fg[field]
+    return roles
+  })
+}
+
+function codeViewerStyles () {
+  const roles = codeViewerSyntaxRoles()
+  const names = Object.keys(SYNTAX_ROLE_FIELDS)
+  const vars = schemeVarBlocks(roles, (role) => names.map((name) => [`${SYNTAX_VAR_PREFIX}${name}`, role[name]]))
+  const rules = names.map((name) => cssRule([
+    `${CHROME_SCOPE} .cm-editor .cm-content .${CODE_VIEWER_SYNTAX_CLASSES.light[name]}`,
+    `${CHROME_SCOPE} .cm-editor .cm-content .${CODE_VIEWER_SYNTAX_CLASSES.dark[name]}`
+  ], [['color', `var(${SYNTAX_VAR_PREFIX}${name})`]]))
+  return [...vars, ...rules].join('\n\n')
+}
+
+  return { CODE_VIEWER_SYNTAX_CLASSES, codeViewerSyntaxRoles, codeViewerStyles }
+})()
+
 // ---------------------------------------------------------------- src/hero-title.js
-const __mod_19_hero_title_js = (() => {
+const __mod_20_hero_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
 
@@ -3284,7 +3357,7 @@ function heroTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/ui-accents.js
-const __mod_20_ui_accents_js = (() => {
+const __mod_21_ui_accents_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
 
@@ -3351,7 +3424,7 @@ function uiAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/plugin-update.js
-const __mod_21_plugin_update_js = (() => {
+const __mod_22_plugin_update_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
 
@@ -3421,7 +3494,7 @@ function pluginUpdateStyles () {
 })()
 
 // ---------------------------------------------------------------- src/chat-bubble.js
-const __mod_22_chat_bubble_js = (() => {
+const __mod_23_chat_bubble_js = (() => {
   const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
   const { COLOR_MODE_ON } = __mod_3_color_mode_js
@@ -3887,7 +3960,7 @@ function chatBubbleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js
-const __mod_23_work_steps_js = (() => {
+const __mod_24_work_steps_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
   const { mix } = __mod_1_color_js
@@ -3938,7 +4011,7 @@ function workStepStyles () {
 })()
 
 // ---------------------------------------------------------------- src/home-whale.js
-const __mod_24_home_whale_js = (() => {
+const __mod_25_home_whale_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
   const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_4_css_utils_js
 
@@ -3979,7 +4052,7 @@ function homeWhaleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-icon.js
-const __mod_25_nav_icon_js = (() => {
+const __mod_26_nav_icon_js = (() => {
 const NAV_ICON_SLOT = 'settings.section.icon'
 
 const NAV_GLYPH_PATH = 'M8 1.2 3.4 7.6h2.1L2.2 12.4h4.4v2.4h2.8v-2.4h4.4L10.5 7.6h2.1z'
@@ -4007,7 +4080,7 @@ function createSettingsNavIcon ({ h } = {}) {
 })()
 
 // ---------------------------------------------------------------- src/state.js
-const __mod_26_state_js = (() => {
+const __mod_27_state_js = (() => {
   const { DEFAULT_STATE, STRENGTHS } = __mod_0_palette_js
 
 const STORAGE_KEY = 'dsh-everforest/v1'
@@ -4141,9 +4214,9 @@ function resetState(storage) {
 })()
 
 // ---------------------------------------------------------------- src/durable.js
-const __mod_27_durable_js = (() => {
+const __mod_28_durable_js = (() => {
   const { DEFAULT_STATE } = __mod_0_palette_js
-  const { normalizeStrengths, STATE_VERSION } = __mod_26_state_js
+  const { normalizeStrengths, STATE_VERSION } = __mod_27_state_js
 
 const ENTRY_ID = 'everforest'
 
@@ -4194,7 +4267,7 @@ function bootHintState(hint) {
 })()
 
 // ---------------------------------------------------------------- src/locale.js
-const __mod_28_locale_js = (() => {
+const __mod_29_locale_js = (() => {
 const NS = 'settings.everforest'
 
 const EN = {
@@ -4255,7 +4328,7 @@ const ZH = {
 })()
 
 // ---------------------------------------------------------------- src/settings-page.js
-const __mod_29_settings_page_js = (() => {
+const __mod_30_settings_page_js = (() => {
 const SETTINGS_STYLES = `
 .everforest-page {
   /* One hairline width for every border in this page, matching DSH's own
@@ -4621,6 +4694,7 @@ function createSettingsComponent(dependencies) {
     const inject = props && typeof props === 'object' ? props : {}
     const translate = typeof inject.t === 'function' ? inject.t : (key) => String(key)
     const store = resolveStore(inject.store)
+    const embedded = inject.embedded === true
     const snapshot = useSnapshot(store)
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
@@ -4764,9 +4838,11 @@ function createSettingsComponent(dependencies) {
     }
 
     return h('div', { className: 'everforest-page' }, [
-      h('header', { key: 'header', className: 'everforest-header' }, [
-        h('h2', { key: 'title', className: 'everforest-title' }, t('nav.title')),
-      ]),
+      embedded
+        ? null
+        : h('header', { key: 'header', className: 'everforest-header' }, [
+          h('h2', { key: 'title', className: 'everforest-title' }, t('nav.title')),
+        ]),
       renderAppearance(),
       GROUP_SCHEMES.map((scheme) => renderGroup(scheme)),
       renderCurrent(),
@@ -4780,7 +4856,7 @@ function createSettingsComponent(dependencies) {
 })()
 
 // ---------------------------------------------------------------- src/theme-spotlight.js
-const __mod_30_theme_spotlight_js = (() => {
+const __mod_31_theme_spotlight_js = (() => {
 const SPOTLIGHT_DURATION_MS = 400
 
 const SPOTLIGHT_EASING = 'ease-in'
@@ -4952,7 +5028,7 @@ function createThemeSpotlight({
 })()
 
 // ---------------------------------------------------------------- src/client-entry.js
-const __mod_31_client_entry_js = (() => {
+const __mod_32_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_3_color_mode_js
   const { createColumnWidthMemory } = __mod_5_colwidth_store_js
@@ -4964,24 +5040,25 @@ const __mod_31_client_entry_js = (() => {
   const { workspaceLabelStyles } = __mod_12_workspace_labels_js
   const { runningTitleStyles } = __mod_13_running_title_js
   const { runningSpinnerStyles } = __mod_14_running_spinner_js
-  const { heroTitleStyles } = __mod_19_hero_title_js
-  const { uiAccentStyles } = __mod_20_ui_accents_js
-  const { pluginUpdateStyles } = __mod_21_plugin_update_js
-  const { chatBubbleStyles } = __mod_22_chat_bubble_js
-  const { workStepStyles } = __mod_23_work_steps_js
-  const { homeWhaleStyles } = __mod_24_home_whale_js
+  const { heroTitleStyles } = __mod_20_hero_title_js
+  const { uiAccentStyles } = __mod_21_ui_accents_js
+  const { pluginUpdateStyles } = __mod_22_plugin_update_js
+  const { chatBubbleStyles } = __mod_23_chat_bubble_js
+  const { workStepStyles } = __mod_24_work_steps_js
+  const { homeWhaleStyles } = __mod_25_home_whale_js
   const { turnRailStyles } = __mod_15_turn_rail_js
   const { questionChoiceStyles } = __mod_16_question_choices_js
   const { formCheckboxStyles } = __mod_17_form_checkbox_js
   const { hoverCardStyles } = __mod_10_hover_card_js
   const { timelinePanelStyles } = __mod_18_timeline_panel_js
-  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_25_nav_icon_js
+  const { codeViewerStyles } = __mod_19_code_viewer_js
+  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_26_nav_icon_js
   const { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } = __mod_2_tokens_js
-  const { readState, readStoredState, STORAGE_KEY, writeState } = __mod_26_state_js
-  const { bootHintState, ENTRY_ID, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToSetOps, stateToUnsetOps } = __mod_27_durable_js
-  const { EN, NS, ZH } = __mod_28_locale_js
-  const { SETTINGS_STYLES, createSettingsComponent } = __mod_29_settings_page_js
-  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_30_theme_spotlight_js
+  const { readState, readStoredState, STORAGE_KEY, writeState } = __mod_27_state_js
+  const { bootHintState, ENTRY_ID, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToSetOps, stateToUnsetOps } = __mod_28_durable_js
+  const { EN, NS, ZH } = __mod_29_locale_js
+  const { SETTINGS_STYLES, createSettingsComponent } = __mod_30_settings_page_js
+  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_31_theme_spotlight_js
 
 const PACKAGE_ID = 'dsh-everforest'
 const LOG_PREFIX = '[everforest]'
@@ -5208,6 +5285,7 @@ function apply(ctx) {
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
     [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
+    [PACKAGE_ID + '/code-viewer', codeViewerStyles, 'everforest: code viewer syntax'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
@@ -5518,7 +5596,14 @@ function apply(ctx) {
         locale: NS,
         inject: () => ({ t, store }),
       }
-      settingsUiSection = { options, Section }
+
+      const bundleOptions = {
+        name: 'plugins.bundle.config',
+        key: PACKAGE_ID,
+        locale: NS,
+        inject: () => ({ t, store, embedded: true }),
+      }
+      settingsUiSection = { options, bundleOptions, Section }
       settingsUiPrepared = true
     }
 
@@ -5533,6 +5618,15 @@ function apply(ctx) {
       )),
       'everforest: settings nav icon',
     )
+
+    try {
+      slots.inject('plugins.bundle.config', () => slots.register(
+        settingsUiSection.bundleOptions,
+        settingsUiSection.Section,
+      ))
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} plugin page settings registration failed; Settings → Everforest is still available`, error)
+    }
   }
 
   try {
@@ -5577,6 +5671,6 @@ function apply(ctx) {
   return { name, inject, apply }
 })()
 
-    return __mod_31_client_entry_js
+    return __mod_32_client_entry_js
   },
 })

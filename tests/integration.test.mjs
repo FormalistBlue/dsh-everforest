@@ -244,7 +244,10 @@ function createHarness({ deferUiServices = false, configForms = true, deferConfi
       // dev bundle additionally mounts its debug panel into the frame-wide
       // overlay layer.
       assert.ok(
-        key === 'settings.section' || key === 'settings.section.icon' || key === 'shell.overlay',
+        key === 'settings.section'
+          || key === 'settings.section.icon'
+          || key === 'plugins.bundle.config'
+          || key === 'shell.overlay',
         `unexpected slot: ${key}`,
       )
       recorded.slotInjectKeys.push(key)
@@ -888,6 +891,17 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(timelinePanelStylesheets[0].textContent.includes('--dsw-alias-link: #8DA101'))
   assert.ok(timelinePanelStylesheets[0].textContent.includes('--dsw-alias-chart-messages: #93B259'))
 
+  // The always-on syntax sheet for 0.4.0-alpha.1's CodeMirror file preview.
+  // DSH's new viewer paints GitHub syntax colours; the sheet restores the
+  // Everforest roles on the generated CodeMirror token classes, scoped to the
+  // highlighted content.
+  const codeViewerStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer')
+  assert.equal(codeViewerStylesheets.length, 1, 'code-viewer stylesheet was not injected')
+  assert.ok(codeViewerStylesheets[0].textContent.includes('.cm-editor .cm-content .ͼ5'))
+  assert.ok(codeViewerStylesheets[0].textContent.includes('.cm-editor .cm-content .ͼj'))
+  assert.ok(codeViewerStylesheets[0].textContent.includes('--everforest-code-viewer-keyword'))
+  assert.ok(!codeViewerStylesheets[0].textContent.includes('data-everforest-color-mode'))
+
   // The table column-resize stylesheet and its DOM interaction are mounted with
   // the token layer, not with the Settings UI.
   const tableResizeStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize')
@@ -943,6 +957,10 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
     effectLabels.includes('everforest: timeline panel accent'),
     'the timeline-panel accent stylesheet must be mounted with the token layer'
   )
+  assert.ok(
+    effectLabels.includes('everforest: code viewer syntax'),
+    'the code-viewer syntax stylesheet must be mounted with the token layer'
+  )
 
   // Locale dictionaries, page stylesheet, Settings page registration.
   assert.equal(recorded.localeRegistrations.length, 1)
@@ -952,8 +970,8 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
-  assert.equal(styleTags.length, 21, 'exactly twenty-one <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + turn rail + question choices + form checkbox + hover card + timeline panel + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
-  assert.equal(recorded.slotRegistrations.length, 2)
+  assert.equal(styleTags.length, 22, 'exactly twenty-two <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
+  assert.equal(recorded.slotRegistrations.length, 3)
   const settingsRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settingsRegistration, 'the Settings page was not registered')
   const { options, component } = settingsRegistration
@@ -974,9 +992,21 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.equal(iconTree.type, 'svg')
   assert.equal(iconTree.props.width, 16)
   assert.equal(iconTree.props.fill, 'currentColor')
+
+  // DSH 0.4+ inlines the bundle's own configuration page in the plugin
+  // detail page's Settings tab. The same component backs both entries; the
+  // embedded one drops its h2 because the detail hero already has the title.
+  const bundleConfigRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'plugins.bundle.config')
+  assert.ok(bundleConfigRegistration, 'the plugin detail settings page was not registered')
+  assert.equal(bundleConfigRegistration.options.key, PACKAGE_ID)
+  assert.equal(bundleConfigRegistration.options.locale, 'settings.everforest')
+  assert.equal(bundleConfigRegistration.component, component, 'both entries must render the same settings page')
   const injection = options.inject()
   assert.equal(typeof injection.t, 'function')
   const store = injection.store
+  const bundleInjection = bundleConfigRegistration.options.inject()
+  assert.equal(bundleInjection.embedded, true)
+  assert.equal(bundleInjection.store, store, 'both entries must share the one store')
   assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
   assert.equal(typeof store.select, 'function')
   assert.equal(typeof store.reset, 'function')
@@ -1108,7 +1138,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 0)
-  assert.equal(styleTags.length, 20)
+  assert.equal(styleTags.length, 21)
   assert.equal(recorded.injectCalls.length, 2)
   assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['configForms'])
   assert.equal(recorded.injectCalls[0].delivered, true)
@@ -1116,16 +1146,17 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(recorded.injectCalls[1].delivered, false)
 
   harness.releaseUiServices()
-  assert.equal(recorded.slotRegistrations.length, 2)
+  assert.equal(recorded.slotRegistrations.length, 3)
   assert.equal(recorded.slotRegistrations[0].options.id, 'everforest')
   assert.equal(recorded.slotRegistrations[1].options.name, 'settings.section.icon')
+  assert.equal(recorded.slotRegistrations[2].options.name, 'plugins.bundle.config')
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.equal(styleTags.length, 21)
+  assert.equal(styleTags.length, 22)
 
   // Releasing again must not double-register (the router is idempotent).
   harness.releaseUiServices()
-  assert.equal(recorded.slotRegistrations.length, 2)
+  assert.equal(recorded.slotRegistrations.length, 3)
 
   harness.disposeAll()
   assert.ok(
@@ -1157,7 +1188,7 @@ test('the development bundle mounts the debug panel into shell.overlay', async (
   assert.equal(overlay.options.id, 'everforest-dev')
   assert.equal(overlay.options.order, 100)
   assert.equal(typeof overlay.component, 'function')
-  assert.deepEqual(recorded.slotInjectKeys, ['settings.section', 'settings.section.icon', 'shell.overlay'])
+  assert.deepEqual(recorded.slotInjectKeys, ['settings.section', 'settings.section.icon', 'plugins.bundle.config', 'shell.overlay'])
 
   // The panel is a normal React component with no injected props: it closes
   // over the same store as the Settings page.
@@ -1668,9 +1699,10 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   // the immediate `ctx.inject` fallback retries instead of leaving no page.
   assert.equal(attempts, 2, 'the inject fallback did not retry the Settings setup')
   assert.equal(recorded.localeRegistrations.length, 1, 'the retry registered the dictionaries twice')
-  assert.equal(recorded.slotRegistrations.length, 2)
+  assert.equal(recorded.slotRegistrations.length, 3)
   assert.equal(recorded.slotRegistrations[0].options.id, 'everforest')
   assert.equal(recorded.slotRegistrations[1].options.name, 'settings.section.icon')
+  assert.equal(recorded.slotRegistrations[2].options.name, 'plugins.bundle.config')
   // The color-mode stylesheet is mounted before the failure and is not part of
   // the Settings setup, so the only retried stylesheet is the settings one.
   assert.equal(tagsOwnedBy(styleTags, COLOR_MODE_CSS_OWNER).length, 1)
@@ -1693,7 +1725,7 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 1)
-  assert.equal(styleTags.length, 21)
+  assert.equal(styleTags.length, 22)
   assert.equal(warnings.length, 1)
   assert.match(warnings[0], /settings UI setup failed/)
 

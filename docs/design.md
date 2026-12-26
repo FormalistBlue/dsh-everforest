@@ -1,6 +1,6 @@
 # 实施方案
 
-> 配套：[`assessment.md`](assessment.md)（为什么这样做）· [`reference/palette.md`](reference/palette.md)（配色数据与来源）· 目标环境：DSH 0.3.0-rc.1（兼容范围自 rc.2 起） · 状态：**已实现（v0.2.0，2026-10-19 增加首帧 Host boot 注入与系统跟随/文档收尾；2026-10-21 并入 0.2.1 的 P1 打磨；2026-10-22 0.3.0 落地 Host 侧持久化；2026-10-23 0.4.0 增加实验性色彩模式，含参考 Enchanted 的富文本扩展，见 §13；2026-10-24 复核 0.2.1-rc.3：token 集合 / 色彩模式锚点 / 集成点均无变化，见 §12；2026-10-24 色彩模式改为默认提供、移除设置开关（§13.9），同日落地工作区当前会话行（§15）、原生文本选区（§16.2）、dev-only 调试面板（§14）与深浅切换聚光灯（§17）；2026-10-25 追加「跟随系统」OS 翻转也走聚光灯（§17.1）；2026-10-25 发布 1.0.0 首个稳定版，含「鲸鱼 + 山脊松树」图标与 2 张真机截图，见 §10；2026-10-27 发布 1.1.0（OS 跟随翻转聚光灯 + README 重写）；2026-10-28 发布 1.2.0：聊天表格细边框与列宽拖动 / 宽表 Element 表格式滚动，见 §18；2026-10-30 复核 0.2.1-rc.5：token / 渲染层锚点 / 集成点均无变化，见 §12；同日实现任务列表复选框重绘（§13.1）、列宽提示线改用 header_aqua 并加长（§18.2）、设置导航松树图标（§19）与第三方插件兼容别名桥（§20）；2026-10-31 增加表格列宽记忆（本地缓存，§18.6）；2026-11-06 复核 0.2.2-rc.1：token 扩到 217 并补 illustration / done 映射（§4 / §12）、设置导航图标改走官方 `settings.section.icon` 槽位（§19）；2026-11-07/08 交互强调色改为上游 `statusline1`、选中会话行改实色绿底（§15 / §21 / §23）、聊天气泡改苔纸底与派生墨（§12）、新增目录名称 / 标题与下拉选中项 / 插件更新弹窗 / 聊天气泡等常驻样式表（§12 / §22–§25），插件图标改为透明底鲸鱼；2026-11-09 修复设置导航与侧栏面板列表选中项没有高亮（§26），同日按用户要求撤掉会话标题的文字绿、标题回到 DSH 原生 `label-primary`（§27）；同日按用户要求把新会话首屏的鲸鱼标志与「探索未至之境」标题改为文字绿（§28）；2026-11-13 复核 0.2.2-rc.2：token 契约扩到 244，补 JSON 树 / 附件上传槽映射、19 项声明由 static 层继承（§4 / §12），删掉 rc.2 已不存在的 `selectedFill` 规则（§21），并修复 token / asar 两个提取脚本对 rc.2 产物格式的支持；2026-11-15 按用户逐处走查落下一整轮视觉调整：轮次导航加粗改绿（§33）、light·soft 的状态行 / 行内 code / 问答复卡（§34–§37）、次级文字提一档（§38）、问答回复卡的问题「纸条」（§39 / §40）、多选按钮改主题绿（§41）、运行中会话标题扫光（§42）、markdown 装饰族由 aqua 改绿（§43），并按复核修掉轮次导航的 reduced-motion 失效（§44）；复核 0.2.2-rc.3：token 与渲染锚点无破坏性变化（§12），同日晚间撤回强调层深墨与问答卡纸条（§45 / §46）；2026-11-18 浅色选区改为同色相三档梯度（§47）、深色档任务清单勾改主题白（§48）、运行中会话的转圈图标改文字绿（§49）、深色档任务清单勾改回画布墨（§51）；2026-12-13 复核 0.3.0-rc.1：token 契约扩到 247 并显式接管外观选中态 / 放映舞台，复选框改单勾（§4 / §12））**；实现实况见 [`reference/token-inventory.md`](reference/token-inventory.md) 与 [`reference/contrast.md`](reference/contrast.md)
+> 配套：[`assessment.md`](assessment.md)（为什么这样做）· [`reference/palette.md`](reference/palette.md)（配色数据与来源）· 目标环境：DSH 0.4.0-alpha.1（兼容范围自 0.2.1-rc.2 起） · 状态：**已实现（v0.2.0，2026-10-19 增加首帧 Host boot 注入与系统跟随/文档收尾；2026-10-21 并入 0.2.1 的 P1 打磨；2026-10-22 0.3.0 落地 Host 侧持久化；2026-10-23 0.4.0 增加实验性色彩模式，含参考 Enchanted 的富文本扩展，见 §13；2026-10-24 复核 0.2.1-rc.3：token 集合 / 色彩模式锚点 / 集成点均无变化，见 §12；2026-10-24 色彩模式改为默认提供、移除设置开关（§13.9），同日落地工作区当前会话行（§15）、原生文本选区（§16.2）、dev-only 调试面板（§14）与深浅切换聚光灯（§17）；2026-10-25 追加「跟随系统」OS 翻转也走聚光灯（§17.1）；2026-10-25 发布 1.0.0 首个稳定版，含「鲸鱼 + 山脊松树」图标与 2 张真机截图，见 §10；2026-10-27 发布 1.1.0（OS 跟随翻转聚光灯 + README 重写）；2026-10-28 发布 1.2.0：聊天表格细边框与列宽拖动 / 宽表 Element 表格式滚动，见 §18；2026-10-30 复核 0.2.1-rc.5：token / 渲染层锚点 / 集成点均无变化，见 §12；同日实现任务列表复选框重绘（§13.1）、列宽提示线改用 header_aqua 并加长（§18.2）、设置导航松树图标（§19）与第三方插件兼容别名桥（§20）；2026-10-31 增加表格列宽记忆（本地缓存，§18.6）；2026-11-06 复核 0.2.2-rc.1：token 扩到 217 并补 illustration / done 映射（§4 / §12）、设置导航图标改走官方 `settings.section.icon` 槽位（§19）；2026-11-07/08 交互强调色改为上游 `statusline1`、选中会话行改实色绿底（§15 / §21 / §23）、聊天气泡改苔纸底与派生墨（§12）、新增目录名称 / 标题与下拉选中项 / 插件更新弹窗 / 聊天气泡等常驻样式表（§12 / §22–§25），插件图标改为透明底鲸鱼；2026-11-09 修复设置导航与侧栏面板列表选中项没有高亮（§26），同日按用户要求撤掉会话标题的文字绿、标题回到 DSH 原生 `label-primary`（§27）；同日按用户要求把新会话首屏的鲸鱼标志与「探索未至之境」标题改为文字绿（§28）；2026-11-13 复核 0.2.2-rc.2：token 契约扩到 244，补 JSON 树 / 附件上传槽映射、19 项声明由 static 层继承（§4 / §12），删掉 rc.2 已不存在的 `selectedFill` 规则（§21），并修复 token / asar 两个提取脚本对 rc.2 产物格式的支持；2026-11-15 按用户逐处走查落下一整轮视觉调整：轮次导航加粗改绿（§33）、light·soft 的状态行 / 行内 code / 问答复卡（§34–§37）、次级文字提一档（§38）、问答回复卡的问题「纸条」（§39 / §40）、多选按钮改主题绿（§41）、运行中会话标题扫光（§42）、markdown 装饰族由 aqua 改绿（§43），并按复核修掉轮次导航的 reduced-motion 失效（§44）；复核 0.2.2-rc.3：token 与渲染锚点无破坏性变化（§12），同日晚间撤回强调层深墨与问答卡纸条（§45 / §46）；2026-11-18 浅色选区改为同色相三档梯度（§47）、深色档任务清单勾改主题白（§48）、运行中会话的转圈图标改文字绿（§49）、深色档任务清单勾改回画布墨（§51）；2026-12-13 复核 0.3.0-rc.1：token 契约扩到 247 并显式接管外观选中态 / 放映舞台，复选框改单勾（§4 / §12）；2026-12-26 复核 0.4.0-alpha.1：token 契约未变，新增 CodeMirror 文件预览语法高亮（§12 / §61））**；实现实况见 [`reference/token-inventory.md`](reference/token-inventory.md) 与 [`reference/contrast.md`](reference/contrast.md)
 
 ## 1. 目标与非目标
 
@@ -871,6 +871,17 @@ DSH Desktop 已从 0.2.2-rc.5 跨到 **0.3.0-rc.1**（`cordis_inspect` 的 Host 
 - **升级影响**：主题主体无需改动；本轮适配 = token 247（含 3 条新 token 的显式取值）+ 复选框单勾 + 清单/文档/工具链。`engines.dsh` 不变，0.2.1-rc.x 仍可用（新 token 与新界面退回 DSH 原生色 / 原生复选框）。
 - **门禁**：`node --test` 414/414；palette / build / contrast / token-inventory 四项 `--check` 全绿。
 - **未验证 / 接受边界**：① 层叠顺序反转对「等特异性元素规则」的可见影响未逐屏目检（主界面已取色）；② 主题设置页是否也以「第二个宿主」出现在 Plugins → dsh-everforest 详情（`settings.section.view` 是「wherever a surface shows it」）待实测；③ 匿名登录页拿不到主题 token；④ 官方 92 条中其余 80 条仅按索引摘要分流（属 Host / 会话 / 模型 / CUA / Forge，与本插件无关）。
+
+### 2026-12-26 0.4.0-alpha.1 复核（token 与锚点不变；补 CodeMirror 文件预览语法高亮）
+
+DSH Desktop 已从 0.3.0-rc.1 跨到 **0.4.0-alpha.1**（`cordis_inspect` 的 Host `Runtime.getVersion` = `0.4.0-alpha.1`；`@deepseek-ai/*` 共 389 个包）。读取安装包自带四段升级指南（`v0.3.0-rc.1` → `v0.3.0-rc.2` → `v0.3.0-rc.3` → `v0.3.0-rc.4`，共 30 条）：没有一条涉及主题 token、`settings.section`、slots、locale、`configForms` 或 `webserver/index-inject`；Cordis 监听选项改对象的条目未命中（插件只传 handler）。
+
+- **token 契约未变**：从 0.4.0-alpha.1 的 `ui-theme` 提取仍是 247 条（82 static + 141 alias + 13 specific + 11 shiki），`sourceSha256` `5d34c3bd…` 与清单一致，`extract-theme-tokens --check` 通过；`ui-theme` 的 `client.js` / `index.js` 与 rc.1 文本一致（除换行符）。`theme` API 与主题 DOM presenter 未变。
+- **锚点 / 接口仍全在**：`DSH_ANCHORS` 的每个属性 / 类片段、内联 `data-*` 与 `[class*="…"]` 片段在新构建里仍命中；`settings.section` / `settings.section.icon` 两个 slot 的 occupant 为 `active: true`，Host `include:everforest` 的 Config schema 仍在；`configForms.get` / `subscribe` / `getSnapshot` / `mutate`、`settings.configure`、`webserver/index-inject` 行形状与 `schemastery.volatile()` 未变。`engines.dsh >=0.2.1-rc.2` 仍满足（判定带 `includePrerelease: true`）。
+- **新界面**：新增 `dsh-client-ui-code-viewer`（CodeMirror 只读文件预览）、`dsh-client-ui-worktree` 等；全仓源码引用的 `--dsw-*` / `--shiki-*` token 名集合与 rc.1 完全相同（无新增 token 缺口）。删掉的 workflow / Ralph 等与本插件无关。
+- **唯一需要补样式的地方**：文件预览切换到 CodeMirror 6 后，其 `HighlightStyle` 是写死的 GitHub Light / Dark Default 配色，不读 `--shiki-*`。已新增常驻样式表 `src/code-viewer.js`，把 11 类语法 span 改回 Everforest 色板；类名、映射与验收见 §61。
+- **验收**：`node --test` 424/424；palette / build / contrast / token-inventory 四项 `--check` 全绿。`Theme.listTokens` 281 条 = 覆盖 240 + 兼容别名 41，集合相等；浏览器 harness 用真实 `ui-theme` + `code-viewer` bundle 读到 light / dark 的 11 类 computed color 全部等于调色板值。
+- **未验证 / 范围**：没有整窗截图取色（0.4.0-alpha.1 的 Web 端 Chrome 需要登录，cua 授权超时）；验证以运行时 inspect + 浏览器 harness 计算值为准，未逐屏回归 0.4.0-alpha.1 的新界面。
 
 ## 13. 2026-10-23 0.4.0：色彩模式（中彩；2026-10-24 起默认提供、无开关）
 
@@ -3470,3 +3481,42 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 - 胶囊在 hard 档的偏离（`#2A3D48`）是 demo 平铺取值的修正：原值在 `#30444F` 卡上只有 1.03:1，胶囊会消失；修正后 1.11:1，仍低于浅色的 1.31–1.38，属于深色档「胶囊靠字 + 圆角读出来」的既有取舍（§58.6）。
 - 对勾按非文本 3:1 而不是 4.5:1：它是 `dd::before` 的装饰字符，真正的语义在答案文字里；若以后把对勾换成承载信息的图标，需要把门槛抬到 4.5 并调整 `#C7E29E` 或圆底色。
 - 结构层面仍保留方案 A 的胶囊圆点与 `\2713` 字符（demo 里是纯文字胶囊 + SVG 勾）：本轮只改颜色，没有引入 demo 的结构差异。
+
+## 61. 2026-12-26 0.4.0-alpha.1：CodeMirror 文件预览的语法配色
+
+### 61.1 新预览不读 `--shiki-*`
+
+0.4.0-alpha.1 的侧栏文件预览从旧的 `CodeBlock`（Shiki，读 `--shiki-*`）切换到 `dsh-client-ui-code-viewer` 的 CodeMirror 6。它在 `editor.ts` 用两个 `HighlightStyle.define(...)` 写死了 GitHub Light Default / GitHub Dark Default 的语法色（foreground / keyword / entity / constant / string / variable / tag / comment / invalid）：`syntaxHighlighting(dark ? githubDarkHighlightStyle : githubLightHighlightStyle)` 只切换这两套字面量，不走 `--dsw-*` / `--shiki-*`，所以升级后文件预览的语法跨度会保持 GitHub 配色。
+
+这些 span 的类名不是普通 CSS-module 本地名，而是 CodeMirror `StyleModule.newName()` 的全局计数（`ͼ1`、`ͼ2`…）。harness 读 0.4.0-alpha.1 真实 bundle 得到的顺序如下（中间跳过的类留给 font-weight / italic / line-through）：
+
+- light：`ͼ5` keyword、`ͼ6` entity、`ͼ7` constant、`ͼ8` heading、`ͼ9` string、`ͼa` link、`ͼb` variable、`ͼc` tag、`ͼd` comment、`ͼe` invalid、`ͼf` foreground；`ͼg` / `ͼh` / `ͼi` 是 strong / emphasis / strikethrough。
+- dark：`ͼj`–`ͼt` 按同样顺序；`ͼu` / `ͼv` / `ͼw` 是 strong / emphasis / strikethrough。
+
+### 61.2 角色映射与色值
+
+新增常驻样式表 `src/code-viewer.js`。11 个角色都取 Everforest 调色板的 `fg` 字段（同一 scheme 的 hard / medium / soft 同值），重叠的角色与既有 Shiki 层同字段：
+
+| CodeMirror 角色（GitHub 分组） | light / dark 类 | `fg` 字段 | light 色值 | dark 色值 | 对应既有 Shiki |
+|---|---|---|---|---|---|
+| keyword | `ͼ5` / `ͼj` | blue | `#3A94C5` | `#7FBBB3` | keyword |
+| entity | `ͼ6` / `ͼk` | green | `#8DA101` | `#A7C080` | function |
+| constant | `ͼ7` / `ͼl` | purple | `#DF69BA` | `#D699B6` | constant |
+| heading | `ͼ8` / `ͼm` | purple | `#DF69BA` | `#D699B6` | constant（保留 DSH 的 bold） |
+| string | `ͼ9` / `ͼn` | yellow | `#DFA000` | `#DBBC7F` | string |
+| link | `ͼa` / `ͼo` | headerBlue | `#5A93A2` | `#5A93A2` | link（下划线仍由 DSH 画） |
+| variable | `ͼb` / `ͼp` | orange | `#F57D26` | `#E69875` | parameter |
+| tag | `ͼc` / `ͼq` | aqua | `#35A77C` | `#83C092` | 无 |
+| comment | `ͼd` / `ͼr` | grey1 | `#939F91` | `#859289` | comment |
+| invalid | `ͼe` / `ͼs` | red | `#F85552` | `#E67E80` | 无（语义红） |
+| foreground | `ͼf` / `ͼt` | fg | `#5C6A72` | `#D3C6AA` | foreground |
+
+样式表只改 span 的 `color`（`strong` / `emphasis` / `strikethrough` 三个类完全不碰）。每条规则以 `CHROME_SCOPE` + `.cm-editor .cm-content .<class>` 锚定，并同时列出 light / dark 的类名；色值来自两个 scheme 变量块（`schemeVarBlocks`，变量前缀 `--everforest-code-viewer-*`）。选择器特异性高于 CodeMirror 的单类规则，所以不靠 `!important`，也与色彩模式无关。编辑器自身的底色 / 选区 / 查找栏 / diff 条纹 / gutter 本来就由 DSH 的 `editorTheme` 读 `--dsw-*`，不动。
+
+### 61.3 验证与边界
+
+- 浏览器 harness（Chrome DevTools MCP；加载 DSH 自带 `dsh-client-ui-code-viewer/lib/client.editor.js`，只 stub `languageForPath` 与 `CODE_HIGHLIGHT_EXTENSIONS`，以 TypeScript 样本渲染）：挂上生成样式并设置 `data-everforest-light/dark` 后，light 的 keyword `rgb(58, 148, 197)`、entity `rgb(141, 161, 1)`、constant `rgb(223, 105, 186)`、string `rgb(223, 160, 0)`、link `rgb(90, 147, 162)`、variable `rgb(245, 125, 38)`、tag `rgb(53, 167, 124)`、comment `rgb(147, 159, 145)`、invalid `rgb(248, 85, 82)`、foreground `rgb(92, 106, 114)`；dark 依次为 `rgb(127, 187, 179)`、`rgb(167, 192, 128)`、`rgb(214, 153, 182)`、`rgb(219, 188, 127)`、`rgb(90, 147, 162)`、`rgb(230, 152, 117)`、`rgb(131, 192, 146)`、`rgb(133, 146, 137)`、`rgb(230, 126, 128)`、`rgb(211, 198, 170)`。11 类 × 2 scheme 均等于调色板值。
+- 对比度（在 `--shiki-background` 上）：light 1.86–5.26:1、dark 3.86–9.39:1。多数角色与既有 `--shiki-token-*` 或语义色同值同底，属于既有的调色板取舍，不新增对比度门槛；最弱仍是 light·soft 的 yellow 1.86 与 dark·soft 的 headerBlue 3.86。
+- 测试：新增 `tests/code-viewer.test.mjs` 4 例（钉住 22 个生成类名、六档 palette 映射、样式表结构 / 作用域 / 无 `!important`）；`tests/integration.test.mjs` 增加常驻样式表挂载断言并把 `<style>` 总数从 21 改为 22。`node --test` 424/424，palette / build / contrast / token-inventory 四项 `--check` 全绿。
+- 脆弱点：`ͼ*` 是 CodeMirror 运行时生成的编号，不是稳定契约。DSH 改动 GitHub 高亮规则的顺序、数量或 CodeMirror 高亮的调用顺序，编号就会移位；此时规则不命中，最坏只是文件预览回到 GitHub 默认色，不会破坏其它表面。需要重跑 harness、更新 `CODE_VIEWER_SYNTAX_CLASSES` 与测试钉值。harness 与提取脚本在 `.tmp/rc40/`（本地留档、不入库）。全仓还有 `dsh-experimental-inspector` 的 devtools chunk 也带 CodeMirror（`lib/devtools/chunks/codemirror-*.js`），但它在底部面板的 iframe 首次展开时才加载，iframe 有独立的 `window` / `StyleModule` 计数器，不会消耗主页面的类名编号；harness 未发现其它主文档 CodeMirror 实例。
+- 范围边界：未做整窗截图取色（Web 端 Chrome 需登录，cua 授权超时）；0.4.0-alpha.1 的其它新界面（worktree、连接器等）只确认引用 token 集合与 rc.1 相同，未逐屏目检。

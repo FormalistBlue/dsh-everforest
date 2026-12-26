@@ -61,6 +61,7 @@ const SOURCES = [
   'question-choices.js',
   'form-checkbox.js',
   'timeline-panel.js',
+  'code-viewer.js',
   'hero-title.js',
   'ui-accents.js',
   'plugin-update.js',

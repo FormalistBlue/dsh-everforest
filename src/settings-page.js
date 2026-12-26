@@ -452,14 +452,17 @@ export function createSettingsComponent(dependencies) {
 
   /**
    * The settings page.
-   * @param {{ t?: Function, store?: object }} props - slot props: `t` (bound
-   *   translator) and `store` (injected by the client entry); standard owner
-   *   props such as `close` are ignored.
+   * @param {{ t?: Function, store?: object, embedded?: boolean }} props - slot
+   *   props: `t` (bound translator), `store` (injected by the client entry)
+   *   and `embedded` for the plugin detail page's own configuration slot.
+   *   The plugin detail hero already shows the package title, so the embedded
+   *   page omits its own h2. Standard owner props such as `close` are ignored.
    */
   function Component(props) {
     const inject = props && typeof props === 'object' ? props : {}
     const translate = typeof inject.t === 'function' ? inject.t : (key) => String(key)
     const store = resolveStore(inject.store)
+    const embedded = inject.embedded === true
     const snapshot = useSnapshot(store)
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
@@ -621,9 +624,11 @@ export function createSettingsComponent(dependencies) {
     }
 
     return h('div', { className: 'everforest-page' }, [
-      h('header', { key: 'header', className: 'everforest-header' }, [
-        h('h2', { key: 'title', className: 'everforest-title' }, t('nav.title')),
-      ]),
+      embedded
+        ? null
+        : h('header', { key: 'header', className: 'everforest-header' }, [
+          h('h2', { key: 'title', className: 'everforest-title' }, t('nav.title')),
+        ]),
       renderAppearance(),
       GROUP_SCHEMES.map((scheme) => renderGroup(scheme)),
       renderCurrent(),
