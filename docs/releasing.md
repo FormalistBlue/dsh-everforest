@@ -167,6 +167,14 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 > - **验收口径**：`node --test` **425/425**；palette / build / contrast / token-inventory 四项 `--check` 全绿；`release-notes --version 1.7.6 --check` 351 字节（中文 + English 合计）；`npm pack --dry-run` 16 个文件（86,821 字节 packed / 335,115 字节 unpacked）。真机（DSH 0.4.0-alpha.1）复核插件详情「设置」页签直接显示 6 档配色，设置 → Everforest 仍存在，两处共用同一个 store。
 > - **2026-12-26 已发布**：tag `v1.7.6`（commit `f8cc578`）→ publish run `51906540316` → npm `latest` = `1.7.6`（`dist.shasum` `be44c89b0b152e0d0fe5d364491a871015cc7304`；SLSA provenance v1，transparency log index `4591814869`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.7.6>，正文取自 CHANGELOG 1.7.6 小节，351 字节）；verify run `51906530572` 成功。registry 传播约 2 分钟（期间 `npm view` 仍显示 1.7.5），之后 `latest` 更新为 1.7.6。
 
+> **1.7.7 发布注意（已发布，2026-12-27）**
+>
+> - **只改 Client 半部，升级不需要重启 DSH**：本版修复 DSH 0.4.0-rc.1 下文件预览语法高亮失效——rc.1 把 `dsh-client-ui-code-viewer` 拆成按需加载的 chunk 后，CodeMirror `StyleModule` 计数漂移，`src/code-viewer.js` 的 light 生成类名由 `ͼ5..ͼf` 改为 `ͼo..ͼy`、dark 由 `ͼj..ͼt` 改为 `ͼ12..ͼ1c`（测试与 `client.js` 同步更新）。Host 半部（`index.js` / `src/host-config.js`）与 `Config` schema 未变，刷新页面即可（HMR 会热替换 `client.js`）。
+> - **升级版本必须重建 `client.js`**：`scripts/build.mjs` 把 `package.json#version` 写进 `client.js` 第一行注释；本次已在发布提交 `1a466a3` 里重建（191,957 字节 / 5,677 行）。
+> - **token / API 契约不变**：颜色 token 仍为 247 条（82 static + 141 alias + 13 specific + 11 shiki），`sourceSha256` `5d34c3bd…` 与安装包 0.4.0-rc.1 的提取结果一致；`engines.dsh` 仍为 `>=0.2.1-rc.2`（不设上限），2026-12-27 复核 0.4.0-rc.1 满足该下限、未抬高。
+> - **验收口径**：`node --test` **425/425**；palette / build / contrast / token-inventory 四项 `--check` 全绿；`release-notes --version 1.7.7 --check` 180 字节（中文 + English 合计）；`npm pack --dry-run` 16 个文件（86,826 字节 packed / 335,126 字节 unpacked）。真机（DSH 0.4.0-rc.1）确认主题配色、插件配置行与设置页 slot 正常，并用 rc.1 实际 `client.code-viewer.js` 在浏览器 harness 复核生成类名。
+> - **2026-12-27 已发布**：tag `v1.7.7`（commit `1a466a3`，修复 commit `0d85aa0`）→ publish run `52068273855` → npm `latest` = `1.7.7`（`dist.shasum` `bb4067f803f8c9045485d7b360a890fdd5247f9a`；SLSA provenance v1，transparency log index `4595634242`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.7.7>，正文取自 CHANGELOG 1.7.7 小节，180 字节，与本地 `release-notes` 输出逐字节一致）；verify run `52068269074` 在 Ubuntu / Windows × Node 20/22/24 六格全绿。registry 传播约 2 分半（期间 `1.7.7` 查询短暂 not found、`latest` 仍为 1.7.6），之后 `latest` 更新为 1.7.7。
+
 ## 0. 发布前必须确认
 
 - npm 账号已注册并**验证邮箱**；为账号启用 **2FA**（发布时要求 OTP 或使用自动化 token）。
