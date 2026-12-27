@@ -43,32 +43,32 @@ const SHIKI_ROLES = {
   foreground: 'foreground'
 }
 
-test('the generated CodeMirror syntax classes are pinned for 0.4.0-alpha.1', () => {
+test('the generated CodeMirror syntax classes are pinned for 0.4.0-rc.1', () => {
   assert.deepEqual(CODE_VIEWER_SYNTAX_CLASSES.light, {
-    keyword: 'ͼ5',
-    entity: 'ͼ6',
-    constant: 'ͼ7',
-    heading: 'ͼ8',
-    string: 'ͼ9',
-    link: 'ͼa',
-    variable: 'ͼb',
-    tag: 'ͼc',
-    comment: 'ͼd',
-    invalid: 'ͼe',
-    foreground: 'ͼf'
+    keyword: 'ͼo',
+    entity: 'ͼp',
+    constant: 'ͼq',
+    heading: 'ͼr',
+    string: 'ͼs',
+    link: 'ͼt',
+    variable: 'ͼu',
+    tag: 'ͼv',
+    comment: 'ͼw',
+    invalid: 'ͼx',
+    foreground: 'ͼy'
   })
   assert.deepEqual(CODE_VIEWER_SYNTAX_CLASSES.dark, {
-    keyword: 'ͼj',
-    entity: 'ͼk',
-    constant: 'ͼl',
-    heading: 'ͼm',
-    string: 'ͼn',
-    link: 'ͼo',
-    variable: 'ͼp',
-    tag: 'ͼq',
-    comment: 'ͼr',
-    invalid: 'ͼs',
-    foreground: 'ͼt'
+    keyword: 'ͼ12',
+    entity: 'ͼ13',
+    constant: 'ͼ14',
+    heading: 'ͼ15',
+    string: 'ͼ16',
+    link: 'ͼ17',
+    variable: 'ͼ18',
+    tag: 'ͼ19',
+    comment: 'ͼ1a',
+    invalid: 'ͼ1b',
+    foreground: 'ͼ1c'
   })
   const light = Object.values(CODE_VIEWER_SYNTAX_CLASSES.light)
   const dark = Object.values(CODE_VIEWER_SYNTAX_CLASSES.dark)

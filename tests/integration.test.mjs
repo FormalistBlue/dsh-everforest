@@ -891,14 +891,14 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(timelinePanelStylesheets[0].textContent.includes('--dsw-alias-link: #8DA101'))
   assert.ok(timelinePanelStylesheets[0].textContent.includes('--dsw-alias-chart-messages: #93B259'))
 
-  // The always-on syntax sheet for 0.4.0-alpha.1's CodeMirror file preview.
+  // The always-on syntax sheet for 0.4.0-rc.1's CodeMirror file preview.
   // DSH's new viewer paints GitHub syntax colours; the sheet restores the
   // Everforest roles on the generated CodeMirror token classes, scoped to the
   // highlighted content.
   const codeViewerStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer')
   assert.equal(codeViewerStylesheets.length, 1, 'code-viewer stylesheet was not injected')
-  assert.ok(codeViewerStylesheets[0].textContent.includes('.cm-editor .cm-content .ͼ5'))
-  assert.ok(codeViewerStylesheets[0].textContent.includes('.cm-editor .cm-content .ͼj'))
+  assert.ok(codeViewerStylesheets[0].textContent.includes('.cm-editor .cm-content .ͼo'))
+  assert.ok(codeViewerStylesheets[0].textContent.includes('.cm-editor .cm-content .ͼ12'))
   assert.ok(codeViewerStylesheets[0].textContent.includes('--everforest-code-viewer-keyword'))
   assert.ok(!codeViewerStylesheets[0].textContent.includes('data-everforest-color-mode'))
 

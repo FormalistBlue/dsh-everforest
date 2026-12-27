@@ -1,4 +1,4 @@
-// Everforest syntax ink for DSH's CodeMirror file preview (0.4.0-alpha.1+).
+// Everforest syntax ink for DSH's CodeMirror file preview (0.4.0-rc.1+).
 //
 // DSH 0.4.0-alpha.1's `dsh-client-ui-code-viewer` replaced the old CodeBlock
 // source preview with CodeMirror 6. Its highlighting is two HighlightStyles
@@ -8,12 +8,14 @@
 // roles the Shiki layer already uses.
 //
 // The selectors are CodeMirror's generated class names (`StyleModule.newName()`,
-// not module-local names): light ͼ5..ͼf and dark ͼj..ͼt, in the order of the
+// not module-local names): light ͼo..ͼy and dark ͼ12..ͼ1c, in the order of the
 // bundled HighlightStyle.define calls. They were read from the real
-// 0.4.0-alpha.1 bundle in a browser harness and are pinned in
-// tests/code-viewer.test.mjs. If DSH adds or removes a GitHub highlight rule
-// the numbering shifts; re-run the harness on the new bundle. A miss degrades
-// to the GitHub default (no other surface is affected).
+// 0.4.0-rc.1 bundle in a browser harness and are pinned in
+// tests/code-viewer.test.mjs. DSH 0.4.0-rc.1 split the viewer into lazy chunks
+// and shifted the counter from its 0.4.0-alpha.1 values. If DSH adds or removes
+// a GitHub highlight rule, the numbering shifts again; re-run the harness on
+// the new bundle. A miss degrades to the GitHub default (no other surface is
+// affected).
 //
 // Only syntax colours change: the strong / emphasis / strikethrough classes
 // only set font weight / style and are left untouched. The editor chrome
@@ -24,37 +26,37 @@ import { DEFAULT_STATE, resolvePalette } from './palette.js'
 import { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } from './css-utils.js'
 
 /**
- * Generated CodeMirror syntax classes of DSH 0.4.0-alpha.1's two HighlightStyles,
+ * Generated CodeMirror syntax classes of DSH 0.4.0-rc.1's two HighlightStyles,
  * keyed by the GitHub role they read. Light and dark consume separate numbered
  * classes from the same StyleModule counter.
  * @type {Readonly<{ light: Readonly<Record<string, string>>, dark: Readonly<Record<string, string>> }>}
  */
 export const CODE_VIEWER_SYNTAX_CLASSES = Object.freeze({
   light: Object.freeze({
-    keyword: 'ͼ5',
-    entity: 'ͼ6',
-    constant: 'ͼ7',
-    heading: 'ͼ8',
-    string: 'ͼ9',
-    link: 'ͼa',
-    variable: 'ͼb',
-    tag: 'ͼc',
-    comment: 'ͼd',
-    invalid: 'ͼe',
-    foreground: 'ͼf'
+    keyword: 'ͼo',
+    entity: 'ͼp',
+    constant: 'ͼq',
+    heading: 'ͼr',
+    string: 'ͼs',
+    link: 'ͼt',
+    variable: 'ͼu',
+    tag: 'ͼv',
+    comment: 'ͼw',
+    invalid: 'ͼx',
+    foreground: 'ͼy'
   }),
   dark: Object.freeze({
-    keyword: 'ͼj',
-    entity: 'ͼk',
-    constant: 'ͼl',
-    heading: 'ͼm',
-    string: 'ͼn',
-    link: 'ͼo',
-    variable: 'ͼp',
-    tag: 'ͼq',
-    comment: 'ͼr',
-    invalid: 'ͼs',
-    foreground: 'ͼt'
+    keyword: 'ͼ12',
+    entity: 'ͼ13',
+    constant: 'ͼ14',
+    heading: 'ͼ15',
+    string: 'ͼ16',
+    link: 'ͼ17',
+    variable: 'ͼ18',
+    tag: 'ͼ19',
+    comment: 'ͼ1a',
+    invalid: 'ͼ1b',
+    foreground: 'ͼ1c'
   })
 })
 

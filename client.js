@@ -3252,30 +3252,30 @@ const __mod_19_code_viewer_js = (() => {
 
 const CODE_VIEWER_SYNTAX_CLASSES = Object.freeze({
   light: Object.freeze({
-    keyword: 'ͼ5',
-    entity: 'ͼ6',
-    constant: 'ͼ7',
-    heading: 'ͼ8',
-    string: 'ͼ9',
-    link: 'ͼa',
-    variable: 'ͼb',
-    tag: 'ͼc',
-    comment: 'ͼd',
-    invalid: 'ͼe',
-    foreground: 'ͼf'
+    keyword: 'ͼo',
+    entity: 'ͼp',
+    constant: 'ͼq',
+    heading: 'ͼr',
+    string: 'ͼs',
+    link: 'ͼt',
+    variable: 'ͼu',
+    tag: 'ͼv',
+    comment: 'ͼw',
+    invalid: 'ͼx',
+    foreground: 'ͼy'
   }),
   dark: Object.freeze({
-    keyword: 'ͼj',
-    entity: 'ͼk',
-    constant: 'ͼl',
-    heading: 'ͼm',
-    string: 'ͼn',
-    link: 'ͼo',
-    variable: 'ͼp',
-    tag: 'ͼq',
-    comment: 'ͼr',
-    invalid: 'ͼs',
-    foreground: 'ͼt'
+    keyword: 'ͼ12',
+    entity: 'ͼ13',
+    constant: 'ͼ14',
+    heading: 'ͼ15',
+    string: 'ͼ16',
+    link: 'ͼ17',
+    variable: 'ͼ18',
+    tag: 'ͼ19',
+    comment: 'ͼ1a',
+    invalid: 'ͼ1b',
+    foreground: 'ͼ1c'
   })
 })
 
