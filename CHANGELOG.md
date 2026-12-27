@@ -11,6 +11,22 @@
 
 ## [Unreleased]
 
+## [1.7.7] - 2026-12-27
+
+**中文**
+
+### Fixed
+
+- 恢复 DSH 0.4.0-rc.1 文件预览的语法高亮配色
+
+---
+
+**English**
+
+### Fixed
+
+- Restore file preview syntax highlighting colours on DSH 0.4.0-rc.1
+
 ## [1.7.6] - 2026-12-26
 
 **中文**
