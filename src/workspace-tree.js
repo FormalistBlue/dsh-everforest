@@ -703,12 +703,12 @@ export function workspaceTreeStyles () {
   ], [
     ['content', 'none'],
   ]))
-  // The tray is shown on folded Workspace Tree rows and on every flat
-  // Workspace row (expanded or collapsed): in the flat grouping the section
-  // header stays a useful summary while its sessions are already listed below.
+  // The tray is shown only on folded Workspace rows in both groupings.  The
+  // tree rows additionally get the coloured fill / ink / running-row paint;
+  // the flat grouping only gains the tray while a section is collapsed.
   const traySelectors = [
     `${collapsed} [${WORKSPACE_METRICS_ATTR}]`,
-    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
   ]
   const tray = traySelectors.join(',\n')
   const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')

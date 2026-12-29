@@ -381,7 +381,8 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`))
   assert.ok(css.includes(`content: none;`), 'the fallback dot and total are switched off while the island exists')
   const treeTray = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
-  const flatRow = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}]`
+  const flatRowBase = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}]`
+  const flatRow = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}]`
   const flatTray = `${flatRow} [${WORKSPACE_METRICS_ATTR}]`
   const tray = [treeTray, flatTray].join(',\n')
   const trayWith = (tail) => [treeTray, flatTray].map((selector) => `${selector}${tail}`).join(',\n')
@@ -389,9 +390,9 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
     css.includes(`[${WORKSPACE_METRICS_ATTR}] {\n  display: none;`),
     'the injected cluster is hidden by default, so an expanded row never shows raw counts',
   )
-  assert.ok(css.includes(`${tray} {\n  display: inline-flex;`), 'the tray is emitted for folded tree rows and for every flat Workspace row')
+  assert.ok(css.includes(`${tray} {\n  display: inline-flex;`), 'the tray is emitted for folded rows in both groupings')
   assert.ok(treeTray.includes('[aria-expanded="false"]'))
-  assert.ok(!flatTray.includes('aria-expanded'), 'flat Workspace rows show the tray regardless of expansion')
+  assert.ok(flatTray.includes('[aria-expanded="false"]'), 'flat Workspace rows show the tray only while collapsed')
   assert.ok(css.includes('background-color: var(--everforest-wt-island-surface);'), 'the tray uses the clean canvas surface')
   assert.ok(css.includes('color: var(--everforest-wt-island-ink);'), 'the numbers use the tray ink')
   assert.ok(css.includes('border: 1px solid var(--everforest-wt-island-border);'))
@@ -428,8 +429,11 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   // expanded row gets nothing from this sheet.
   assert.ok(css.includes(`${collapsed} {\n  background-color: var(--everforest-wt-fill);`))
   assert.ok(css.includes(`${collapsed}:hover {\n  background-color: var(--everforest-wt-fill-hover);`))
-  assert.ok(!css.includes(`${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded`), 'the flat grouping never paints a collapsed row fill or ink')
-  assert.ok(!css.includes(`${flatRow} {\n  background-color`), 'the flat grouping keeps its normal row background')
+  assert.ok(!css.includes(`${flatRow} {\n  background-color`), 'the flat grouping never paints a collapsed row fill')
+  assert.ok(!css.includes(`${flatRow} {\n  color`), 'the flat grouping never repaints the collapsed row ink')
+  assert.ok(!css.includes(`${flatRowBase} {\n  background-color`), 'the flat grouping keeps its normal row background when expanded')
+  assert.ok(!css.includes(`${flatRowBase} {\n  color`), 'the flat grouping keeps its normal row ink when expanded')
+  assert.ok(!css.includes(`${flatRow}::before`) && !css.includes(`${flatRow}::after`), 'the flat grouping gets no fallback dot or total')
   // The running row surface is gated by the tree attribute too.
   assert.ok(css.includes(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW} {\n  background-color: var(--everforest-wt-ongoing-fill);`))
   assert.ok(!css.includes(`${WORKSPACE_FLAT_SCOPE} ${RUNNING_SESSION_ROW}`), 'the flat grouping does not paint running Session rows')

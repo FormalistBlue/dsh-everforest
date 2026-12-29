@@ -3413,7 +3413,7 @@ function workspaceTreeStyles () {
 
   const traySelectors = [
     `${collapsed} [${WORKSPACE_METRICS_ATTR}]`,
-    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
   ]
   const tray = traySelectors.join(',\n')
   const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')
