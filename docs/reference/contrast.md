@@ -146,6 +146,8 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | row-warn-hover | `#f9e6b5` | `#f8e6b9` | `#efdcad` | `#b89f6e` | `#b9a170` | `#baa272` |
 | row-done | `#dcece9` | `#ddeae6` | `#d4e7f2` | `#384B55` | `#3A515D` | `#3f5764` |
 | row-done-hover | `#dceae8` | `#e0e9e2` | `#cee4f1` | `#40575e` | `#3f575f` | `#415760` |
+| row-ongoing | `#e8ecc1` | `#e7eabf` | `#dee4b5` | `#3C4841` | `#425047` | `#48574e` |
+| row-ongoing-hover | `#e7eabf` | `#eaeac1` | `#dde3b3` | `#4a5749` | `#49574b` | `#49574f` |
 | dot-warn | `#d07838` | `#c7773d` | `#b67545` | `#E69875` | `#E69875` | `#E69875` |
 | dot-done | `#3A94C5` | `#3b93c3` | `#408cb6` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
 
@@ -174,12 +176,14 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | row-warn-hover / 行文字色（light label-primary，dark inverted；light·soft 4.1） | 4.5 / 4.1 | 4.53 ✅ | 4.52 ✅ | 4.13 ✅ | 6.21 ✅ | 5.82 ✅ | 5.36 ✅ | ✅ |
 | row-done / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.58 ✅ | 4.52 ✅ | 4.39 ✅ | 5.39 ✅ | 4.94 ✅ | 4.51 ✅ | ✅ |
 | row-done-hover / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.52 ✅ | 4.50 ✅ | 4.25 ✅ | 4.53 ✅ | 4.54 ✅ | 4.51 ✅ | ✅ |
+| row-ongoing / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.57 ✅ | 4.50 ✅ | 4.22 ✅ | 5.66 ✅ | 5.03 ✅ | 4.52 ✅ | ✅ |
+| row-ongoing-hover / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.50 ✅ | 4.53 ✅ | 4.18 ✅ | 4.52 ✅ | 4.52 ✅ | 4.50 ✅ | ✅ |
 | dot-warn / bg-base | 3 | 3.16 ✅ | 3.17 ✅ | 3.12 ✅ | 5.98 ✅ | 5.41 ✅ | 4.88 ✅ | ✅ |
 | dot-warn / sidebar-fill | 3 | 3.01 ✅ | 3.02 ✅ | 3.02 ✅ | 5.36 ✅ | 4.83 ✅ | 4.34 ✅ | ✅ |
 | dot-done / bg-base | 3 | 3.26 ✅ | 3.17 ✅ | 3.10 ✅ | 6.34 ✅ | 5.74 ✅ | 5.17 ✅ | ✅ |
 | dot-done / sidebar-fill | 3 | 3.11 ✅ | 3.01 ✅ | 3.00 ✅ | 5.68 ✅ | 5.12 ✅ | 4.60 ✅ | ✅ |
 
-G15：以上 6 档 × 26 个角色色值全部是合法 `#RRGGBB`。取值公式与期望值来自 2026-10-23 的中彩样张（`.tmp/color-mode-preview`，不入库）、Enchanted 的 markdown 角色映射与 2026-10-24 的状态行重制（行底取 palette1 的 `bg_yellow` / `bg_blue`，浅色档黄色按可见性下限加深，hover 重新守卫；light·soft 的完成行 2026-11-15 起改取 `fg.blue` 的淡染，见 §34），由 `tests/color-mode.test.mjs` 逐值锁定、本报告逐档把关；色彩模式自 2026-10-24 起默认提供、没有设置开关（0.4.x 的开关已随设置页区块移除）；`html` 上的 `data-everforest-color-mode` 恒为 `on`，仅作作用域锚点，只改 `data-everforest-*` 属性、不写任何 token。faint 直接取该档 `label-tertiary`，是刻意的弱化色（删除线 / 已完成任务），不参与门槛。
+G15：以上 6 档 × 28 个角色色值全部是合法 `#RRGGBB`。取值公式与期望值来自 2026-10-23 的中彩样张（`.tmp/color-mode-preview`，不入库）、Enchanted 的 markdown 角色映射与 2026-10-24 的状态行重制（行底取 palette1 的 `bg_yellow` / `bg_blue` / `bg_green`，浅色档黄色按可见性下限加深，hover 重新守卫；light·soft 的完成行 2026-11-15 起改取 `fg.blue` 的淡染，见 §34；运行中行 2026-12-29 起取 `bg_green`，light·soft 用 `fg.green` 的白色锚淡染，见 §62），由 `tests/color-mode.test.mjs` 逐值锁定、本报告逐档把关；色彩模式自 2026-10-24 起默认提供、没有设置开关（0.4.x 的开关已随设置页区块移除）；`html` 上的 `data-everforest-color-mode` 恒为 `on`，仅作作用域锚点，只改 `data-everforest-*` 属性、不写任何 token。faint 直接取该档 `label-tertiary`，是刻意的弱化色（删除线 / 已完成任务），不参与门槛。
 
 ## 2g. 工作区当前会话行（active-session，硬门槛 G17）
 
@@ -385,6 +389,21 @@ DSH 的共享通知条（`ui-workspace` 的 toast 工厂 → `ui-primitives` 的
 | dark-soft | `#3C5461` | `#526874` | `#C7E29E` | 5.62 | `#D6E4EA` | 6.13 | `#2D424D` / `#E5C787` | 6.43 | 1.32 | `#4C6957` / `#C7E29E` / 4.27 | 1.56 | 2.44 | 3.43 | ✅ |
 
 浅色三档答案 8.02–8.05:1、问题 5.40 / 5.18 / 4.66:1（light·soft 最紧，仍过 4.5）；深色三档问题 6.13 / 6.92 / 7.82:1、答案 5.62 / 6.35 / 7.17:1、对勾 4.27:1。两种 scheme 都读作「气泡里的一块纸」：浅色是浅绿纸里的奶油纸片（1.13–1.16:1 轻台阶 + 绿边），深色是暗苔绿框里的冰川蓝纸片（2.42:1 + 1px 亮边）。卡片列表还会把气泡内边距压到 10px（`dl` 存在时）；没有 `dl` 的自由文本回复保持 DSH 原生 `10px 16px`。卡片内边距 12px 14px、问题 14px/1.55、答案 14px/600，作用域只有 `[data-question-reply]` 下的 `dl > div`：普通用户气泡与命令回显不受影响。
+
+## 2t. 工作区树状态（workspace-tree，硬门槛 G30）
+
+Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；工作区行仅在自身折叠（`aria-expanded="false"`）时铺最高优先级状态的底色，展开退静；整组规则只在 `html[data-everforest-workspace-tree="on"]` 下生效（即 DSH 分组方式为「按工作区树」，「按工作区」/「单列表」保持原样）。折叠时 DSH 会卸载子工作区与会话，状态由 `src/workspace-tree.js` 从 `workspaces` + `sessions` + `uiSession:sessionStatus` 聚合（按规范路径包含关系递归），主状态优先级为待确认 > 运行中 > 已完成未查看。
+
+颜色沿用 `colorModeRoles()` 的 warn / done 行底色并新增 `rowOngoing`（`bg_green`，light·soft 为白色锚 `fg.green` 淡染，4.2 / 4.1 记录取舍）；折叠行文字与计数改用 `label-primary`（深色待确认行用 inverted），状态点在各自底色上守卫到 3:1；运行会话行的标题扫光与行首 spinner 在 `rowOngoing` / hover 底色上按 G24 / G25 的 2.3 / 4.1（浅）与 4.5 / 7.0（深）重新守卫，浅色 hard / medium 保留原调色板绿。
+
+| 变体 | 折叠行墨 / 底色（最弱） | 折叠行状态点 / 底色（最弱） | 运行标题静止 / 新底色（最弱） | 运行标题光带 / 新底色（最弱） | 阈值 | 结果 |
+|---|---:|---:|---:|---:|---:|---|
+| light-hard | 4.50 | 3.00 | 2.34 | 4.16 | 墨 4.5；点 3；静止 2.3；光带 4.1 | ✅ |
+| light-medium | 4.50 | 3.00 | 2.34 | 4.16 | 墨 4.5；点 3；静止 2.3；光带 4.1 | ✅ |
+| light-soft | 4.13 | 3.00 | 2.30 | 4.14 | 墨 4.1；点 3；静止 2.3；光带 4.1 | ✅ |
+| dark-hard | 4.52 | 3.52 | 4.51 | 7.03 | 墨 4.5；点 3；静止 4.5；光带 7 | ✅ |
+| dark-medium | 4.52 | 3.53 | 4.51 | 7.04 | 墨 4.5；点 3；静止 4.5；光带 7 | ✅ |
+| dark-soft | 4.50 | 3.50 | 4.50 | 7.01 | 墨 4.5；点 3；静止 4.5；光带 7 | ✅ |
 
 ## 3. 文本承载表面（label-primary 对比度）
 

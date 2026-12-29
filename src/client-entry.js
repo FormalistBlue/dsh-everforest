@@ -79,6 +79,7 @@ import { navAccentStyles } from './nav-accent.js'
 import { workspaceLabelStyles } from './workspace-labels.js'
 import { runningTitleStyles } from './running-title.js'
 import { runningSpinnerStyles } from './running-spinner.js'
+import { installWorkspaceTreeStatus, workspaceTreeStyles } from './workspace-tree.js'
 import { heroTitleStyles } from './hero-title.js'
 import { uiAccentStyles } from './ui-accents.js'
 import { pluginUpdateStyles } from './plugin-update.js'
@@ -462,6 +463,7 @@ export function apply(ctx) {
     [PACKAGE_ID + '/turn-rail', turnRailStyles, 'everforest: turn rail'],
     [PACKAGE_ID + '/running-title', runningTitleStyles, 'everforest: running session title'],
     [PACKAGE_ID + '/running-spinner', runningSpinnerStyles, 'everforest: running session spinner'],
+    [PACKAGE_ID + '/workspace-tree', workspaceTreeStyles, 'everforest: workspace tree status'],
     [PACKAGE_ID + '/question-choices', questionChoiceStyles, 'everforest: question choices'],
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
@@ -470,6 +472,115 @@ export function apply(ctx) {
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
+  }
+
+  // 1h2. Workspace-tree status (Issue #1, plan B). The stylesheet above only
+  // paints rows while the persisted sidebar grouping is `workspace-tree`
+  // (`data-everforest-workspace-tree="on"` on <html>). This controller reads
+  // that grouping from DSH's view store, aggregates the client Session status
+  // table through the DSH services when they are available, and writes the
+  // aggregate as two data attributes on the matching Workspace rows. Every part
+  // is optional: a host without the grouping store or the services keeps the
+  // theme exactly as it was.
+  let workspaceTreeController = null
+  ctx.effect(() => {
+    if (typeof document === 'undefined' || !document.documentElement) return undefined
+    let workspaceTreeStorage = null
+    try {
+      workspaceTreeStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
+    } catch {
+      workspaceTreeStorage = null
+    }
+    try {
+      workspaceTreeController = installWorkspaceTreeStatus({
+        document,
+        window: typeof window === 'undefined' ? undefined : window,
+        storage: workspaceTreeStorage,
+      })
+    } catch (error) {
+      workspaceTreeController = null
+      console.warn(`${LOG_PREFIX} workspace tree status could not be installed; the sidebar keeps its current look`, error)
+      return undefined
+    }
+    const controller = workspaceTreeController
+    return () => {
+      try {
+        controller.dispose()
+      } catch {
+        // Already torn down with the document.
+      }
+      if (workspaceTreeController === controller) workspaceTreeController = null
+    }
+  }, 'everforest: workspace tree status')
+
+  if (typeof ctx.inject === 'function') {
+    try {
+      // Optional DSH services: a profile without ui-workspace / session-status
+      // simply never receives the callback, and the feature stays off.
+      ctx.inject(['workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus'], (servicesCtx) => {
+        let workspaceList = null
+        let sessionList = null
+        let sessionStatus = null
+        try {
+          const workspacesService = typeof servicesCtx.get === 'function' ? servicesCtx.get('workspaces') : servicesCtx.workspaces
+          const sessionsService = typeof servicesCtx.get === 'function' ? servicesCtx.get('sessions') : servicesCtx.sessions
+          const uiSessionService = typeof servicesCtx.get === 'function' ? servicesCtx.get('uiSession') : servicesCtx.uiSession
+          workspaceList = workspacesService && workspacesService.list
+          sessionList = sessionsService && sessionsService.list
+          sessionStatus = uiSessionService && uiSessionService.sessionStatus
+        } catch {
+          workspaceList = null
+          sessionList = null
+          sessionStatus = null
+        }
+        if (!workspaceList || !sessionList || !sessionStatus) return undefined
+        let sourceWarned = false
+        const push = () => {
+          const controller = workspaceTreeController
+          if (controller === null) return
+          try {
+            const workspaceSnapshot = workspaceList.getSnapshot()
+            const sessionSnapshot = sessionList.getSnapshot()
+            const statusSnapshot = sessionStatus.getSnapshot()
+            controller.update({
+              workspaces: workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : [],
+              archivedSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [],
+              sessions: sessionSnapshot,
+              statuses: statusSnapshot,
+            })
+          } catch (error) {
+            if (!sourceWarned) {
+              sourceWarned = true
+              console.warn(`${LOG_PREFIX} workspace tree status could not read the DSH services; folded workspaces stay unmarked`, error)
+            }
+          }
+        }
+        const disposers = []
+        for (const source of [workspaceList, sessionList, sessionStatus]) {
+          if (source && typeof source.subscribe === 'function') {
+            try {
+              const off = source.subscribe(push)
+              if (typeof off === 'function') disposers.push(off)
+            } catch {
+              // A source that cannot be subscribed simply stops updating us.
+            }
+          }
+        }
+        push()
+        return () => {
+          for (const off of disposers) {
+            try {
+              off()
+            } catch {
+              // Already disposed with the service.
+            }
+          }
+          if (workspaceTreeController !== null) workspaceTreeController.clearSources()
+        }
+      })
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} could not wait for the workspace status services; folded workspaces stay unmarked`, error)
+    }
   }
 
   // 1k. Table column resize: stylesheet + the DOM interaction. DSH renders a

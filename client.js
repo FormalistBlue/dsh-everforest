@@ -1049,7 +1049,8 @@ const QUOTE_TINT = 0.08
 
 const ROW_RAMP = {
   warn: { fill: 'bgYellow', accent: 'yellow' },
-  done: { fill: 'bgBlue', accent: 'blue' }
+  done: { fill: 'bgBlue', accent: 'blue' },
+  ongoing: { fill: 'bgGreen', accent: 'green' }
 }
 
 const ROW_HOVER_TINT = 0.16
@@ -1066,6 +1067,11 @@ const ROW_DONE_TINT_START = 0.3
 const ROW_DONE_TINT_TARGET = 4.35
 
 const ROW_DONE_HOVER_TARGET = 4.25
+
+const ROW_ONGOING_TINT_TARGET = 4.2
+const ROW_ONGOING_HOVER_TARGET = 4.1
+
+const ROW_ONGOING_TINT_START = 0.3
 
 function liftRowFill (color, sidebar, ink, accent, target) {
   const distance = (fill) => Math.abs(labLightness(fill) - labLightness(sidebar))
@@ -1133,6 +1139,10 @@ function doneRowTint (blue, ink, target) {
   return safeTint('#ffffff', blue, ROW_DONE_TINT_START, ink, target)
 }
 
+function ongoingRowTint (green, ink, target) {
+  return safeTint('#ffffff', green, ROW_ONGOING_TINT_START, ink, target)
+}
+
 function buildColorModeRoles () {
   const roles = {}
   for (const variant of VARIANT_NAMES) {
@@ -1168,8 +1178,10 @@ function buildColorModeRoles () {
     const dotDone = guardTo(fg.blue, [bg, sidebar], DOT_CONTRAST, ink)
 
     const rowFill = (preset) => {
-      const warn = preset.startsWith('warn')
-      const ramp = ROW_RAMP[warn ? 'warn' : 'done']
+      const hovered = preset.endsWith('Hover')
+      const state = preset.startsWith('warn') ? 'warn' : preset.startsWith('done') ? 'done' : 'ongoing'
+      const warn = state === 'warn'
+      const ramp = ROW_RAMP[state]
       if (warn && scheme === 'dark') {
         const deepInk = pick('--dsw-alias-label-primary-inverted')
         const amber = readableDeepInk(
@@ -1177,7 +1189,7 @@ function buildColorModeRoles () {
           deepInk,
           palette.ramp.bgDim
         )
-        if (!preset.endsWith('Hover')) return amber
+        if (!hovered) return amber
         return readableDeepInk(mix(amber, fg.yellow, ROW_HOVER_TINT), deepInk, palette.ramp.bgDim)
       }
       if (warn && scheme === 'light' && strength === 'soft') {
@@ -1185,14 +1197,21 @@ function buildColorModeRoles () {
           palette.ramp.bgYellow,
           fg.yellow,
           labelPrimary,
-          preset.endsWith('Hover') ? ROW_WARN_HOVER_TARGET : ROW_WARN_TINT_TARGET
+          hovered ? ROW_WARN_HOVER_TARGET : ROW_WARN_TINT_TARGET
         )
       }
-      if (!warn && scheme === 'light' && strength === 'soft') {
+      if (state === 'done' && scheme === 'light' && strength === 'soft') {
         return doneRowTint(
           fg.blue,
           labelPrimary,
-          preset.endsWith('Hover') ? ROW_DONE_HOVER_TARGET : ROW_DONE_TINT_TARGET
+          hovered ? ROW_DONE_HOVER_TARGET : ROW_DONE_TINT_TARGET
+        )
+      }
+      if (state === 'ongoing' && scheme === 'light' && strength === 'soft') {
+        return ongoingRowTint(
+          fg.green,
+          labelPrimary,
+          hovered ? ROW_ONGOING_HOVER_TARGET : ROW_ONGOING_TINT_TARGET
         )
       }
       const paletteFill = readableRowFill(palette.ramp[ramp.fill], palette.ramp.bg0, labelPrimary)
@@ -1203,9 +1222,9 @@ function buildColorModeRoles () {
         fg[ramp.accent],
         warn ? ROW_WARN_SEPARATION : ROW_DONE_SEPARATION
       )
-      if (!preset.endsWith('Hover')) return fill
-      const hover = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
-      return readableRowFill(hover, palette.ramp.bg0, labelPrimary)
+      if (!hovered) return fill
+      const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
+      return readableRowFill(hoverFill, palette.ramp.bg0, labelPrimary)
     }
     roles[variant] = Object.freeze({
 
@@ -1236,6 +1255,8 @@ function buildColorModeRoles () {
       rowWarnHover: rowFill('warnHover'),
       rowDone: rowFill('done'),
       rowDoneHover: rowFill('doneHover'),
+      rowOngoing: rowFill('ongoing'),
+      rowOngoingHover: rowFill('ongoingHover'),
 
       dotWarn,
       dotDone
@@ -2870,17 +2891,17 @@ function runningTitleRoles () {
   return buildVariantRoles(runningTitleFor)
 }
 
-const REST_VAR = '--everforest-running-title-rest'
-const BAND_VAR = '--everforest-running-title-band'
+const RUNNING_TITLE_REST_VAR = '--everforest-running-title-rest'
+const RUNNING_TITLE_BAND_VAR = '--everforest-running-title-band'
 
 function runningTitleSharedRules () {
   const title = [
     `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`,
     `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE_INK}`,
   ].join(',\n')
-  const gradient = `linear-gradient(100deg, var(${REST_VAR}) 0%, var(${REST_VAR}) 36%, var(${BAND_VAR}) 44%, var(${BAND_VAR}) 54%, var(${REST_VAR}) 62%, var(${REST_VAR}) 100%)`
+  const gradient = `linear-gradient(100deg, var(${RUNNING_TITLE_REST_VAR}) 0%, var(${RUNNING_TITLE_REST_VAR}) 36%, var(${RUNNING_TITLE_BAND_VAR}) 44%, var(${RUNNING_TITLE_BAND_VAR}) 54%, var(${RUNNING_TITLE_REST_VAR}) 62%, var(${RUNNING_TITLE_REST_VAR}) 100%)`
   return [
-    `${title} {\n  color: var(${REST_VAR});\n}`,
+    `${title} {\n  color: var(${RUNNING_TITLE_REST_VAR});\n}`,
     `@supports ((-webkit-background-clip: text) or (background-clip: text)) {
   ${title} {
     color: transparent;
@@ -2894,7 +2915,7 @@ function runningTitleSharedRules () {
 }`,
     `@media (prefers-reduced-motion: reduce) {
   ${title} {
-    color: var(${REST_VAR});
+      color: var(${RUNNING_TITLE_REST_VAR});
     background-image: none;
     animation: none;
   }
@@ -2913,13 +2934,13 @@ function runningTitleKeyframes () {
 function runningTitleStyles () {
   const roles = runningTitleRoles()
   const vars = schemeVarBlocks(roles, (role) => [
-    [REST_VAR, role.rest],
-    [BAND_VAR, role.band],
+    [RUNNING_TITLE_REST_VAR, role.rest],
+    [RUNNING_TITLE_BAND_VAR, role.band],
   ])
   return [...vars, ...runningTitleSharedRules(), runningTitleKeyframes()].join('\n\n')
 }
 
-  return { RUNNING_SESSION_ROW, RUNNING_SESSION_TITLE, RUNNING_SESSION_TITLE_INK, RUNNING_TITLE_CYCLE_MS, RUNNING_TITLE_TRAVEL_PERCENT, RUNNING_TITLE_TILE_PERCENT, RUNNING_TITLE_KEYFRAMES, RUNNING_TITLE_LIGHT_DEEPEN, RUNNING_TITLE_DARK_LIFT, RUNNING_TITLE_SHARED_RULES, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_DARK_BAND_CONTRAST, runningTitleRoles, runningTitleStyles }
+  return { RUNNING_SESSION_ROW, RUNNING_SESSION_TITLE, RUNNING_SESSION_TITLE_INK, RUNNING_TITLE_CYCLE_MS, RUNNING_TITLE_TRAVEL_PERCENT, RUNNING_TITLE_TILE_PERCENT, RUNNING_TITLE_KEYFRAMES, RUNNING_TITLE_LIGHT_DEEPEN, RUNNING_TITLE_DARK_LIFT, RUNNING_TITLE_SHARED_RULES, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_DARK_BAND_CONTRAST, runningTitleRoles, RUNNING_TITLE_REST_VAR, RUNNING_TITLE_BAND_VAR, runningTitleStyles }
 })()
 
 // ---------------------------------------------------------------- src/running-spinner.js
@@ -2959,8 +2980,623 @@ function runningSpinnerStyles () {
   return { RUNNING_SPINNER, RUNNING_SPINNER_RULES_PER_SCHEME, RUNNING_SPINNER_LIGHT_CONTRAST, RUNNING_SPINNER_DARK_CONTRAST, RUNNING_SPINNER_NEUTRAL_TOLERANCE, runningSpinnerRoles, runningSpinnerStyles }
 })()
 
+// ---------------------------------------------------------------- src/workspace-tree.js
+const __mod_15_workspace_tree_js = (() => {
+  const { DEFAULT_STATE, SCHEMES, STRENGTHS } = __mod_0_palette_js
+  const { COLOR_MODE_ATTRS, colorModeRoles } = __mod_3_color_mode_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_4_css_utils_js
+  const { contrastRatio, mix } = __mod_1_color_js
+  const { tokensFor } = __mod_2_tokens_js
+  const { RUNNING_SESSION_ROW, RUNNING_TITLE_BAND_VAR, RUNNING_TITLE_DARK_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_REST_VAR, runningTitleRoles } = __mod_13_running_title_js
+
+const WORKSPACE_TREE_ATTR = 'data-everforest-workspace-tree'
+
+const WORKSPACE_TREE_STORAGE_PREFIX = 'dsh.workspace.view.'
+
+const WORKSPACE_TREE_GROUP_BY = 'workspace-tree'
+
+const WORKSPACE_STATUS_ATTR = 'data-everforest-workspace-status'
+
+const WORKSPACE_COUNT_ATTR = 'data-everforest-workspace-count'
+
+const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
+
+const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+
+const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
+
+const WORKSPACE_TREE_SCOPE = `html[${WORKSPACE_TREE_ATTR}="on"] body`
+
+function readWorkspaceGroupBy (storage) {
+  if (storage === null || storage === undefined) return null
+  if (typeof storage.length !== 'number' || typeof storage.key !== 'function' || typeof storage.getItem !== 'function') return null
+  let bestVersion = -1
+  let bestGroupBy = null
+  for (let index = 0; index < storage.length; index += 1) {
+    let key = null
+    try {
+      key = storage.key(index)
+    } catch {
+      key = null
+    }
+    if (typeof key !== 'string' || !key.startsWith(WORKSPACE_TREE_STORAGE_PREFIX)) continue
+    const suffix = key.slice(WORKSPACE_TREE_STORAGE_PREFIX.length)
+    const version = /^v(\d+)$/.exec(suffix)
+    if (version === null) continue
+    const number = Number(version[1])
+    if (number < bestVersion) continue
+    let value = null
+    try {
+      value = JSON.parse(storage.getItem(key))
+    } catch {
+      value = null
+    }
+    if (value === null || typeof value !== 'object' || typeof value.groupBy !== 'string') continue
+    bestVersion = number
+    bestGroupBy = value.groupBy
+  }
+  return bestGroupBy
+}
+
+function isWorkspaceTreeMode (storage) {
+  return readWorkspaceGroupBy(storage) === WORKSPACE_TREE_GROUP_BY
+}
+
+function folderPath (path) {
+  const windows = /^[A-Za-z]:[/\\]/.test(path) || path.startsWith('\\\\')
+  return (windows ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
+}
+
+function owningParentPath (path, parents) {
+  if (typeof path !== 'string' || path === '') return undefined
+  const child = folderPath(path)
+  let owner
+  let length = -1
+  for (const parent of parents) {
+    if (typeof parent !== 'string' || parent === '') continue
+    const root = folderPath(parent)
+    if (root.length > length && child !== root && child.startsWith(`${root}/`)) {
+      owner = parent
+      length = root.length
+    }
+  }
+  return owner
+}
+
+function parentWorkspaceMap (workspaces) {
+  const parents = new Map()
+  const list = Array.isArray(workspaces) ? workspaces : []
+  const idsByPath = new Map()
+  const paths = []
+  for (const workspace of list) {
+    if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+    if (typeof workspace.path !== 'string' || workspace.path === '') continue
+    if (idsByPath.has(workspace.path)) continue
+    idsByPath.set(workspace.path, workspace.workspaceId)
+    paths.push(workspace.path)
+  }
+  for (const workspace of list) {
+    if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+    const owner = owningParentPath(workspace.path, paths)
+    parents.set(workspace.workspaceId, owner === undefined ? undefined : idsByPath.get(owner))
+  }
+  return parents
+}
+
+function sessionPrimaryState (status) {
+  if (status === null || status === undefined || typeof status !== 'object') return null
+  if (status.pendingInteraction !== undefined && status.pendingInteraction !== null) return 'warning'
+  if (status.running === true) return 'ongoing'
+  if (status.completionUnread === true) return 'done'
+  return null
+}
+
+function listedSession (sessionId, summaries, archived) {
+  const summary = summaries[sessionId]
+  if (summary === null || summary === undefined || typeof summary !== 'object') return false
+  if (summary.blank === true) return false
+  if (summary.origin === 'subagent' || summary.origin === 'side') return false
+  return !archived.has(sessionId)
+}
+
+function aggregateWorkspaceStatuses (input = {}) {
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
+  const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
+  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const empty = () => ({ warning: 0, ongoing: 0, done: 0 })
+
+  const countSession = (counts, sessionId) => {
+    if (!listedSession(sessionId, summaries, archived)) return
+    const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
+    if (state !== null) counts[state] += 1
+  }
+  const own = new Map()
+  const accounted = new Set()
+  for (const workspace of workspaces) {
+    if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+    const counts = empty()
+    const seen = new Set()
+    const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+    for (const sessionId of members) {
+      accounted.add(sessionId)
+      if (seen.has(sessionId)) continue
+      seen.add(sessionId)
+      countSession(counts, sessionId)
+    }
+    own.set(workspace.workspaceId, counts)
+  }
+  const ungrouped = empty()
+  for (const sessionId of sessionIds) {
+    if (accounted.has(sessionId)) continue
+    countSession(ungrouped, sessionId)
+  }
+  own.set('', ungrouped)
+
+  const parents = parentWorkspaceMap(workspaces)
+  const children = new Map()
+  for (const workspace of workspaces) {
+    if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+    const parent = parents.get(workspace.workspaceId)
+    if (parent === undefined || parent === workspace.workspaceId) continue
+    const list = children.get(parent)
+    if (list === undefined) children.set(parent, [workspace.workspaceId])
+    else list.push(workspace.workspaceId)
+  }
+  const totals = new Map()
+  const compute = (workspaceId, visiting) => {
+    if (totals.has(workspaceId)) return totals.get(workspaceId)
+    if (visiting.has(workspaceId)) return empty()
+    visiting.add(workspaceId)
+    const total = { ...(own.get(workspaceId) ?? empty()) }
+    for (const child of children.get(workspaceId) ?? []) {
+      const sub = compute(child, visiting)
+      total.warning += sub.warning
+      total.ongoing += sub.ongoing
+      total.done += sub.done
+    }
+    visiting.delete(workspaceId)
+    totals.set(workspaceId, total)
+    return total
+  }
+  const aggregates = new Map()
+  for (const workspace of workspaces) {
+    if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+    if (aggregates.has(workspace.workspaceId)) continue
+    const counts = compute(workspace.workspaceId, new Set())
+    aggregates.set(workspace.workspaceId, summarize(counts))
+  }
+  aggregates.set('', summarize(ungrouped))
+  return aggregates
+}
+
+function summarize (counts) {
+  let primary = null
+  if (counts.warning > 0) primary = 'warning'
+  else if (counts.ongoing > 0) primary = 'ongoing'
+  else if (counts.done > 0) primary = 'done'
+  return Object.freeze({
+    warning: counts.warning,
+    ongoing: counts.ongoing,
+    done: counts.done,
+    total: counts.warning + counts.ongoing + counts.done,
+    primary,
+  })
+}
+
+function meetsOn (color, surfaces, target) {
+  return surfaces.every((surface) => contrastRatio(color, surface) >= target)
+}
+
+function mixToMeet (color, surfaces, target, toward) {
+  if (meetsOn(color, surfaces, target)) return color
+  for (let step = 1; step <= 100; step += 1) {
+    const value = mix(color, toward, step / 100)
+    if (meetsOn(value, surfaces, target)) return value
+  }
+  return mix(color, toward, 1)
+}
+
+function workspaceTreeRoles () {
+  return buildVariantRoles((scheme, strength) => {
+    const variant = `${scheme}-${strength}`
+    const state = { ...DEFAULT_STATE, [scheme]: strength }
+    const overlay = tokensFor(state)
+    const pick = (name) => overlay[name][scheme]
+    const base = colorModeRoles()[variant]
+    const title = runningTitleRoles()[variant]
+    const ink = pick('--dsw-alias-label-primary')
+    const inverted = pick('--dsw-alias-label-primary-inverted')
+    const warnInk = scheme === 'dark' ? inverted : ink
+
+    const warnDot = scheme === 'dark'
+      ? inverted
+      : mixToMeet(base.dotWarn, [base.rowWarn, base.rowWarnHover], 3, ink)
+    const doneDot = mixToMeet(base.dotDone, [base.rowDone, base.rowDoneHover], 3, ink)
+    const ongoingSurfaces = [base.rowOngoing, base.rowOngoingHover]
+    const toward = scheme === 'light' ? '#000000' : '#ffffff'
+
+    const runningRest = mixToMeet(
+      title.rest,
+      ongoingSurfaces,
+      scheme === 'light' ? RUNNING_TITLE_LIGHT_RESTING_CONTRAST : RUNNING_TITLE_DARK_RESTING_CONTRAST,
+      toward
+    )
+    const runningBand = mixToMeet(
+      title.band,
+      ongoingSurfaces,
+      scheme === 'light' ? RUNNING_TITLE_LIGHT_BAND_CONTRAST : RUNNING_TITLE_DARK_BAND_CONTRAST,
+      toward
+    )
+    return Object.freeze({
+      warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
+      ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
+      done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
+      runningRest,
+      runningBand,
+    })
+  })
+}
+
+function treeVariantScope (scheme, strength) {
+  return scheme === 'dark'
+    ? `html[${WORKSPACE_TREE_ATTR}="on"][${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
+    : `html[${WORKSPACE_TREE_ATTR}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
+}
+
+function workspaceTreeStyles () {
+  const roles = workspaceTreeRoles()
+  const rules = []
+  for (const scheme of SCHEMES) {
+    for (const strength of STRENGTHS) {
+      const role = roles[`${scheme}-${strength}`]
+      rules.push(cssRule(treeVariantScope(scheme, strength), [
+        ['--everforest-wt-warning-fill', role.warning.fill],
+        ['--everforest-wt-warning-fill-hover', role.warning.fillHover],
+        ['--everforest-wt-warning-ink', role.warning.ink],
+        ['--everforest-wt-warning-dot', role.warning.dot],
+        ['--everforest-wt-ongoing-fill', role.ongoing.fill],
+        ['--everforest-wt-ongoing-fill-hover', role.ongoing.fillHover],
+        ['--everforest-wt-ongoing-ink', role.ongoing.ink],
+        ['--everforest-wt-ongoing-dot', role.ongoing.dot],
+        ['--everforest-wt-done-fill', role.done.fill],
+        ['--everforest-wt-done-fill-hover', role.done.fillHover],
+        ['--everforest-wt-done-ink', role.done.ink],
+        ['--everforest-wt-done-dot', role.done.dot],
+        [RUNNING_TITLE_REST_VAR, role.runningRest],
+        [RUNNING_TITLE_BAND_VAR, role.runningBand],
+      ]))
+    }
+  }
+  const collapsedBase = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"]`
+  for (const status of WORKSPACE_STATUS_STATES) {
+    rules.push(cssRule(`${collapsedBase}[${WORKSPACE_STATUS_ATTR}="${status}"]`, [
+      ['--everforest-wt-fill', `var(--everforest-wt-${status}-fill)`],
+      ['--everforest-wt-fill-hover', `var(--everforest-wt-${status}-fill-hover)`],
+      ['--everforest-wt-row-ink', `var(--everforest-wt-${status}-ink)`],
+      ['--everforest-wt-row-dot', `var(--everforest-wt-${status}-dot)`],
+    ]))
+  }
+  const collapsed = `${collapsedBase}[${WORKSPACE_STATUS_ATTR}]`
+  rules.push(cssRule(collapsed, [
+    ['background-color', 'var(--everforest-wt-fill)'],
+    ['color', 'var(--everforest-wt-row-ink)'],
+  ]))
+  rules.push(cssRule(`${collapsed}:hover`, [
+    ['background-color', 'var(--everforest-wt-fill-hover)'],
+  ]))
+  const inkSelectors = [
+    '> [class*="folder"]',
+    '> [class*="chevron"]',
+    DSH_ANCHORS.projectText,
+    '[class*="rowActions"]',
+    'button',
+    'button:hover',
+    '[class*="iconButton"]',
+    '[class*="iconButton"]:hover',
+  ].map((suffix) => `${collapsed} ${suffix}`)
+  rules.push(cssRule(inkSelectors, [
+    ['color', 'var(--everforest-wt-row-ink)'],
+  ]))
+  rules.push(cssRule(`${collapsed}::before`, [
+    ['content', '""'],
+    ['order', '1'],
+    ['flex', 'none'],
+    ['box-sizing', 'border-box'],
+    ['width', '7px'],
+    ['height', '7px'],
+    ['border-radius', '9999px'],
+    ['background-color', 'var(--everforest-wt-row-dot)'],
+  ]))
+  rules.push(cssRule(`${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before`, [
+    ['width', '10px'],
+    ['height', '10px'],
+    ['background-color', 'transparent'],
+    ['border', '1.5px solid color-mix(in srgb, var(--everforest-wt-row-dot) 28%, transparent)'],
+    ['border-top-color', 'var(--everforest-wt-row-dot)'],
+    ['animation', `${WORKSPACE_STATUS_SPIN} 0.9s linear infinite`],
+  ]))
+  rules.push(cssRule(`${collapsed}::after`, [
+    ['content', `attr(${WORKSPACE_COUNT_ATTR})`],
+    ['order', '2'],
+    ['flex', 'none'],
+    ['color', 'var(--everforest-wt-row-ink)'],
+    ['font-size', '11px'],
+    ['font-weight', '600'],
+    ['line-height', '16px'],
+    ['font-variant-numeric', 'tabular-nums'],
+  ]))
+
+  rules.push(cssRule(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW}`, [
+    ['background-color', 'var(--everforest-wt-ongoing-fill)'],
+  ]))
+  rules.push(cssRule(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW}:hover`, [
+    ['background-color', 'var(--everforest-wt-ongoing-fill-hover)'],
+  ]))
+  for (const scheme of SCHEMES) {
+    for (const strength of STRENGTHS) {
+      rules.push(cssRule(`${treeVariantScope(scheme, strength)} ${RUNNING_SESSION_ROW} [data-state="ongoing"]`, [
+        ['color', 'var(--everforest-wt-ongoing-dot)'],
+      ]))
+    }
+  }
+  rules.push(`@keyframes ${WORKSPACE_STATUS_SPIN} {
+  to { transform: rotate(360deg); }
+}`)
+  rules.push(`@media (prefers-reduced-motion: reduce) {
+  ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before {
+    animation: none;
+  }
+}`)
+  return rules.join('\n\n')
+}
+
+function writeWorkspaceTreeMode (root, on) {
+  if (root === null || root === undefined) return
+  if (on) {
+    if (typeof root.setAttribute === 'function') root.setAttribute(WORKSPACE_TREE_ATTR, 'on')
+  } else if (typeof root.removeAttribute === 'function') {
+    root.removeAttribute(WORKSPACE_TREE_ATTR)
+  }
+}
+
+function markWorkspaceStatusRows (doc, aggregates, treeMode) {
+  if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+  let rows
+  try {
+    rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
+  } catch {
+    return
+  }
+  if (rows === null || rows === undefined) return
+  for (const row of rows) {
+    if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
+    const rowKey = row.getAttribute('data-row-key') ?? ''
+    const key = rowKey.slice('workspace:'.length)
+    const aggregate = treeMode && aggregates instanceof Map ? aggregates.get(key) : undefined
+    if (aggregate === undefined || aggregate.primary === null || aggregate.total <= 0) {
+      if (typeof row.removeAttribute === 'function') {
+        row.removeAttribute(WORKSPACE_STATUS_ATTR)
+        row.removeAttribute(WORKSPACE_COUNT_ATTR)
+      }
+      continue
+    }
+    if (typeof row.setAttribute !== 'function') continue
+    if (row.getAttribute(WORKSPACE_STATUS_ATTR) !== aggregate.primary) {
+      row.setAttribute(WORKSPACE_STATUS_ATTR, aggregate.primary)
+    }
+    const count = String(aggregate.total)
+    if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== count) {
+      row.setAttribute(WORKSPACE_COUNT_ATTR, count)
+    }
+  }
+}
+
+function installWorkspaceTreeStatus (options = {}) {
+  const doc = options.document
+  const win = options.window
+  const storage = options.storage ?? null
+  const noop = {
+    update () {},
+    clearSources () {},
+    refresh () {},
+    dispose () {},
+  }
+  if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
+  let sources = null
+  let aggregates = new Map()
+  let treeOn = false
+  let disposed = false
+  let frame = null
+  let timer = null
+  let warned = false
+  const Observer = typeof MutationObserver === 'function'
+    ? MutationObserver
+    : win !== null && win !== undefined && typeof win.MutationObserver === 'function'
+      ? win.MutationObserver
+      : null
+  const requestFrame = win !== null && win !== undefined && typeof win.requestAnimationFrame === 'function'
+    ? win.requestAnimationFrame.bind(win)
+    : null
+  const cancelFrame = win !== null && win !== undefined && typeof win.cancelAnimationFrame === 'function'
+    ? win.cancelAnimationFrame.bind(win)
+    : null
+  const setTimer = win !== null && win !== undefined && typeof win.setInterval === 'function'
+    ? win.setInterval.bind(win)
+    : typeof setInterval === 'function'
+      ? setInterval
+      : null
+  const clearTimer = win !== null && win !== undefined && typeof win.clearInterval === 'function'
+    ? win.clearInterval.bind(win)
+    : typeof clearInterval === 'function'
+      ? clearInterval
+      : null
+  const addListener = win !== null && win !== undefined && typeof win.addEventListener === 'function'
+    ? win.addEventListener.bind(win)
+    : null
+  const removeListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function'
+    ? win.removeEventListener.bind(win)
+    : null
+
+  const recompute = () => {
+    if (sources === null) {
+      aggregates = new Map()
+      return
+    }
+    try {
+      aggregates = aggregateWorkspaceStatuses(sources)
+    } catch (error) {
+      aggregates = new Map()
+      if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
+        warned = true
+        console.warn('[everforest] workspace status aggregation failed; the folded rows stay unmarked', error)
+      }
+    }
+  }
+  const syncMode = () => {
+    let next = false
+    try {
+      next = isWorkspaceTreeMode(storage)
+    } catch {
+      next = false
+    }
+    if (next === treeOn) return false
+    treeOn = next
+    writeWorkspaceTreeMode(doc.documentElement, treeOn)
+    return true
+  }
+  const apply = () => {
+    markWorkspaceStatusRows(doc, aggregates, treeOn)
+  }
+  const refresh = () => {
+    if (disposed) return
+    syncMode()
+    apply()
+  }
+  const schedule = () => {
+    if (disposed) return
+    if (requestFrame !== null) {
+      if (frame !== null) return
+      frame = requestFrame(() => {
+        frame = null
+        refresh()
+      })
+      return
+    }
+    refresh()
+  }
+  const touchesSidebar = (record) => {
+    const target = record?.target
+    if (target !== null && target !== undefined && typeof target.closest === 'function') {
+      try {
+        if (target.closest('[data-slot="sidebar"]') !== null) return true
+      } catch {
+
+      }
+    }
+    const added = record?.addedNodes
+    if (added === null || added === undefined || typeof added.length !== 'number') return false
+    for (let index = 0; index < added.length; index += 1) {
+      const node = added[index]
+      if (node === null || node === undefined || node.nodeType !== 1 || typeof node.matches !== 'function') continue
+      if (node.matches('[data-slot="sidebar"], [role="treeitem"][data-row-key^="workspace:"]')) return true
+      if (typeof node.querySelector === 'function' && node.querySelector('[data-slot="sidebar"], [role="treeitem"][data-row-key^="workspace:"]') !== null) return true
+    }
+    return false
+  }
+  let observer = null
+  if (typeof Observer === 'function') {
+    try {
+      observer = new Observer((records) => {
+        if (disposed) return
+        for (const record of records) {
+          if (touchesSidebar(record)) {
+            schedule()
+            return
+          }
+        }
+      })
+      observer.observe(doc.documentElement, { childList: true, subtree: true })
+    } catch {
+      observer = null
+    }
+  }
+  const onStorage = () => refresh()
+  if (addListener !== null && storage !== null) {
+    try {
+      addListener('storage', onStorage)
+    } catch {
+
+    }
+  }
+  if (setTimer !== null) timer = setTimer(refresh, 500)
+  syncMode()
+  apply()
+
+  return {
+    update (next) {
+      if (disposed) return
+      sources = next ?? null
+      recompute()
+      syncMode()
+      apply()
+    },
+    clearSources () {
+      if (disposed) return
+      sources = null
+      aggregates = new Map()
+      apply()
+    },
+    refresh,
+    dispose () {
+      if (disposed) return
+      disposed = true
+      if (observer !== null) {
+        try {
+          observer.disconnect()
+        } catch {
+
+        }
+      }
+      if (timer !== null && clearTimer !== null) {
+        try {
+          clearTimer(timer)
+        } catch {
+
+        }
+      }
+      if (frame !== null && cancelFrame !== null) {
+        try {
+          cancelFrame(frame)
+        } catch {
+
+        }
+      }
+      if (removeListener !== null && storage !== null) {
+        try {
+          removeListener('storage', onStorage)
+        } catch {
+
+        }
+      }
+      treeOn = false
+      writeWorkspaceTreeMode(doc.documentElement, false)
+      try {
+        markWorkspaceStatusRows(doc, new Map(), false)
+      } catch {
+
+      }
+    },
+  }
+}
+
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, markWorkspaceStatusRows, installWorkspaceTreeStatus }
+})()
+
 // ---------------------------------------------------------------- src/turn-rail.js
-const __mod_15_turn_rail_js = (() => {
+const __mod_16_turn_rail_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_4_css_utils_js
 
@@ -3077,7 +3713,7 @@ const TURN_RAIL_REDUCED_MOTION_BLOCKS = 1
 })()
 
 // ---------------------------------------------------------------- src/question-choices.js
-const __mod_16_question_choices_js = (() => {
+const __mod_17_question_choices_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
 
@@ -3133,7 +3769,7 @@ function questionChoiceStyles () {
 })()
 
 // ---------------------------------------------------------------- src/form-checkbox.js
-const __mod_17_form_checkbox_js = (() => {
+const __mod_18_form_checkbox_js = (() => {
   const { DSH_ANCHORS } = __mod_4_css_utils_js
 
 const FORM_CHECKBOX = `:is(${DSH_ANCHORS.checkbox}, ${DSH_ANCHORS.acknowledgement}) input[type="checkbox"]`
@@ -3203,7 +3839,7 @@ function formCheckboxStyles () {
 })()
 
 // ---------------------------------------------------------------- src/timeline-panel.js
-const __mod_18_timeline_panel_js = (() => {
+const __mod_19_timeline_panel_js = (() => {
   const { DEFAULT_STATE, resolvePalette, SCHEMES } = __mod_0_palette_js
   const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_4_css_utils_js
 
@@ -3246,7 +3882,7 @@ const TIMELINE_PANEL_RULES = SCHEMES.length
 })()
 
 // ---------------------------------------------------------------- src/code-viewer.js
-const __mod_19_code_viewer_js = (() => {
+const __mod_20_code_viewer_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
 
@@ -3319,7 +3955,7 @@ function codeViewerStyles () {
 })()
 
 // ---------------------------------------------------------------- src/hero-title.js
-const __mod_20_hero_title_js = (() => {
+const __mod_21_hero_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
 
@@ -3357,7 +3993,7 @@ function heroTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/ui-accents.js
-const __mod_21_ui_accents_js = (() => {
+const __mod_22_ui_accents_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
 
@@ -3424,7 +4060,7 @@ function uiAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/plugin-update.js
-const __mod_22_plugin_update_js = (() => {
+const __mod_23_plugin_update_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
 
@@ -3494,7 +4130,7 @@ function pluginUpdateStyles () {
 })()
 
 // ---------------------------------------------------------------- src/chat-bubble.js
-const __mod_23_chat_bubble_js = (() => {
+const __mod_24_chat_bubble_js = (() => {
   const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
   const { COLOR_MODE_ON } = __mod_3_color_mode_js
@@ -3960,7 +4596,7 @@ function chatBubbleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js
-const __mod_24_work_steps_js = (() => {
+const __mod_25_work_steps_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
   const { mix } = __mod_1_color_js
@@ -4011,7 +4647,7 @@ function workStepStyles () {
 })()
 
 // ---------------------------------------------------------------- src/home-whale.js
-const __mod_25_home_whale_js = (() => {
+const __mod_26_home_whale_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
   const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_4_css_utils_js
 
@@ -4052,7 +4688,7 @@ function homeWhaleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-icon.js
-const __mod_26_nav_icon_js = (() => {
+const __mod_27_nav_icon_js = (() => {
 const NAV_ICON_SLOT = 'settings.section.icon'
 
 const NAV_GLYPH_PATH = 'M8 1.2 3.4 7.6h2.1L2.2 12.4h4.4v2.4h2.8v-2.4h4.4L10.5 7.6h2.1z'
@@ -4080,7 +4716,7 @@ function createSettingsNavIcon ({ h } = {}) {
 })()
 
 // ---------------------------------------------------------------- src/state.js
-const __mod_27_state_js = (() => {
+const __mod_28_state_js = (() => {
   const { DEFAULT_STATE, STRENGTHS } = __mod_0_palette_js
 
 const STORAGE_KEY = 'dsh-everforest/v1'
@@ -4214,9 +4850,9 @@ function resetState(storage) {
 })()
 
 // ---------------------------------------------------------------- src/durable.js
-const __mod_28_durable_js = (() => {
+const __mod_29_durable_js = (() => {
   const { DEFAULT_STATE } = __mod_0_palette_js
-  const { normalizeStrengths, STATE_VERSION } = __mod_27_state_js
+  const { normalizeStrengths, STATE_VERSION } = __mod_28_state_js
 
 const ENTRY_ID = 'everforest'
 
@@ -4267,7 +4903,7 @@ function bootHintState(hint) {
 })()
 
 // ---------------------------------------------------------------- src/locale.js
-const __mod_29_locale_js = (() => {
+const __mod_30_locale_js = (() => {
 const NS = 'settings.everforest'
 
 const EN = {
@@ -4328,7 +4964,7 @@ const ZH = {
 })()
 
 // ---------------------------------------------------------------- src/settings-page.js
-const __mod_30_settings_page_js = (() => {
+const __mod_31_settings_page_js = (() => {
 const SETTINGS_STYLES = `
 .everforest-page {
   /* One hairline width for every border in this page, matching DSH's own
@@ -4856,7 +5492,7 @@ function createSettingsComponent(dependencies) {
 })()
 
 // ---------------------------------------------------------------- src/theme-spotlight.js
-const __mod_31_theme_spotlight_js = (() => {
+const __mod_32_theme_spotlight_js = (() => {
 const SPOTLIGHT_DURATION_MS = 400
 
 const SPOTLIGHT_EASING = 'ease-in'
@@ -5028,7 +5664,7 @@ function createThemeSpotlight({
 })()
 
 // ---------------------------------------------------------------- src/client-entry.js
-const __mod_32_client_entry_js = (() => {
+const __mod_33_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_3_color_mode_js
   const { createColumnWidthMemory } = __mod_5_colwidth_store_js
@@ -5040,25 +5676,26 @@ const __mod_32_client_entry_js = (() => {
   const { workspaceLabelStyles } = __mod_12_workspace_labels_js
   const { runningTitleStyles } = __mod_13_running_title_js
   const { runningSpinnerStyles } = __mod_14_running_spinner_js
-  const { heroTitleStyles } = __mod_20_hero_title_js
-  const { uiAccentStyles } = __mod_21_ui_accents_js
-  const { pluginUpdateStyles } = __mod_22_plugin_update_js
-  const { chatBubbleStyles } = __mod_23_chat_bubble_js
-  const { workStepStyles } = __mod_24_work_steps_js
-  const { homeWhaleStyles } = __mod_25_home_whale_js
-  const { turnRailStyles } = __mod_15_turn_rail_js
-  const { questionChoiceStyles } = __mod_16_question_choices_js
-  const { formCheckboxStyles } = __mod_17_form_checkbox_js
+  const { installWorkspaceTreeStatus, workspaceTreeStyles } = __mod_15_workspace_tree_js
+  const { heroTitleStyles } = __mod_21_hero_title_js
+  const { uiAccentStyles } = __mod_22_ui_accents_js
+  const { pluginUpdateStyles } = __mod_23_plugin_update_js
+  const { chatBubbleStyles } = __mod_24_chat_bubble_js
+  const { workStepStyles } = __mod_25_work_steps_js
+  const { homeWhaleStyles } = __mod_26_home_whale_js
+  const { turnRailStyles } = __mod_16_turn_rail_js
+  const { questionChoiceStyles } = __mod_17_question_choices_js
+  const { formCheckboxStyles } = __mod_18_form_checkbox_js
   const { hoverCardStyles } = __mod_10_hover_card_js
-  const { timelinePanelStyles } = __mod_18_timeline_panel_js
-  const { codeViewerStyles } = __mod_19_code_viewer_js
-  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_26_nav_icon_js
+  const { timelinePanelStyles } = __mod_19_timeline_panel_js
+  const { codeViewerStyles } = __mod_20_code_viewer_js
+  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_27_nav_icon_js
   const { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } = __mod_2_tokens_js
-  const { readState, readStoredState, STORAGE_KEY, writeState } = __mod_27_state_js
-  const { bootHintState, ENTRY_ID, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToSetOps, stateToUnsetOps } = __mod_28_durable_js
-  const { EN, NS, ZH } = __mod_29_locale_js
-  const { SETTINGS_STYLES, createSettingsComponent } = __mod_30_settings_page_js
-  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_31_theme_spotlight_js
+  const { readState, readStoredState, STORAGE_KEY, writeState } = __mod_28_state_js
+  const { bootHintState, ENTRY_ID, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToSetOps, stateToUnsetOps } = __mod_29_durable_js
+  const { EN, NS, ZH } = __mod_30_locale_js
+  const { SETTINGS_STYLES, createSettingsComponent } = __mod_31_settings_page_js
+  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_32_theme_spotlight_js
 
 const PACKAGE_ID = 'dsh-everforest'
 const LOG_PREFIX = '[everforest]'
@@ -5281,6 +5918,7 @@ function apply(ctx) {
     [PACKAGE_ID + '/turn-rail', turnRailStyles, 'everforest: turn rail'],
     [PACKAGE_ID + '/running-title', runningTitleStyles, 'everforest: running session title'],
     [PACKAGE_ID + '/running-spinner', runningSpinnerStyles, 'everforest: running session spinner'],
+    [PACKAGE_ID + '/workspace-tree', workspaceTreeStyles, 'everforest: workspace tree status'],
     [PACKAGE_ID + '/question-choices', questionChoiceStyles, 'everforest: question choices'],
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
@@ -5289,6 +5927,106 @@ function apply(ctx) {
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
+  }
+
+  let workspaceTreeController = null
+  ctx.effect(() => {
+    if (typeof document === 'undefined' || !document.documentElement) return undefined
+    let workspaceTreeStorage = null
+    try {
+      workspaceTreeStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
+    } catch {
+      workspaceTreeStorage = null
+    }
+    try {
+      workspaceTreeController = installWorkspaceTreeStatus({
+        document,
+        window: typeof window === 'undefined' ? undefined : window,
+        storage: workspaceTreeStorage,
+      })
+    } catch (error) {
+      workspaceTreeController = null
+      console.warn(`${LOG_PREFIX} workspace tree status could not be installed; the sidebar keeps its current look`, error)
+      return undefined
+    }
+    const controller = workspaceTreeController
+    return () => {
+      try {
+        controller.dispose()
+      } catch {
+
+      }
+      if (workspaceTreeController === controller) workspaceTreeController = null
+    }
+  }, 'everforest: workspace tree status')
+
+  if (typeof ctx.inject === 'function') {
+    try {
+
+      ctx.inject(['workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus'], (servicesCtx) => {
+        let workspaceList = null
+        let sessionList = null
+        let sessionStatus = null
+        try {
+          const workspacesService = typeof servicesCtx.get === 'function' ? servicesCtx.get('workspaces') : servicesCtx.workspaces
+          const sessionsService = typeof servicesCtx.get === 'function' ? servicesCtx.get('sessions') : servicesCtx.sessions
+          const uiSessionService = typeof servicesCtx.get === 'function' ? servicesCtx.get('uiSession') : servicesCtx.uiSession
+          workspaceList = workspacesService && workspacesService.list
+          sessionList = sessionsService && sessionsService.list
+          sessionStatus = uiSessionService && uiSessionService.sessionStatus
+        } catch {
+          workspaceList = null
+          sessionList = null
+          sessionStatus = null
+        }
+        if (!workspaceList || !sessionList || !sessionStatus) return undefined
+        let sourceWarned = false
+        const push = () => {
+          const controller = workspaceTreeController
+          if (controller === null) return
+          try {
+            const workspaceSnapshot = workspaceList.getSnapshot()
+            const sessionSnapshot = sessionList.getSnapshot()
+            const statusSnapshot = sessionStatus.getSnapshot()
+            controller.update({
+              workspaces: workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : [],
+              archivedSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [],
+              sessions: sessionSnapshot,
+              statuses: statusSnapshot,
+            })
+          } catch (error) {
+            if (!sourceWarned) {
+              sourceWarned = true
+              console.warn(`${LOG_PREFIX} workspace tree status could not read the DSH services; folded workspaces stay unmarked`, error)
+            }
+          }
+        }
+        const disposers = []
+        for (const source of [workspaceList, sessionList, sessionStatus]) {
+          if (source && typeof source.subscribe === 'function') {
+            try {
+              const off = source.subscribe(push)
+              if (typeof off === 'function') disposers.push(off)
+            } catch {
+
+            }
+          }
+        }
+        push()
+        return () => {
+          for (const off of disposers) {
+            try {
+              off()
+            } catch {
+
+            }
+          }
+          if (workspaceTreeController !== null) workspaceTreeController.clearSources()
+        }
+      })
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} could not wait for the workspace status services; folded workspaces stay unmarked`, error)
+    }
   }
 
   ctx.effect(() => {
@@ -5671,6 +6409,6 @@ function apply(ctx) {
   return { name, inject, apply }
 })()
 
-    return __mod_32_client_entry_js
+    return __mod_33_client_entry_js
   },
 })

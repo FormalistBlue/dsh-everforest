@@ -254,6 +254,7 @@ import { fileURLToPath } from 'node:url'
 import { tokensFor, TOKEN_COVERAGE } from '../src/tokens.js'
 import { colorModeRoles } from '../src/color-mode.js'
 import { activeSessionRoles } from '../src/active-session.js'
+import { workspaceTreeRoles } from '../src/workspace-tree.js'
 import {
   workspaceLabelRoles,
   WORKSPACE_LABEL_DARK_HOVER_CONTRAST,
@@ -703,7 +704,7 @@ const COLOR_MODE_HEADING_KEYS = ['h1', 'h2', 'h3', 'h4']
 const COLOR_MODE_ACCENT_TEXT_KEYS = ['h5', 'h6', 'emphasis', 'linkInternal']
 const COLOR_MODE_DECORATION_KEYS = ['marker', 'quote', 'hr', 'check']
 const COLOR_MODE_SURFACE_KEYS = ['band', 'zebra', 'tableHover', 'quoteBg']
-const COLOR_MODE_ROW_KEYS = ['rowWarn', 'rowWarnHover', 'rowDone', 'rowDoneHover']
+const COLOR_MODE_ROW_KEYS = ['rowWarn', 'rowWarnHover', 'rowDone', 'rowDoneHover', 'rowOngoing', 'rowOngoingHover']
 const COLOR_MODE_DOT_KEYS = ['dotWarnBase', 'dotWarnSidebar', 'dotDoneBase', 'dotDoneSidebar']
 const COLOR_MODE_DOT_LABELS = {
   dotWarnBase: 'dot-warn on bg-base',
@@ -736,6 +737,8 @@ const COLOR_MODE_ROLE_LABELS = [
   ['rowWarnHover', 'row-warn-hover'],
   ['rowDone', 'row-done'],
   ['rowDoneHover', 'row-done-hover'],
+  ['rowOngoing', 'row-ongoing'],
+  ['rowOngoingHover', 'row-ongoing-hover'],
   ['dotWarn', 'dot-warn'],
   ['dotDone', 'dot-done']
 ]
@@ -757,6 +760,14 @@ const COLOR_MODE_ROW_DONE_FLOOR = Object.freeze({ 'light-soft': 4.2 })
  * the pair (hover), like the finished rows above.
  */
 const COLOR_MODE_ROW_WARN_FLOOR = Object.freeze({ 'light-soft': 4.1 })
+
+/**
+ * Per-variant floors for the light·soft "running" row (Issue #1, §62). The
+ * palette `bg_green` wash sits 0.04 L* from the cream sidebar, so the row
+ * takes the same white-anchored 4.2 / 4.1 pair as the waiting row. Every other
+ * variant keeps the 4.5:1 surface gate.
+ */
+const COLOR_MODE_ROW_ONGOING_FLOOR = Object.freeze({ 'light-soft': 4.1 })
 
 /** [label, ratio key, threshold] of the report's colour-mode contrast table. */
 const COLOR_MODE_CHECKS = [
@@ -781,6 +792,8 @@ const COLOR_MODE_CHECKS = [
   ['row-warn-hover / 行文字色（light label-primary，dark inverted；light·soft 4.1）', 'rowWarnHover', (variantName) => COLOR_MODE_ROW_WARN_FLOOR[variantName] ?? COLOR_MODE_SURFACE_MIN],
   ['row-done / label-primary（light·soft 4.2）', 'rowDone', (variantName) => COLOR_MODE_ROW_DONE_FLOOR[variantName] ?? COLOR_MODE_SURFACE_MIN],
   ['row-done-hover / label-primary（light·soft 4.2）', 'rowDoneHover', (variantName) => COLOR_MODE_ROW_DONE_FLOOR[variantName] ?? COLOR_MODE_SURFACE_MIN],
+  ['row-ongoing / label-primary（light·soft 4.1）', 'rowOngoing', (variantName) => COLOR_MODE_ROW_ONGOING_FLOOR[variantName] ?? COLOR_MODE_SURFACE_MIN],
+  ['row-ongoing-hover / label-primary（light·soft 4.1）', 'rowOngoingHover', (variantName) => COLOR_MODE_ROW_ONGOING_FLOOR[variantName] ?? COLOR_MODE_SURFACE_MIN],
   ['dot-warn / bg-base', 'dotWarnBase', COLOR_MODE_DOT_MIN],
   ['dot-warn / sidebar-fill', 'dotWarnSidebar', COLOR_MODE_DOT_MIN],
   ['dot-done / bg-base', 'dotDoneBase', COLOR_MODE_DOT_MIN],
@@ -836,6 +849,8 @@ for (const variant of states) {
       rowWarnHover: contrastRatio(warnInk, roles.rowWarnHover),
       rowDone: contrastRatio(ink, roles.rowDone),
       rowDoneHover: contrastRatio(ink, roles.rowDoneHover),
+      rowOngoing: contrastRatio(ink, roles.rowOngoing),
+      rowOngoingHover: contrastRatio(ink, roles.rowOngoingHover),
       dotWarnBase: contrastRatio(roles.dotWarn, bg),
       dotWarnSidebar: contrastRatio(roles.dotWarn, sidebar),
       dotDoneBase: contrastRatio(roles.dotDone, bg),
@@ -859,6 +874,8 @@ for (const variant of states) {
     // light·soft's two row pairs carry their own floors (design §35 / §37).
     const floor = key.startsWith('rowDone')
       ? COLOR_MODE_ROW_DONE_FLOOR[variant.variant] ?? COLOR_MODE_SURFACE_MIN
+      : key.startsWith('rowOngoing')
+        ? COLOR_MODE_ROW_ONGOING_FLOOR[variant.variant] ?? COLOR_MODE_SURFACE_MIN
       : key.startsWith('rowWarn')
         ? COLOR_MODE_ROW_WARN_FLOOR[variant.variant] ?? COLOR_MODE_SURFACE_MIN
         : COLOR_MODE_SURFACE_MIN
@@ -1784,6 +1801,97 @@ for (const variant of states) {
   }
 }
 
+/* ---- Gate 30: workspace-tree status (Issue #1 plan B, tree mode only) ----- */
+/**
+ * The folded Workspace row (src/workspace-tree.js) only paints while the
+ * sidebar grouping is `workspace-tree`; this gate keeps its colours honest:
+ *   - the folded row's label / count ink stays at the color-mode row floors
+ *     (4.5:1, light·soft's documented 4.1 / 4.2 pair);
+ *   - the trailing status dot clears 3:1 on its own fill and hover fill;
+ *   - the running Session row surface reuses the G24 / G25 floors for the
+ *     running title and spinner: light 2.3 resting / 4.1 band, dark 4.5 / 7.0.
+ */
+const WORKSPACE_TREE_ROLES = workspaceTreeRoles()
+const workspaceTreeRows = []
+for (const variant of states) {
+  const role = WORKSPACE_TREE_ROLES[variant.variant]
+  const base = roleOverlays.get(variant.variant)
+  if (!role || !base) {
+    recordFailure(`g30:${variant.variant}`, `${variant.variant}: workspaceTreeRoles() has no role for this variant`)
+    continue
+  }
+  const light = variant.scheme === 'light'
+  const inkFloorFor = (state) => variant.variant === 'light-soft'
+    ? (state === 'done' ? 4.2 : 4.1)
+    : 4.5
+  const restFloor = light ? RUNNING_TITLE_LIGHT_RESTING_CONTRAST : RUNNING_TITLE_DARK_RESTING_CONTRAST
+  const bandFloor = light ? RUNNING_TITLE_LIGHT_BAND_CONTRAST : RUNNING_TITLE_DARK_BAND_CONTRAST
+  let inkMin = Infinity
+  let inkFloorMin = Infinity
+  let inkOk = true
+  for (const state of ['warning', 'ongoing', 'done']) {
+    const floor = inkFloorFor(state)
+    for (const property of ['fill', 'fillHover']) {
+      const ratio = contrastRatio(role[state].ink, role[state][property])
+      inkMin = Math.min(inkMin, ratio)
+      inkFloorMin = Math.min(inkFloorMin, floor)
+      if (ratio < floor) {
+        inkOk = false
+        recordFailure(`g30:${variant.variant}:${state}:${property}`, `${variant.variant}: folded row ${state} ink on ${property} = ${ratio.toFixed(2)} < ${floor}`)
+      }
+    }
+  }
+  const dotRatios = [
+    contrastRatio(role.warning.dot, role.warning.fill),
+    contrastRatio(role.warning.dot, role.warning.fillHover),
+    contrastRatio(role.done.dot, role.done.fill),
+    contrastRatio(role.done.dot, role.done.fillHover),
+  ]
+  const dotMin = Math.min(...dotRatios)
+  const dotOk = dotMin >= 3
+  if (!dotOk) recordFailure(`g30:${variant.variant}:dot`, `${variant.variant}: folded row status dot = ${dotMin.toFixed(2)} < 3`)
+  const restFill = contrastRatio(role.runningRest, base.rowOngoing)
+  const restHover = contrastRatio(role.runningRest, base.rowOngoingHover)
+  const bandFill = contrastRatio(role.runningBand, base.rowOngoing)
+  const bandHover = contrastRatio(role.runningBand, base.rowOngoingHover)
+  const spinnerFill = contrastRatio(role.ongoing.dot, base.rowOngoing)
+  const spinnerHover = contrastRatio(role.ongoing.dot, base.rowOngoingHover)
+  const titleOk = restFill >= restFloor && restHover >= restFloor &&
+    bandFill >= bandFloor && bandHover >= bandFloor &&
+    spinnerFill >= restFloor && spinnerHover >= restFloor
+  if (restFill < restFloor || restHover < restFloor) {
+    recordFailure(`g30:${variant.variant}:rest`, `${variant.variant}: running title resting = ${restFill.toFixed(2)} / ${restHover.toFixed(2)} < ${restFloor}`)
+  }
+  if (bandFill < bandFloor || bandHover < bandFloor) {
+    recordFailure(`g30:${variant.variant}:band`, `${variant.variant}: running title band = ${bandFill.toFixed(2)} / ${bandHover.toFixed(2)} < ${bandFloor}`)
+  }
+  if (spinnerFill < restFloor || spinnerHover < restFloor) {
+    recordFailure(`g30:${variant.variant}:spinner`, `${variant.variant}: running spinner = ${spinnerFill.toFixed(2)} / ${spinnerHover.toFixed(2)} < ${restFloor}`)
+  }
+  const colors = [
+    ...Object.values(role.warning),
+    ...Object.values(role.ongoing),
+    ...Object.values(role.done),
+    role.runningRest,
+    role.runningBand,
+  ]
+  const legal = colors.every((value) => LEGAL_ROLE_COLOR.test(value))
+  if (!legal) recordFailure(`g30:${variant.variant}:legal`, `${variant.variant}: workspace-tree colours are not all #RRGGBB`)
+  workspaceTreeRows.push({
+    variant: variant.variant,
+    scheme: variant.scheme,
+    inkMin,
+    inkFloorMin,
+    dotMin,
+    restMin: Math.min(restFill, restHover),
+    bandMin: Math.min(bandFill, bandHover),
+    spinnerMin: Math.min(spinnerFill, spinnerHover),
+    restFloor,
+    bandFloor,
+    ok: inkOk && dotOk && titleOk && legal,
+  })
+}
+
 /* ---- Report-only measurements -------------------------------------------- */
 const reportRows = REPORT_PAIRS.map(([label, token, background]) => {
   const ratios = {}
@@ -2047,7 +2155,7 @@ function renderMarkdown () {
   }
   push(
     '',
-    'G15：以上 6 档 × 26 个角色色值全部是合法 `#RRGGBB`。取值公式与期望值来自 2026-10-23 的中彩样张（`.tmp/color-mode-preview`，不入库）、Enchanted 的 markdown 角色映射与 2026-10-24 的状态行重制（行底取 palette1 的 `bg_yellow` / `bg_blue`，浅色档黄色按可见性下限加深，hover 重新守卫；light·soft 的完成行 2026-11-15 起改取 `fg.blue` 的淡染，见 §34），由 `tests/color-mode.test.mjs` 逐值锁定、本报告逐档把关；色彩模式自 2026-10-24 起默认提供、没有设置开关（0.4.x 的开关已随设置页区块移除）；`html` 上的 `data-everforest-color-mode` 恒为 `on`，仅作作用域锚点，只改 `data-everforest-*` 属性、不写任何 token。faint 直接取该档 `label-tertiary`，是刻意的弱化色（删除线 / 已完成任务），不参与门槛。',
+    'G15：以上 6 档 × 28 个角色色值全部是合法 `#RRGGBB`。取值公式与期望值来自 2026-10-23 的中彩样张（`.tmp/color-mode-preview`，不入库）、Enchanted 的 markdown 角色映射与 2026-10-24 的状态行重制（行底取 palette1 的 `bg_yellow` / `bg_blue` / `bg_green`，浅色档黄色按可见性下限加深，hover 重新守卫；light·soft 的完成行 2026-11-15 起改取 `fg.blue` 的淡染，见 §34；运行中行 2026-12-29 起取 `bg_green`，light·soft 用 `fg.green` 的白色锚淡染，见 §62），由 `tests/color-mode.test.mjs` 逐值锁定、本报告逐档把关；色彩模式自 2026-10-24 起默认提供、没有设置开关（0.4.x 的开关已随设置页区块移除）；`html` 上的 `data-everforest-color-mode` 恒为 `on`，仅作作用域锚点，只改 `data-everforest-*` 属性、不写任何 token。faint 直接取该档 `label-tertiary`，是刻意的弱化色（删除线 / 已完成任务），不参与门槛。',
   )
   push(
     '',
@@ -2476,6 +2584,20 @@ function renderMarkdown () {
       '卡片列表还会把气泡内边距压到 10px（`dl` 存在时）；没有 `dl` 的自由文本回复保持 DSH 原生 `10px 16px`。' +
       '卡片内边距 12px 14px、问题 14px/1.55、答案 14px/600，作用域只有 `[data-question-reply]` 下的 `dl > div`：普通用户气泡与命令回显不受影响。',
   )
+  push(
+    '',
+    '## 2t. 工作区树状态（workspace-tree，硬门槛 G30）',
+    '',
+    'Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；工作区行仅在自身折叠（`aria-expanded="false"`）时铺最高优先级状态的底色，展开退静；整组规则只在 `html[data-everforest-workspace-tree="on"]` 下生效（即 DSH 分组方式为「按工作区树」，「按工作区」/「单列表」保持原样）。折叠时 DSH 会卸载子工作区与会话，状态由 `src/workspace-tree.js` 从 `workspaces` + `sessions` + `uiSession:sessionStatus` 聚合（按规范路径包含关系递归），主状态优先级为待确认 > 运行中 > 已完成未查看。',
+    '',
+    '颜色沿用 `colorModeRoles()` 的 warn / done 行底色并新增 `rowOngoing`（`bg_green`，light·soft 为白色锚 `fg.green` 淡染，4.2 / 4.1 记录取舍）；折叠行文字与计数改用 `label-primary`（深色待确认行用 inverted），状态点在各自底色上守卫到 3:1；运行会话行的标题扫光与行首 spinner 在 `rowOngoing` / hover 底色上按 G24 / G25 的 2.3 / 4.1（浅）与 4.5 / 7.0（深）重新守卫，浅色 hard / medium 保留原调色板绿。',
+    '',
+    '| 变体 | 折叠行墨 / 底色（最弱） | 折叠行状态点 / 底色（最弱） | 运行标题静止 / 新底色（最弱） | 运行标题光带 / 新底色（最弱） | 阈值 | 结果 |',
+    '|---|---:|---:|---:|---:|---:|---|'
+  )
+  for (const row of workspaceTreeRows) {
+    push(`| ${row.variant} | ${format(row.inkMin)} | ${format(row.dotMin)} | ${format(row.restMin)} | ${format(row.bandMin)} | 墨 ${row.inkFloorMin}；点 3；静止 ${row.restFloor}；光带 ${row.bandFloor} | ${pass(row.ok)} |`)
+  }
   push(
     '',
     '## 3. 文本承载表面（label-primary 对比度）',

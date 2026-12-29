@@ -37,13 +37,20 @@ const ROW_WARN_TEXT_FLOOR = Object.freeze({ 'light-soft': 4.1 })
  */
 const ROW_WARN_RESTING_FLOOR = Object.freeze({ 'light-soft': 4.2 })
 
+/**
+ * Text floor of the light·soft "running" row. The palette `bg_green` wash sits
+ * 0.04 L* from the cream sidebar, so this pair uses the same documented 4.2 /
+ * 4.1 trade-off as the waiting row (the lower of the pair is the gate here).
+ */
+const ROW_ONGOING_TEXT_FLOOR = Object.freeze({ 'light-soft': 4.1 })
+
 /** All role keys of one variant, in the contract's order. */
 const ROLE_KEYS = [
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'emphasis', 'inlineCode', 'linkInternal', 'faint',
   'marker', 'quote', 'hr', 'tableHandle', 'check',
   'band', 'zebra', 'tableHover', 'quoteBg',
-  'rowWarn', 'rowWarnHover', 'rowDone', 'rowDoneHover',
+  'rowWarn', 'rowWarnHover', 'rowDone', 'rowDoneHover', 'rowOngoing', 'rowOngoingHover',
   'dotWarn', 'dotDone'
 ]
 
@@ -62,12 +69,12 @@ const ROLE_KEYS = [
  * moved from aqua to the theme green on 2026-11-15 (§43).
  */
 const EXPECTED_ROLES = {
-  'dark-hard': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#569D79', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#39423e', zebra: '#2f3738', tableHover: '#343d3b', quoteBg: '#313a39', rowWarn: '#b19a6b', rowWarnHover: '#b89f6e', rowDone: '#384B55', rowDoneHover: '#40575e', dotWarn: '#E69875', dotDone: '#7FBBB3' },
-  'dark-medium': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#5b9f7b', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#3e4845', zebra: '#343d3f', tableHover: '#394342', quoteBg: '#374041', rowWarn: '#b39c6d', rowWarnHover: '#b9a170', rowDone: '#3A515D', rowDoneHover: '#3f575f', dotWarn: '#E69875', dotDone: '#7FBBB3' },
-  'dark-soft': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#6ea582', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#434e4c', zebra: '#3a4447', tableHover: '#3f4949', quoteBg: '#3c4748', rowWarn: '#b49d6f', rowWarnHover: '#baa272', rowDone: '#3f5764', rowDoneHover: '#415760', dotWarn: '#E69875', dotDone: '#7FBBB3' },
-  'light-hard': { h1: '#F85552', h2: '#d87934', h3: '#b18d28', h4: '#889b0d', h5: '#3d90bd', h6: '#c369ab', emphasis: '#c369ab', inlineCode: '#3A94C5', linkInternal: '#579478', faint: '#909b92', marker: '#889b0d', tableHandle: '#569D79', check: '#7e9024', band: '#efeece', zebra: '#f8f6e1', tableHover: '#f4f2d7', quoteBg: '#f6f4dc', rowWarn: '#fbeac0', rowWarnHover: '#f9e6b5', rowDone: '#dcece9', rowDoneHover: '#dceae8', dotWarn: '#d07838', dotDone: '#3A94C5' },
-  'light-medium': { h1: '#F85552', h2: '#d07838', h3: '#ac8b2c', h4: '#849715', h5: '#3f8db8', h6: '#bc69a7', emphasis: '#bc69a7', inlineCode: '#3c91c0', linkInternal: '#589077', faint: '#909b92', marker: '#849715', tableHandle: '#569D79', check: '#7b8d2a', band: '#edeac3', zebra: '#f6f1d5', tableHover: '#f2eecc', quoteBg: '#f4efd1', rowWarn: '#f8e6bb', rowWarnHover: '#f8e6b9', rowDone: '#ddeae6', rowDoneHover: '#e0e9e2', dotWarn: '#c7773d', dotDone: '#3b93c3' },
-  'light-soft': { h1: '#e45856', h2: '#bc7642', h3: '#9c843a', h4: '#7d8f25', h5: '#408cb6', h6: '#b969a5', emphasis: '#b969a5', inlineCode: '#3A94C5', linkInternal: '#588f77', faint: '#909b92', marker: '#7d8f25', tableHandle: '#569D79', check: '#7a8c2c', band: '#efe7cb', zebra: '#efe7cb', tableHover: '#efe7cb', quoteBg: '#efe7cb', rowWarn: '#f0dfb5', rowWarnHover: '#efdcad', rowDone: '#d4e7f2', rowDoneHover: '#cee4f1', dotWarn: '#b67545', dotDone: '#408cb6' }
+  'dark-hard': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#569D79', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#39423e', zebra: '#2f3738', tableHover: '#343d3b', quoteBg: '#313a39', rowWarn: '#b19a6b', rowWarnHover: '#b89f6e', rowDone: '#384B55', rowDoneHover: '#40575e', rowOngoing: '#3C4841', rowOngoingHover: '#4a5749', dotWarn: '#E69875', dotDone: '#7FBBB3' },
+  'dark-medium': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#5b9f7b', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#3e4845', zebra: '#343d3f', tableHover: '#394342', quoteBg: '#374041', rowWarn: '#b39c6d', rowWarnHover: '#b9a170', rowDone: '#3A515D', rowDoneHover: '#3f575f', rowOngoing: '#425047', rowOngoingHover: '#49574b', dotWarn: '#E69875', dotDone: '#7FBBB3' },
+  'dark-soft': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#6ea582', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#434e4c', zebra: '#3a4447', tableHover: '#3f4949', quoteBg: '#3c4748', rowWarn: '#b49d6f', rowWarnHover: '#baa272', rowDone: '#3f5764', rowDoneHover: '#415760', rowOngoing: '#48574e', rowOngoingHover: '#49574f', dotWarn: '#E69875', dotDone: '#7FBBB3' },
+  'light-hard': { h1: '#F85552', h2: '#d87934', h3: '#b18d28', h4: '#889b0d', h5: '#3d90bd', h6: '#c369ab', emphasis: '#c369ab', inlineCode: '#3A94C5', linkInternal: '#579478', faint: '#909b92', marker: '#889b0d', tableHandle: '#569D79', check: '#7e9024', band: '#efeece', zebra: '#f8f6e1', tableHover: '#f4f2d7', quoteBg: '#f6f4dc', rowWarn: '#fbeac0', rowWarnHover: '#f9e6b5', rowDone: '#dcece9', rowDoneHover: '#dceae8', rowOngoing: '#e8ecc1', rowOngoingHover: '#e7eabf', dotWarn: '#d07838', dotDone: '#3A94C5' },
+  'light-medium': { h1: '#F85552', h2: '#d07838', h3: '#ac8b2c', h4: '#849715', h5: '#3f8db8', h6: '#bc69a7', emphasis: '#bc69a7', inlineCode: '#3c91c0', linkInternal: '#589077', faint: '#909b92', marker: '#849715', tableHandle: '#569D79', check: '#7b8d2a', band: '#edeac3', zebra: '#f6f1d5', tableHover: '#f2eecc', quoteBg: '#f4efd1', rowWarn: '#f8e6bb', rowWarnHover: '#f8e6b9', rowDone: '#ddeae6', rowDoneHover: '#e0e9e2', rowOngoing: '#e7eabf', rowOngoingHover: '#eaeac1', dotWarn: '#c7773d', dotDone: '#3b93c3' },
+  'light-soft': { h1: '#e45856', h2: '#bc7642', h3: '#9c843a', h4: '#7d8f25', h5: '#408cb6', h6: '#b969a5', emphasis: '#b969a5', inlineCode: '#3A94C5', linkInternal: '#588f77', faint: '#909b92', marker: '#7d8f25', tableHandle: '#569D79', check: '#7a8c2c', band: '#efe7cb', zebra: '#efe7cb', tableHover: '#efe7cb', quoteBg: '#efe7cb', rowWarn: '#f0dfb5', rowWarnHover: '#efdcad', rowDone: '#d4e7f2', rowDoneHover: '#cee4f1', rowOngoing: '#dee4b5', rowOngoingHover: '#dde3b3', dotWarn: '#b67545', dotDone: '#408cb6' }
 }
 
 /** Role key → CSS custom property name (camelCase → kebab-case). */
@@ -375,13 +382,17 @@ test('colorModeRoles keeps the row text ink >= 4.5:1 on every tinted surface', (
     const warnInk = variant.startsWith('dark') ? inverted : label
     const doneFloor = ROW_DONE_TEXT_FLOOR[variant] ?? 4.5
     const warnFloor = ROW_WARN_TEXT_FLOOR[variant] ?? 4.5
+    const ongoingFloor = ROW_ONGOING_TEXT_FLOOR[variant] ?? 4.5
     for (const [role, ink] of [
       ['band', label], ['zebra', label], ['tableHover', label], ['quoteBg', label],
       ['rowDone', label], ['rowDoneHover', label],
+      ['rowOngoing', label], ['rowOngoingHover', label],
       ['rowWarn', warnInk], ['rowWarnHover', warnInk]
     ]) {
       const floor = role.startsWith('rowDone')
         ? doneFloor
+        : role.startsWith('rowOngoing')
+          ? ongoingFloor
         : role.startsWith('rowWarn') ? warnFloor : 4.5
       const ratio = contrastRatio(ink, roles[variant][role])
       assert.ok(ratio >= floor, `${variant}.${role} text = ${ratio.toFixed(2)} < ${floor}`)
@@ -549,6 +560,51 @@ test('session-row fills keep the warm / green direction', () => {
     // Yellow family: red and green both well above blue.
     assert.ok(Math.min(warn.r, warn.g) - warn.b >= 8, `${variant}.rowWarn must lean yellow (${roles[variant].rowWarn})`)
     assert.ok(warn.g > warn.b, `${variant}.rowWarn must not read as red (${roles[variant].rowWarn})`)
+  }
+})
+
+test('ongoing session-row fills come from the palette bg_green and stay legible', () => {
+  const roles = colorModeRoles()
+  for (const variant of VARIANT_NAMES) {
+    const [scheme, strength] = variant.split('-')
+    const state = { ...DEFAULT_STATE, [scheme]: strength }
+    const palette = resolvePalette(state)[scheme]
+    const { label } = surfacesOf(variant)
+    const floor = ROW_ONGOING_TEXT_FLOOR[variant] ?? 4.5
+    const endpoints = (variant === 'light-soft'
+      ? ['#ffffff', palette.fg.green]
+      : [palette.ramp.bgGreen, palette.ramp.bg0, palette.fg.green]
+    ).map(hexToRgb)
+    for (const role of ['rowOngoing', 'rowOngoingHover']) {
+      assert.ok(
+        contrastRatio(label, roles[variant][role]) >= floor,
+        `${variant}.${role} must keep label-primary >= ${floor}:1`
+      )
+      const fill = hexToRgb(roles[variant][role])
+      for (const channel of ['r', 'g', 'b']) {
+        const low = Math.min(...endpoints.map((entry) => entry[channel])) - 1
+        const high = Math.max(...endpoints.map((entry) => entry[channel])) + 1
+        assert.ok(
+          fill[channel] >= low && fill[channel] <= high,
+          `${variant}.${role}.${channel} left the ${variant === 'light-soft' ? 'white / fg.green' : 'bg_green → bg0 / fg.green'} range`
+        )
+      }
+    }
+    const fill = hexToRgb(roles[variant].rowOngoing)
+    assert.ok(fill.g > fill.r && fill.g > fill.b, `${variant}.rowOngoing must lean green (${roles[variant].rowOngoing})`)
+    if (variant !== 'light-soft') {
+      const { sidebar } = surfacesOf(variant)
+      // The finished row's separation target (4.5 L*) is shared, and the ink
+      // gate is what stops the light·medium step early (3.50 L*); the fill must
+      // at least clear the waiting row's floor with the rounding tolerance.
+      const distance = Math.abs(labLightness(roles[variant].rowOngoing) - labLightness(sidebar))
+      assert.ok(distance >= 3.4, `${variant}.rowOngoing is only ${distance.toFixed(2)} L* from the sidebar`)
+    } else {
+      assert.ok(
+        contrastRatio(label, roles[variant].rowOngoing) < 4.5,
+        'light-soft.rowOngoing is the documented sub-4.5 pair'
+      )
+    }
   }
 })
 
@@ -784,5 +840,3 @@ test('colorModeStyles only contains valid #RRGGBB colours and declared variables
     }
   }
 })
-
-

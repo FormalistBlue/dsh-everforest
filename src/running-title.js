@@ -166,8 +166,8 @@ export function runningTitleRoles () {
 }
 
 /** Custom properties emitted per scheme (`light` / `dark`). */
-const REST_VAR = '--everforest-running-title-rest'
-const BAND_VAR = '--everforest-running-title-band'
+export const RUNNING_TITLE_REST_VAR = '--everforest-running-title-rest'
+export const RUNNING_TITLE_BAND_VAR = '--everforest-running-title-band'
 
 /**
  * The three shared rules:
@@ -185,9 +185,9 @@ function runningTitleSharedRules () {
     `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE}`,
     `${CHROME_SCOPE} ${RUNNING_SESSION_TITLE_INK}`,
   ].join(',\n')
-  const gradient = `linear-gradient(100deg, var(${REST_VAR}) 0%, var(${REST_VAR}) 36%, var(${BAND_VAR}) 44%, var(${BAND_VAR}) 54%, var(${REST_VAR}) 62%, var(${REST_VAR}) 100%)`
+  const gradient = `linear-gradient(100deg, var(${RUNNING_TITLE_REST_VAR}) 0%, var(${RUNNING_TITLE_REST_VAR}) 36%, var(${RUNNING_TITLE_BAND_VAR}) 44%, var(${RUNNING_TITLE_BAND_VAR}) 54%, var(${RUNNING_TITLE_REST_VAR}) 62%, var(${RUNNING_TITLE_REST_VAR}) 100%)`
   return [
-    `${title} {\n  color: var(${REST_VAR});\n}`,
+    `${title} {\n  color: var(${RUNNING_TITLE_REST_VAR});\n}`,
     `@supports ((-webkit-background-clip: text) or (background-clip: text)) {
   ${title} {
     color: transparent;
@@ -201,7 +201,7 @@ function runningTitleSharedRules () {
 }`,
     `@media (prefers-reduced-motion: reduce) {
   ${title} {
-    color: var(${REST_VAR});
+      color: var(${RUNNING_TITLE_REST_VAR});
     background-image: none;
     animation: none;
   }
@@ -230,8 +230,8 @@ function runningTitleKeyframes () {
 export function runningTitleStyles () {
   const roles = runningTitleRoles()
   const vars = schemeVarBlocks(roles, (role) => [
-    [REST_VAR, role.rest],
-    [BAND_VAR, role.band],
+    [RUNNING_TITLE_REST_VAR, role.rest],
+    [RUNNING_TITLE_BAND_VAR, role.band],
   ])
   return [...vars, ...runningTitleSharedRules(), runningTitleKeyframes()].join('\n\n')
 }

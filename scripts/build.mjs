@@ -57,6 +57,7 @@ const SOURCES = [
   'workspace-labels.js',
   'running-title.js',
   'running-spinner.js',
+  'workspace-tree.js',
   'turn-rail.js',
   'question-choices.js',
   'form-checkbox.js',

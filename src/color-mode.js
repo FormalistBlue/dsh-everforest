@@ -44,8 +44,8 @@
 //       blockquote fill         green tint into bg-base (8%, the marker hue —
 //                            2026-11-15, it was the aqua tint until the
 //                            decoration family moved to the theme green)
-//       session row warn / done   solid fill from the palette's own bg_yellow /
-//                            bg_green. The waiting row is the one status surface
+//       session row warn / done / ongoing   solid fill from the palette's own
+//                            bg_yellow / bg_blue / bg_green. The waiting row is the one status surface
 //                            whose hue sits next to Everforest's warm canvas, so
 //                            on the light strengths it is deepened toward
 //                            fg.yellow until it reads as a band, while the dark
@@ -60,7 +60,12 @@
 //                            opposite problem — the palette yellow lands 0.04 L*
 //                            from the cream sidebar and there is no hue step to
 //                            spend either — so it takes its own 4.2 / 4.1 pair and
-//                            is deepened along bg_yellow → fg.yellow (§37).
+//                            is deepened along bg_yellow → fg.yellow (§37). The
+//                            running row (Issue #1, §62) uses bg_green, deepened
+//                            toward fg.green until it separates from the sidebar;
+//                            light·soft's cream sidebar leaves that wash ~0.04 L*
+//                            away, so it takes a white-anchored fg.green tint at
+//                            its own 4.2 / 4.1 pair.
 //       status dots warn / done orange / blue, guarded on bg-base AND sidebar
 //
 //     Thresholds: large/bold headings h1–h4 and the decorations/checkbox accent
@@ -171,6 +176,14 @@ export const COLOR_MODE_ATTRS = Object.freeze({
  *   is a pale tint of `fg.blue` over white (2026-11-15, design §34; deepened the
  *   same day to that variant's 4.2 floor, §35).
  * @property {string} rowDoneHover - `rowDone` with the fill one step stronger.
+ * @property {string} rowOngoing - session row with live work: solid fill from
+ *   the palette's `bg_green`, deepened toward `fg.green` on the light strengths
+ *   until it separates from the sidebar. light·soft's cream sidebar leaves the
+ *   green wash 0.04 L* away, so that variant takes a white-anchored `fg.green`
+ *   tint at its own 4.2 / 4.1 pair (the same documented trade-off as its
+ *   warning and finished rows).
+ * @property {string} rowOngoingHover - `rowOngoing` with the fill one step
+ *   stronger, re-guarded so `label-primary` keeps the same floors.
  * @property {string} dotWarn - waiting session status dot (orange).
  * @property {string} dotDone - finished session status dot (blue).
  */
@@ -218,7 +231,8 @@ const QUOTE_TINT = 0.08
  */
 const ROW_RAMP = {
   warn: { fill: 'bgYellow', accent: 'yellow' },
-  done: { fill: 'bgBlue', accent: 'blue' }
+  done: { fill: 'bgBlue', accent: 'blue' },
+  ongoing: { fill: 'bgGreen', accent: 'green' }
 }
 
 /** How far a hovered row moves toward its accent (re-guarded to 4.5:1). */
@@ -286,6 +300,22 @@ const ROW_DONE_TINT_TARGET = 4.35
  * 0.10 contrast interval the other variants use (light·hard is 4.58 / 4.52).
  */
 const ROW_DONE_HOVER_TARGET = 4.25
+
+/**
+ * Text gates of the light·soft "running" row (`rowOngoing` / `rowOngoingHover`).
+ *
+ * The cream sidebar leaves the palette `bg_green` wash only 0.04 L* away: at
+ * the 4.5:1 surface gate the row reads as "no background", the same problem
+ * the finished row had before its white-anchored blue tint (§35). The green
+ * tint therefore starts from white and backs off to 4.2 / 4.1:1, mirroring the
+ * waiting row's own pair (§37) and keeping `label-primary` above its
+ * documented floor. Every other variant keeps 4.5:1.
+ */
+const ROW_ONGOING_TINT_TARGET = 4.2
+const ROW_ONGOING_HOVER_TARGET = 4.1
+
+/** Where the light·soft "running" tint starts on the white → `fg.green` line. */
+const ROW_ONGOING_TINT_START = 0.3
 
 /**
  * Deepen a row fill toward its accent until it is `target` L* away from the
@@ -454,6 +484,20 @@ function doneRowTint (blue, ink, target) {
   return safeTint('#ffffff', blue, ROW_DONE_TINT_START, ink, target)
 }
 
+/**
+ * The light·soft "running" row tint: `fg.green` mixed into the white anchor at
+ * up to `ROW_ONGOING_TINT_START` and backed off until `ink` keeps `target`.
+ * The hue is the same text green the running title and folder names use, just
+ * carried on a surface the cream sidebar can afford (Issue #1, §62).
+ * @param {string} green - the scheme's `fg.green`.
+ * @param {string} ink - the variant's `label-primary`.
+ * @param {number} target - contrast the tint has to keep with `ink`.
+ * @returns {string}
+ */
+function ongoingRowTint (green, ink, target) {
+  return safeTint('#ffffff', green, ROW_ONGOING_TINT_START, ink, target)
+}
+
 /* ------------------------------------------------------------------ *
  * Roles
  * ------------------------------------------------------------------ */
@@ -527,8 +571,10 @@ function buildColorModeRoles () {
      * toward the waiting accent on its own 4.2 / 4.1 pair (`warnRowTint`, §37).
      */
     const rowFill = (preset) => {
-      const warn = preset.startsWith('warn')
-      const ramp = ROW_RAMP[warn ? 'warn' : 'done']
+      const hovered = preset.endsWith('Hover')
+      const state = preset.startsWith('warn') ? 'warn' : preset.startsWith('done') ? 'done' : 'ongoing'
+      const warn = state === 'warn'
+      const ramp = ROW_RAMP[state]
       if (warn && scheme === 'dark') {
         const deepInk = pick('--dsw-alias-label-primary-inverted')
         const amber = readableDeepInk(
@@ -536,7 +582,7 @@ function buildColorModeRoles () {
           deepInk,
           palette.ramp.bgDim
         )
-        if (!preset.endsWith('Hover')) return amber
+        if (!hovered) return amber
         return readableDeepInk(mix(amber, fg.yellow, ROW_HOVER_TINT), deepInk, palette.ramp.bgDim)
       }
       if (warn && scheme === 'light' && strength === 'soft') {
@@ -544,14 +590,21 @@ function buildColorModeRoles () {
           palette.ramp.bgYellow,
           fg.yellow,
           labelPrimary,
-          preset.endsWith('Hover') ? ROW_WARN_HOVER_TARGET : ROW_WARN_TINT_TARGET
+          hovered ? ROW_WARN_HOVER_TARGET : ROW_WARN_TINT_TARGET
         )
       }
-      if (!warn && scheme === 'light' && strength === 'soft') {
+      if (state === 'done' && scheme === 'light' && strength === 'soft') {
         return doneRowTint(
           fg.blue,
           labelPrimary,
-          preset.endsWith('Hover') ? ROW_DONE_HOVER_TARGET : ROW_DONE_TINT_TARGET
+          hovered ? ROW_DONE_HOVER_TARGET : ROW_DONE_TINT_TARGET
+        )
+      }
+      if (state === 'ongoing' && scheme === 'light' && strength === 'soft') {
+        return ongoingRowTint(
+          fg.green,
+          labelPrimary,
+          hovered ? ROW_ONGOING_HOVER_TARGET : ROW_ONGOING_TINT_TARGET
         )
       }
       const paletteFill = readableRowFill(palette.ramp[ramp.fill], palette.ramp.bg0, labelPrimary)
@@ -562,9 +615,9 @@ function buildColorModeRoles () {
         fg[ramp.accent],
         warn ? ROW_WARN_SEPARATION : ROW_DONE_SEPARATION
       )
-      if (!preset.endsWith('Hover')) return fill
-      const hover = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
-      return readableRowFill(hover, palette.ramp.bg0, labelPrimary)
+      if (!hovered) return fill
+      const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
+      return readableRowFill(hoverFill, palette.ramp.bg0, labelPrimary)
     }
     roles[variant] = Object.freeze({
       // Headings: Enchanted's red → orange → yellow → green → blue → purple.
@@ -597,6 +650,8 @@ function buildColorModeRoles () {
       rowWarnHover: rowFill('warnHover'),
       rowDone: rowFill('done'),
       rowDoneHover: rowFill('doneHover'),
+      rowOngoing: rowFill('ongoing'),
+      rowOngoingHover: rowFill('ongoingHover'),
       // Status dots sit on both the canvas and the sidebar.
       dotWarn,
       dotDone

@@ -758,6 +758,17 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(runningSpinnerStylesheets[0].textContent.includes('color: #A7C080'))
   assert.ok(runningSpinnerStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
 
+  // The workspace-tree status sheet (Issue #1, plan B) is always mounted but
+  // scoped to the "Workspace Tree" grouping by its html attribute; without it
+  // the sheet matches nothing and every other grouping keeps its current look.
+  const workspaceTreeStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-tree')
+  assert.equal(workspaceTreeStylesheets.length, 1, 'workspace-tree stylesheet was not injected')
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-tree="on"'))
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('aria-expanded="false"'))
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-status'))
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-count'))
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
+
   // The always-on chrome accent stylesheet paints the selected dropdown option
   // (a solid fill plus the canvas ink — upstream "Menu Selection Background"
   // semantics, A7 of the 2026-11-08 palette review). The conversation title is
@@ -942,6 +953,10 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
     'the running-spinner stylesheet must be mounted with the token layer'
   )
   assert.ok(
+    effectLabels.includes('everforest: workspace tree status'),
+    'the workspace-tree controller must be mounted with the token layer'
+  )
+  assert.ok(
     effectLabels.includes('everforest: question choices'),
     'the question-choices stylesheet must be mounted with the token layer'
   )
@@ -970,7 +985,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
-  assert.equal(styleTags.length, 22, 'exactly twenty-two <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
+  assert.equal(styleTags.length, 23, 'exactly twenty-three <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
   assert.equal(recorded.slotRegistrations.length, 3)
   const settingsRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settingsRegistration, 'the Settings page was not registered')
@@ -1138,12 +1153,14 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 0)
-  assert.equal(styleTags.length, 21)
-  assert.equal(recorded.injectCalls.length, 2)
-  assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['configForms'])
-  assert.equal(recorded.injectCalls[0].delivered, true)
-  assert.deepEqual(Array.from(recorded.injectCalls[1].services), ['slots', 'locale'])
-  assert.equal(recorded.injectCalls[1].delivered, false)
+  assert.equal(styleTags.length, 22)
+  assert.equal(recorded.injectCalls.length, 3)
+  assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus'])
+  assert.equal(recorded.injectCalls[0].delivered, false)
+  assert.deepEqual(Array.from(recorded.injectCalls[1].services), ['configForms'])
+  assert.equal(recorded.injectCalls[1].delivered, true)
+  assert.deepEqual(Array.from(recorded.injectCalls[2].services), ['slots', 'locale'])
+  assert.equal(recorded.injectCalls[2].delivered, false)
 
   harness.releaseUiServices()
   assert.equal(recorded.slotRegistrations.length, 3)
@@ -1152,7 +1169,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(recorded.slotRegistrations[2].options.name, 'plugins.bundle.config')
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.equal(styleTags.length, 22)
+  assert.equal(styleTags.length, 23)
 
   // Releasing again must not double-register (the router is idempotent).
   harness.releaseUiServices()
@@ -1725,7 +1742,7 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 1)
-  assert.equal(styleTags.length, 22)
+  assert.equal(styleTags.length, 23)
   assert.equal(warnings.length, 1)
   assert.match(warnings[0], /settings UI setup failed/)
 
