@@ -474,14 +474,16 @@ export function apply(ctx) {
     mountStyleSheet(owner, buildStyles(), label)
   }
 
-  // 1h2. Workspace-tree status (Issue #1, plan B). The stylesheet above only
-  // paints rows while the persisted sidebar grouping is `workspace-tree`
-  // (`data-everforest-workspace-tree="on"` on <html>). This controller reads
-  // that grouping from DSH's view store, aggregates the client Session status
-  // table through the DSH services when they are available, and writes the
-  // aggregate as two data attributes on the matching Workspace rows. Every part
-  // is optional: a host without the grouping store or the services keeps the
-  // theme exactly as it was.
+  // 1h2. Workspace status counts (Issue #1, plan B). The stylesheet above paints
+  // the nested tree rows while the persisted grouping is `workspace-tree`
+  // (`data-everforest-workspace-tree="on"` on <html>) and the flat Workspace
+  // rows' count tray while it is `workspace` (`data-everforest-workspace-flat`).
+  // This controller reads that grouping from DSH's view store, aggregates the
+  // client Session status table through the DSH services when they are
+  // available (descendants in tree mode, own Sessions in flat Workspace mode),
+  // and writes the counts onto the matching Workspace rows. Every part is
+  // optional: a host without the grouping store or the services keeps the theme
+  // exactly as it was.
   let workspaceTreeController = null
   ctx.effect(() => {
     if (typeof document === 'undefined' || !document.documentElement) return undefined
@@ -551,7 +553,7 @@ export function apply(ctx) {
           } catch (error) {
             if (!sourceWarned) {
               sourceWarned = true
-              console.warn(`${LOG_PREFIX} workspace tree status could not read the DSH services; folded workspaces stay unmarked`, error)
+              console.warn(`${LOG_PREFIX} workspace tree status could not read the DSH services; Workspace rows stay unmarked`, error)
             }
           }
         }
@@ -579,7 +581,7 @@ export function apply(ctx) {
         }
       })
     } catch (error) {
-      console.warn(`${LOG_PREFIX} could not wait for the workspace status services; folded workspaces stay unmarked`, error)
+      console.warn(`${LOG_PREFIX} could not wait for the workspace status services; Workspace rows stay unmarked`, error)
     }
   }
 

@@ -80,14 +80,24 @@ import {
   runningTitleRoles,
 } from './running-title.js'
 
-/** The `<html>` attribute that scopes every rule of this feature. */
+/** The `<html>` attribute that scopes the nested Workspace Tree rules. */
 export const WORKSPACE_TREE_ATTR = 'data-everforest-workspace-tree'
+
+/** The `<html>` attribute that scopes the flat Workspace rows' count tray. */
+export const WORKSPACE_FLAT_ATTR = 'data-everforest-workspace-flat'
 
 /** localStorage prefix of DSH's workspace-browser view store (`v5` on 0.4.0-rc.1). */
 export const WORKSPACE_TREE_STORAGE_PREFIX = 'dsh.workspace.view.'
 
-/** The grouping value whose DOM gets the feature. */
+/** The grouping value whose DOM gets the nested tree status rules. */
 export const WORKSPACE_TREE_GROUP_BY = 'workspace-tree'
+
+/**
+ * The grouping value whose DOM gets the per-state tray on flat Workspace rows.
+ * DSH's `flat` value is the single session list and is deliberately not
+ * included: it has no Workspace rows to annotate.
+ */
+export const WORKSPACE_FLAT_GROUP_BY = 'workspace'
 
 /** Row data marker: the aggregate's highest-priority state. */
 export const WORKSPACE_STATUS_ATTR = 'data-everforest-workspace-status'
@@ -127,13 +137,16 @@ export const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
 /** The scope prefix of every always-on rule emitted by this module. */
 export const WORKSPACE_TREE_SCOPE = `html[${WORKSPACE_TREE_ATTR}="on"] body`
 
+/** The scope of the flat Workspace rows' count tray rules. */
+export const WORKSPACE_FLAT_SCOPE = `html[${WORKSPACE_FLAT_ATTR}="on"] body`
+
 /**
  * Read the sidebar grouping from DSH's persisted view store.
  *
  * The store key carries a version suffix; the highest parseable `vN` wins so a
  * later DSH release that migrates v5 → v6 keeps working without a code change.
- * A missing / unreadable store returns `null`, which keeps the feature off (the
- * safe default: "WorkSpace" and the flat list must never be painted).
+ * A missing / unreadable store returns `null`, which keeps the feature off
+ * (the safe default: no per-state tray until the grouping is known).
  *
  * @param {Storage | null | undefined} storage - `window.localStorage` (or a double in tests).
  * @returns {string | null} the stored `groupBy` value, or null.
@@ -176,6 +189,29 @@ export function readWorkspaceGroupBy (storage) {
  */
 export function isWorkspaceTreeMode (storage) {
   return readWorkspaceGroupBy(storage) === WORKSPACE_TREE_GROUP_BY
+}
+
+/**
+ * Whether the sidebar shows flat Workspace sections (DSH's "WorkSpace"
+ * grouping, not the single session list).
+ * @param {Storage | null | undefined} storage
+ * @returns {boolean}
+ */
+export function isWorkspaceFlatMode (storage) {
+  return readWorkspaceGroupBy(storage) === WORKSPACE_FLAT_GROUP_BY
+}
+
+/**
+ * The active count mode: `tree` (nested Workspace Tree), `flat` (flat
+ * Workspace sections) or `null` (single list / unknown).
+ * @param {Storage | null | undefined} storage
+ * @returns {'tree' | 'flat' | null}
+ */
+export function workspaceStatusMode (storage) {
+  const groupBy = readWorkspaceGroupBy(storage)
+  if (groupBy === WORKSPACE_TREE_GROUP_BY) return 'tree'
+  if (groupBy === WORKSPACE_FLAT_GROUP_BY) return 'flat'
+  return null
 }
 
 /**
@@ -277,8 +313,11 @@ function listedSession (sessionId, summaries, archived) {
  */
 
 /**
- * Aggregate Session statuses per Workspace, including every descendant
- * Workspace reachable through canonical path containment.
+ * Aggregate Session statuses per Workspace.  With `nested: true` (default) each
+ * Workspace includes every descendant Workspace reachable through canonical
+ * path containment, matching the Workspace Tree grouping; with `nested: false`
+ * only Sessions assigned directly to the Workspace are counted, matching DSH's
+ * flat Workspace grouping where every Workspace is its own section.
  *
  * Inputs are plain snapshots so this stays a pure function:
  *   - `workspaces`: `ctx.workspaces.list.getSnapshot()` (items + archivedSessionIds)
@@ -293,15 +332,17 @@ function listedSession (sessionId, summaries, archived) {
  * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
  * @param {Map<string, object> | ReadonlyMap<string, object> | null} [input.statuses]
  * @param {readonly string[]} [input.archivedSessionIds]
+ * @param {{ nested?: boolean }} [options]
  * @returns {Map<string, WorkspaceAggregate>} keyed by Workspace id (plus `''`).
  */
-export function aggregateWorkspaceStatuses (input = {}) {
+export function aggregateWorkspaceStatuses (input = {}, options = {}) {
   const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
   const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
   const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const nested = !(options !== null && options !== undefined && options.nested === false)
   const empty = () => ({ warning: 0, ongoing: 0, done: 0 })
   /** @param {{warning: number, ongoing: number, done: number}} counts */
   const countSession = (counts, sessionId) => {
@@ -330,6 +371,20 @@ export function aggregateWorkspaceStatuses (input = {}) {
     countSession(ungrouped, sessionId)
   }
   own.set('', ungrouped)
+
+  if (!nested) {
+    // Flat Workspace sections show only their own Sessions (DSH's
+    // `groupByWorkspace` assigns each Session to its owning Workspace), so the
+    // count on each header mirrors exactly what that section lists.
+    const flatAggregates = new Map()
+    for (const workspace of workspaces) {
+      if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+      if (flatAggregates.has(workspace.workspaceId)) continue
+      flatAggregates.set(workspace.workspaceId, summarize(own.get(workspace.workspaceId) ?? empty()))
+    }
+    flatAggregates.set('', summarize(ungrouped))
+    return flatAggregates
+  }
 
   const parents = parentWorkspaceMap(workspaces)
   const children = new Map()
@@ -512,11 +567,43 @@ function treeVariantScope (scheme, strength) {
 }
 
 /**
+ * The flat-Workspace variant scope.  It defines only the count-tray variables:
+ * the tree-only row fills and running-title overrides must not leak into the
+ * flat grouping, which only gains the per-state tray.
+ * @param {'light' | 'dark'} scheme
+ * @param {'hard' | 'medium' | 'soft'} strength
+ * @returns {string}
+ */
+function flatVariantScope (scheme, strength) {
+  return scheme === 'dark'
+    ? `html[${WORKSPACE_FLAT_ATTR}="on"][${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
+    : `html[${WORKSPACE_FLAT_ATTR}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
+}
+
+/**
+ * The six CSS custom properties the count tray needs in one variant.
+ * @param {WorkspaceTreeRoles} role
+ * @returns {Array<[string, string]>}
+ */
+function islandVariables (role) {
+  return [
+    ['--everforest-wt-island-surface', role.island.surface],
+    ['--everforest-wt-island-ink', role.island.ink],
+    ['--everforest-wt-island-border', role.island.border],
+    ['--everforest-wt-island-warning', role.island.warning],
+    ['--everforest-wt-island-ongoing', role.island.ongoing],
+    ['--everforest-wt-island-done', role.island.done],
+  ]
+}
+
+/**
  * The complete workspace-tree stylesheet: six tree-scoped variant variable
- * blocks, the status-to-row mapping, the folded-row paint (fill, ink, fallback
- * dot / spinner / count, and the canvas count island that replaces them), the
- * running Session row surface + title/spinner ink overrides, and the spinner
- * keyframes / reduced-motion opt-out.
+ * blocks plus six flat-Workspace tray-only blocks, the status-to-row mapping,
+ * the folded-row paint (fill, ink, fallback dot / spinner / count, and the
+ * canvas count island that replaces them), the running Session row surface +
+ * title/spinner ink overrides, and the spinner keyframes / reduced-motion
+ * opt-out.  The island rules are emitted for both the folded tree rows and the
+ * flat Workspace rows (regardless of expansion).
  * @returns {string}
  */
 export function workspaceTreeStyles () {
@@ -538,15 +625,11 @@ export function workspaceTreeStyles () {
         ['--everforest-wt-done-fill-hover', role.done.fillHover],
         ['--everforest-wt-done-ink', role.done.ink],
         ['--everforest-wt-done-dot', role.done.dot],
-        ['--everforest-wt-island-surface', role.island.surface],
-        ['--everforest-wt-island-ink', role.island.ink],
-        ['--everforest-wt-island-border', role.island.border],
-        ['--everforest-wt-island-warning', role.island.warning],
-        ['--everforest-wt-island-ongoing', role.island.ongoing],
-        ['--everforest-wt-island-done', role.island.done],
+        ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
+      rules.push(cssRule(flatVariantScope(scheme, strength), islandVariables(role)))
     }
   }
   const collapsedBase = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"]`
@@ -620,15 +703,23 @@ export function workspaceTreeStyles () {
   ], [
     ['content', 'none'],
   ]))
-  const metrics = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+  // The tray is shown on folded Workspace Tree rows and on every flat
+  // Workspace row (expanded or collapsed): in the flat grouping the section
+  // header stays a useful summary while its sessions are already listed below.
+  const traySelectors = [
+    `${collapsed} [${WORKSPACE_METRICS_ATTR}]`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+  ]
+  const tray = traySelectors.join(',\n')
+  const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')
   // The injected cluster exists on every marked row (so a later expand/collapse
-  // does not need a re-injection), but it is only painted while the row is
-  // folded.  The private data attribute keeps this default hide from ever
-  // touching DSH's own nodes; the collapsed rule below has higher specificity.
+  // does not need a re-injection), but it only paints through the scoped rules
+  // below.  The private data attribute keeps this default hide from ever
+  // touching DSH's own nodes; the selectors below have higher specificity.
   rules.push(cssRule(`[${WORKSPACE_METRICS_ATTR}]`, [
     ['display', 'none'],
   ]))
-  rules.push(cssRule(metrics, [
+  rules.push(cssRule(tray, [
     ['display', 'inline-flex'],
     ['order', '2'],
     ['flex', 'none'],
@@ -648,21 +739,20 @@ export function workspaceTreeStyles () {
     ['font-variant-numeric', 'tabular-nums'],
     ['white-space', 'nowrap'],
   ]))
-  const chip = `${metrics} [${WORKSPACE_CHIP_ATTR}]`
-  rules.push(cssRule(chip, [
+  rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}]`), [
     ['display', 'inline-flex'],
     ['align-items', 'center'],
     ['gap', '3.5px'],
     ['line-height', '1'],
     ['white-space', 'nowrap'],
   ]))
-  rules.push(cssRule(`${chip} + [${WORKSPACE_CHIP_ATTR}]`, [
+  rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}] + [${WORKSPACE_CHIP_ATTR}]`), [
     ['margin-left', '7px'],
     ['padding-left', '7px'],
     ['border-left', '1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent)'],
   ]))
   for (const status of WORKSPACE_STATUS_STATES) {
-    rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="${status}"]::before`, [
+    rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}="${status}"]::before`), [
       ['content', '""'],
       ['flex', 'none'],
       ['display', 'inline-block'],
@@ -674,7 +764,7 @@ export function workspaceTreeStyles () {
   }
   // The running item swaps its filled circle for a 10px rotating ring, matching
   // the session rows' spinner.
-  rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`, [
+  rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`), [
     ['width', '10px'],
     ['height', '10px'],
     ['box-sizing', 'border-box'],
@@ -704,7 +794,7 @@ export function workspaceTreeStyles () {
 }`)
   rules.push(`@media (prefers-reduced-motion: reduce) {
   ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before,
-  ${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before {
+  ${trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)} {
     animation: none;
   }
 }`)
@@ -723,6 +813,30 @@ export function writeWorkspaceTreeMode (root, on) {
   } else if (typeof root.removeAttribute === 'function') {
     root.removeAttribute(WORKSPACE_TREE_ATTR)
   }
+}
+
+/**
+ * Write or clear the `<html>` flat-Workspace marker.
+ * @param {object | null | undefined} root - `document.documentElement`.
+ * @param {boolean} on
+ */
+export function writeWorkspaceFlatMode (root, on) {
+  if (root === null || root === undefined) return
+  if (on) {
+    if (typeof root.setAttribute === 'function') root.setAttribute(WORKSPACE_FLAT_ATTR, 'on')
+  } else if (typeof root.removeAttribute === 'function') {
+    root.removeAttribute(WORKSPACE_FLAT_ATTR)
+  }
+}
+
+/**
+ * Write both grouping markers from one mode value.
+ * @param {object | null | undefined} root - `document.documentElement`.
+ * @param {'tree' | 'flat' | null} mode
+ */
+export function writeWorkspaceStatusMode (root, mode) {
+  writeWorkspaceTreeMode(root, mode === 'tree')
+  writeWorkspaceFlatMode(root, mode === 'flat')
 }
 
 /**
@@ -862,10 +976,12 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
  * when the feature is off / the aggregate has no active Session).
  * @param {object} doc - the DOM document.
  * @param {Map<string, WorkspaceAggregate>} aggregates
- * @param {boolean} treeMode
+ * @param {'tree' | 'flat' | null | boolean} mode - the active grouping mode
+ *   (`true` is accepted as the legacy tree-mode flag).
  */
-export function markWorkspaceStatusRows (doc, aggregates, treeMode) {
+export function markWorkspaceStatusRows (doc, aggregates, mode) {
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+  const active = mode === 'tree' || mode === 'flat' || mode === true
   // The counts' accessible label follows the document language; the optional
   // host locale service is not needed for it (and may never arrive).
   let chinese = false
@@ -892,7 +1008,7 @@ export function markWorkspaceStatusRows (doc, aggregates, treeMode) {
     if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
     const rowKey = row.getAttribute('data-row-key') ?? ''
     const key = rowKey.slice('workspace:'.length)
-    const aggregate = treeMode && aggregates instanceof Map ? aggregates.get(key) : undefined
+    const aggregate = active && aggregates instanceof Map ? aggregates.get(key) : undefined
     if (aggregate === undefined || aggregate.primary === null || aggregate.total <= 0) {
       if (typeof row.removeAttribute === 'function') {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
@@ -914,7 +1030,9 @@ export function markWorkspaceStatusRows (doc, aggregates, treeMode) {
 }
 
 /**
- * Mount the tree-mode marker + DOM annotation and return its controller.
+ * Mount the grouping markers + DOM annotation and return the controller.
+ * Both the nested Workspace Tree and the flat Workspace grouping receive the
+ * per-state tray; the aggregation depth follows the active grouping.
  *
  * The controller is deliberately DOM-light: it watches the document for
  * sidebar re-renders, polls the persisted grouping (same-window `storage`
@@ -938,7 +1056,8 @@ export function installWorkspaceTreeStatus (options = {}) {
   if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
   let sources = null
   let aggregates = new Map()
-  let treeOn = false
+  /** @type {'tree' | 'flat' | null} */
+  let mode = null
   let disposed = false
   let frame = null
   let timer = null
@@ -972,34 +1091,35 @@ export function installWorkspaceTreeStatus (options = {}) {
     : null
 
   const recompute = () => {
-    if (sources === null) {
+    if (sources === null || mode === null) {
       aggregates = new Map()
       return
     }
     try {
-      aggregates = aggregateWorkspaceStatuses(sources)
+      aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
     } catch (error) {
       aggregates = new Map()
       if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
         warned = true
-        console.warn('[everforest] workspace status aggregation failed; the folded rows stay unmarked', error)
+        console.warn('[everforest] workspace status aggregation failed; the Workspace rows stay unmarked', error)
       }
     }
   }
   const syncMode = () => {
-    let next = false
+    let next = null
     try {
-      next = isWorkspaceTreeMode(storage)
+      next = workspaceStatusMode(storage)
     } catch {
-      next = false
+      next = null
     }
-    if (next === treeOn) return false
-    treeOn = next
-    writeWorkspaceTreeMode(doc.documentElement, treeOn)
+    if (next === mode) return false
+    mode = next
+    writeWorkspaceStatusMode(doc.documentElement, mode)
+    recompute()
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, treeOn)
+    markWorkspaceStatusRows(doc, aggregates, mode)
   }
   const refresh = () => {
     if (disposed) return
@@ -1070,8 +1190,8 @@ export function installWorkspaceTreeStatus (options = {}) {
     update (next) {
       if (disposed) return
       sources = next ?? null
-      recompute()
-      syncMode()
+      const modeChanged = syncMode()
+      if (!modeChanged) recompute()
       apply()
     },
     clearSources () {
@@ -1112,10 +1232,10 @@ export function installWorkspaceTreeStatus (options = {}) {
           // Ignore a window that is already unloading.
         }
       }
-      treeOn = false
-      writeWorkspaceTreeMode(doc.documentElement, false)
+      mode = null
+      writeWorkspaceStatusMode(doc.documentElement, null)
       try {
-        markWorkspaceStatusRows(doc, new Map(), false)
+        markWorkspaceStatusRows(doc, new Map(), null)
       } catch {
         // The document may already be torn down.
       }

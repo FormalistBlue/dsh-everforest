@@ -2991,9 +2991,13 @@ const __mod_15_workspace_tree_js = (() => {
 
 const WORKSPACE_TREE_ATTR = 'data-everforest-workspace-tree'
 
+const WORKSPACE_FLAT_ATTR = 'data-everforest-workspace-flat'
+
 const WORKSPACE_TREE_STORAGE_PREFIX = 'dsh.workspace.view.'
 
 const WORKSPACE_TREE_GROUP_BY = 'workspace-tree'
+
+const WORKSPACE_FLAT_GROUP_BY = 'workspace'
 
 const WORKSPACE_STATUS_ATTR = 'data-everforest-workspace-status'
 
@@ -3017,6 +3021,8 @@ const WORKSPACE_STATUS_COPY = Object.freeze({
 const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
 
 const WORKSPACE_TREE_SCOPE = `html[${WORKSPACE_TREE_ATTR}="on"] body`
+
+const WORKSPACE_FLAT_SCOPE = `html[${WORKSPACE_FLAT_ATTR}="on"] body`
 
 function readWorkspaceGroupBy (storage) {
   if (storage === null || storage === undefined) return null
@@ -3051,6 +3057,17 @@ function readWorkspaceGroupBy (storage) {
 
 function isWorkspaceTreeMode (storage) {
   return readWorkspaceGroupBy(storage) === WORKSPACE_TREE_GROUP_BY
+}
+
+function isWorkspaceFlatMode (storage) {
+  return readWorkspaceGroupBy(storage) === WORKSPACE_FLAT_GROUP_BY
+}
+
+function workspaceStatusMode (storage) {
+  const groupBy = readWorkspaceGroupBy(storage)
+  if (groupBy === WORKSPACE_TREE_GROUP_BY) return 'tree'
+  if (groupBy === WORKSPACE_FLAT_GROUP_BY) return 'flat'
+  return null
 }
 
 function folderPath (path) {
@@ -3110,13 +3127,14 @@ function listedSession (sessionId, summaries, archived) {
   return !archived.has(sessionId)
 }
 
-function aggregateWorkspaceStatuses (input = {}) {
+function aggregateWorkspaceStatuses (input = {}, options = {}) {
   const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
   const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
   const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const nested = !(options !== null && options !== undefined && options.nested === false)
   const empty = () => ({ warning: 0, ongoing: 0, done: 0 })
 
   const countSession = (counts, sessionId) => {
@@ -3145,6 +3163,18 @@ function aggregateWorkspaceStatuses (input = {}) {
     countSession(ungrouped, sessionId)
   }
   own.set('', ungrouped)
+
+  if (!nested) {
+
+    const flatAggregates = new Map()
+    for (const workspace of workspaces) {
+      if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+      if (flatAggregates.has(workspace.workspaceId)) continue
+      flatAggregates.set(workspace.workspaceId, summarize(own.get(workspace.workspaceId) ?? empty()))
+    }
+    flatAggregates.set('', summarize(ungrouped))
+    return flatAggregates
+  }
 
   const parents = parentWorkspaceMap(workspaces)
   const children = new Map()
@@ -3272,6 +3302,23 @@ function treeVariantScope (scheme, strength) {
     : `html[${WORKSPACE_TREE_ATTR}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
 }
 
+function flatVariantScope (scheme, strength) {
+  return scheme === 'dark'
+    ? `html[${WORKSPACE_FLAT_ATTR}="on"][${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
+    : `html[${WORKSPACE_FLAT_ATTR}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
+}
+
+function islandVariables (role) {
+  return [
+    ['--everforest-wt-island-surface', role.island.surface],
+    ['--everforest-wt-island-ink', role.island.ink],
+    ['--everforest-wt-island-border', role.island.border],
+    ['--everforest-wt-island-warning', role.island.warning],
+    ['--everforest-wt-island-ongoing', role.island.ongoing],
+    ['--everforest-wt-island-done', role.island.done],
+  ]
+}
+
 function workspaceTreeStyles () {
   const roles = workspaceTreeRoles()
   const rules = []
@@ -3291,15 +3338,11 @@ function workspaceTreeStyles () {
         ['--everforest-wt-done-fill-hover', role.done.fillHover],
         ['--everforest-wt-done-ink', role.done.ink],
         ['--everforest-wt-done-dot', role.done.dot],
-        ['--everforest-wt-island-surface', role.island.surface],
-        ['--everforest-wt-island-ink', role.island.ink],
-        ['--everforest-wt-island-border', role.island.border],
-        ['--everforest-wt-island-warning', role.island.warning],
-        ['--everforest-wt-island-ongoing', role.island.ongoing],
-        ['--everforest-wt-island-done', role.island.done],
+        ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
+      rules.push(cssRule(flatVariantScope(scheme, strength), islandVariables(role)))
     }
   }
   const collapsedBase = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"]`
@@ -3367,12 +3410,18 @@ function workspaceTreeStyles () {
   ], [
     ['content', 'none'],
   ]))
-  const metrics = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+
+  const traySelectors = [
+    `${collapsed} [${WORKSPACE_METRICS_ATTR}]`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+  ]
+  const tray = traySelectors.join(',\n')
+  const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')
 
   rules.push(cssRule(`[${WORKSPACE_METRICS_ATTR}]`, [
     ['display', 'none'],
   ]))
-  rules.push(cssRule(metrics, [
+  rules.push(cssRule(tray, [
     ['display', 'inline-flex'],
     ['order', '2'],
     ['flex', 'none'],
@@ -3392,21 +3441,20 @@ function workspaceTreeStyles () {
     ['font-variant-numeric', 'tabular-nums'],
     ['white-space', 'nowrap'],
   ]))
-  const chip = `${metrics} [${WORKSPACE_CHIP_ATTR}]`
-  rules.push(cssRule(chip, [
+  rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}]`), [
     ['display', 'inline-flex'],
     ['align-items', 'center'],
     ['gap', '3.5px'],
     ['line-height', '1'],
     ['white-space', 'nowrap'],
   ]))
-  rules.push(cssRule(`${chip} + [${WORKSPACE_CHIP_ATTR}]`, [
+  rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}] + [${WORKSPACE_CHIP_ATTR}]`), [
     ['margin-left', '7px'],
     ['padding-left', '7px'],
     ['border-left', '1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent)'],
   ]))
   for (const status of WORKSPACE_STATUS_STATES) {
-    rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="${status}"]::before`, [
+    rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}="${status}"]::before`), [
       ['content', '""'],
       ['flex', 'none'],
       ['display', 'inline-block'],
@@ -3417,7 +3465,7 @@ function workspaceTreeStyles () {
     ]))
   }
 
-  rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`, [
+  rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`), [
     ['width', '10px'],
     ['height', '10px'],
     ['box-sizing', 'border-box'],
@@ -3445,7 +3493,7 @@ function workspaceTreeStyles () {
 }`)
   rules.push(`@media (prefers-reduced-motion: reduce) {
   ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before,
-  ${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before {
+  ${trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)} {
     animation: none;
   }
 }`)
@@ -3459,6 +3507,20 @@ function writeWorkspaceTreeMode (root, on) {
   } else if (typeof root.removeAttribute === 'function') {
     root.removeAttribute(WORKSPACE_TREE_ATTR)
   }
+}
+
+function writeWorkspaceFlatMode (root, on) {
+  if (root === null || root === undefined) return
+  if (on) {
+    if (typeof root.setAttribute === 'function') root.setAttribute(WORKSPACE_FLAT_ATTR, 'on')
+  } else if (typeof root.removeAttribute === 'function') {
+    root.removeAttribute(WORKSPACE_FLAT_ATTR)
+  }
+}
+
+function writeWorkspaceStatusMode (root, mode) {
+  writeWorkspaceTreeMode(root, mode === 'tree')
+  writeWorkspaceFlatMode(root, mode === 'flat')
 }
 
 function workspaceStatusSummary (counts, chinese) {
@@ -3552,8 +3614,9 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
   }
 }
 
-function markWorkspaceStatusRows (doc, aggregates, treeMode) {
+function markWorkspaceStatusRows (doc, aggregates, mode) {
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+  const active = mode === 'tree' || mode === 'flat' || mode === true
 
   let chinese = false
   try {
@@ -3579,7 +3642,7 @@ function markWorkspaceStatusRows (doc, aggregates, treeMode) {
     if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
     const rowKey = row.getAttribute('data-row-key') ?? ''
     const key = rowKey.slice('workspace:'.length)
-    const aggregate = treeMode && aggregates instanceof Map ? aggregates.get(key) : undefined
+    const aggregate = active && aggregates instanceof Map ? aggregates.get(key) : undefined
     if (aggregate === undefined || aggregate.primary === null || aggregate.total <= 0) {
       if (typeof row.removeAttribute === 'function') {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
@@ -3613,7 +3676,8 @@ function installWorkspaceTreeStatus (options = {}) {
   if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
   let sources = null
   let aggregates = new Map()
-  let treeOn = false
+
+  let mode = null
   let disposed = false
   let frame = null
   let timer = null
@@ -3647,34 +3711,35 @@ function installWorkspaceTreeStatus (options = {}) {
     : null
 
   const recompute = () => {
-    if (sources === null) {
+    if (sources === null || mode === null) {
       aggregates = new Map()
       return
     }
     try {
-      aggregates = aggregateWorkspaceStatuses(sources)
+      aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
     } catch (error) {
       aggregates = new Map()
       if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
         warned = true
-        console.warn('[everforest] workspace status aggregation failed; the folded rows stay unmarked', error)
+        console.warn('[everforest] workspace status aggregation failed; the Workspace rows stay unmarked', error)
       }
     }
   }
   const syncMode = () => {
-    let next = false
+    let next = null
     try {
-      next = isWorkspaceTreeMode(storage)
+      next = workspaceStatusMode(storage)
     } catch {
-      next = false
+      next = null
     }
-    if (next === treeOn) return false
-    treeOn = next
-    writeWorkspaceTreeMode(doc.documentElement, treeOn)
+    if (next === mode) return false
+    mode = next
+    writeWorkspaceStatusMode(doc.documentElement, mode)
+    recompute()
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, treeOn)
+    markWorkspaceStatusRows(doc, aggregates, mode)
   }
   const refresh = () => {
     if (disposed) return
@@ -3745,8 +3810,8 @@ function installWorkspaceTreeStatus (options = {}) {
     update (next) {
       if (disposed) return
       sources = next ?? null
-      recompute()
-      syncMode()
+      const modeChanged = syncMode()
+      if (!modeChanged) recompute()
       apply()
     },
     clearSources () {
@@ -3787,10 +3852,10 @@ function installWorkspaceTreeStatus (options = {}) {
 
         }
       }
-      treeOn = false
-      writeWorkspaceTreeMode(doc.documentElement, false)
+      mode = null
+      writeWorkspaceStatusMode(doc.documentElement, null)
       try {
-        markWorkspaceStatusRows(doc, new Map(), false)
+        markWorkspaceStatusRows(doc, new Map(), null)
       } catch {
 
       }
@@ -3798,7 +3863,7 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, installWorkspaceTreeStatus }
 })()
 
 // ---------------------------------------------------------------- src/turn-rail.js
@@ -6203,7 +6268,7 @@ function apply(ctx) {
           } catch (error) {
             if (!sourceWarned) {
               sourceWarned = true
-              console.warn(`${LOG_PREFIX} workspace tree status could not read the DSH services; folded workspaces stay unmarked`, error)
+              console.warn(`${LOG_PREFIX} workspace tree status could not read the DSH services; Workspace rows stay unmarked`, error)
             }
           }
         }
@@ -6231,7 +6296,7 @@ function apply(ctx) {
         }
       })
     } catch (error) {
-      console.warn(`${LOG_PREFIX} could not wait for the workspace status services; folded workspaces stay unmarked`, error)
+      console.warn(`${LOG_PREFIX} could not wait for the workspace status services; Workspace rows stay unmarked`, error)
     }
   }
 

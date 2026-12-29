@@ -17,21 +17,26 @@ import {
   WORKSPACE_BREAKDOWN_ATTR,
   WORKSPACE_CHIP_ATTR,
   WORKSPACE_COUNT_ATTR,
+  WORKSPACE_FLAT_ATTR,
+  WORKSPACE_FLAT_SCOPE,
   WORKSPACE_METRICS_ATTR,
   WORKSPACE_STATUS_ATTR,
   WORKSPACE_STATUS_SPIN,
   WORKSPACE_TREE_ATTR,
   WORKSPACE_TREE_GROUP_BY,
+  WORKSPACE_TREE_ROW,
   WORKSPACE_TREE_SCOPE,
   WORKSPACE_TREE_STORAGE_PREFIX,
   aggregateWorkspaceStatuses,
   installWorkspaceTreeStatus,
+  isWorkspaceFlatMode,
   isWorkspaceTreeMode,
   markWorkspaceStatusRows,
   owningParentPath,
   parentWorkspaceMap,
   readWorkspaceGroupBy,
   sessionPrimaryState,
+  workspaceStatusMode,
   workspaceStatusSummary,
   workspaceTreeRoles,
   workspaceTreeStyles,
@@ -161,18 +166,26 @@ test('readWorkspaceGroupBy reads the newest valid persisted view store', () => {
   const storage = fakeStorage({ [key5]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
   assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
   assert.equal(isWorkspaceTreeMode(storage), true)
+  assert.equal(isWorkspaceFlatMode(storage), false)
+  assert.equal(workspaceStatusMode(storage), 'tree')
 
   storage.setItem(key4, JSON.stringify({ groupBy: 'workspace' }))
   assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY, 'v5 must win over v4')
 
   storage.setItem(key5, '{broken')
   assert.equal(readWorkspaceGroupBy(storage), 'workspace', 'a malformed newest record falls back to the older valid one')
+  assert.equal(workspaceStatusMode(storage), 'flat', 'the flat Workspace grouping is the second count mode')
+  assert.equal(isWorkspaceFlatMode(storage), true)
+  assert.equal(isWorkspaceTreeMode(storage), false)
 
   storage.setItem(key4, JSON.stringify({ groupBy: 'flat' }))
   assert.equal(isWorkspaceTreeMode(storage), false)
+  assert.equal(workspaceStatusMode(storage), null, "DSH's single list has no Workspace rows and stays untouched")
+  assert.equal(isWorkspaceFlatMode(storage), false)
   assert.equal(readWorkspaceGroupBy(fakeStorage({ unrelated: '{"groupBy":"workspace-tree"}' })), null)
   assert.equal(readWorkspaceGroupBy(null), null)
   assert.equal(readWorkspaceGroupBy({}), null)
+  assert.equal(workspaceStatusMode(null), null)
 })
 
 test('owningParentPath mirrors DSH canonical-path containment', () => {
@@ -230,6 +243,22 @@ test('aggregateWorkspaceStatuses does not double-count duplicate members and tol
   assert.equal(aggregates.get('only').total, 1)
   assert.equal(aggregateWorkspaceStatuses().size, 1, 'empty input still exposes the empty ungrouped bucket')
   assert.equal(aggregateWorkspaceStatuses({ workspaces: null, sessions: null, statuses: null }).get('').total, 0)
+})
+
+test('aggregateWorkspaceStatuses counts only own Sessions in the flat Workspace grouping', () => {
+  const flat = aggregateWorkspaceStatuses(fixture(), { nested: false })
+  assert.deepEqual(flat.get('root'), { warning: 0, ongoing: 0, done: 1, total: 1, primary: 'done' }, 'a parent Workspace does not absorb its children in flat mode')
+  assert.deepEqual(flat.get('api'), { warning: 1, ongoing: 2, done: 0, total: 3, primary: 'warning' })
+  assert.deepEqual(flat.get('v2'), { warning: 0, ongoing: 1, done: 1, total: 2, primary: 'ongoing' })
+  assert.deepEqual(flat.get('web'), { warning: 0, ongoing: 0, done: 0, total: 0, primary: null })
+  assert.deepEqual(flat.get('other'), { warning: 0, ongoing: 1, done: 0, total: 1, primary: 'ongoing' })
+  assert.deepEqual(flat.get(''), { warning: 0, ongoing: 1, done: 0, total: 1, primary: 'ongoing' }, 'the ungrouped bucket still collects stray Sessions')
+  assert.deepEqual(
+    aggregateWorkspaceStatuses(fixture()).get('root'),
+    { warning: 1, ongoing: 3, done: 2, total: 6, primary: 'warning' },
+    'the default stays the nested tree rollup',
+  )
+  assert.equal(aggregateWorkspaceStatuses({ workspaces: null, sessions: null, statuses: null }, { nested: false }).get('').total, 0)
 })
 
 test('workspaceStatusSummary names only the non-zero states in the UI language', () => {
@@ -336,10 +365,11 @@ test('running title / spinner stay on their floors over the new ongoing row fill
   }
 })
 
-test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () => {
+test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays self-contained', () => {
   const css = workspaceTreeStyles()
   const collapsed = `${WORKSPACE_TREE_SCOPE} [role="treeitem"][data-row-key^="workspace:"][aria-expanded="false"][${WORKSPACE_STATUS_ATTR}]`
   assert.ok(css.includes(`html[${WORKSPACE_TREE_ATTR}="on"]`))
+  assert.ok(css.includes(`html[${WORKSPACE_FLAT_ATTR}="on"]`))
   assert.ok(css.includes(collapsed))
   assert.ok(css.includes(`${collapsed}:hover`))
   assert.ok(css.includes(`attr(${WORKSPACE_COUNT_ATTR})`))
@@ -350,12 +380,18 @@ test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () 
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::before`))
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`))
   assert.ok(css.includes(`content: none;`), 'the fallback dot and total are switched off while the island exists')
-  const metrics = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+  const treeTray = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+  const flatRow = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}]`
+  const flatTray = `${flatRow} [${WORKSPACE_METRICS_ATTR}]`
+  const tray = [treeTray, flatTray].join(',\n')
+  const trayWith = (tail) => [treeTray, flatTray].map((selector) => `${selector}${tail}`).join(',\n')
   assert.ok(
     css.includes(`[${WORKSPACE_METRICS_ATTR}] {\n  display: none;`),
     'the injected cluster is hidden by default, so an expanded row never shows raw counts',
   )
-  assert.ok(css.includes(`${metrics} {\n  display: inline-flex;`))
+  assert.ok(css.includes(`${tray} {\n  display: inline-flex;`), 'the tray is emitted for folded tree rows and for every flat Workspace row')
+  assert.ok(treeTray.includes('[aria-expanded="false"]'))
+  assert.ok(!flatTray.includes('aria-expanded'), 'flat Workspace rows show the tray regardless of expansion')
   assert.ok(css.includes('background-color: var(--everforest-wt-island-surface);'), 'the tray uses the clean canvas surface')
   assert.ok(css.includes('color: var(--everforest-wt-island-ink);'), 'the numbers use the tray ink')
   assert.ok(css.includes('border: 1px solid var(--everforest-wt-island-border);'))
@@ -363,11 +399,11 @@ test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () 
   assert.ok(css.includes('font-size: 11.5px;'))
   assert.ok(css.includes('box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);'))
   assert.ok(css.includes('pointer-events: none;'))
-  assert.ok(css.includes(`${metrics} [${WORKSPACE_CHIP_ATTR}] {\n  display: inline-flex;`), 'the island items share one layout')
-  assert.ok(css.includes(`[${WORKSPACE_CHIP_ATTR}] + [${WORKSPACE_CHIP_ATTR}] {\n  margin-left: 7px;`), 'adjacent items are separated by a hairline')
+  assert.ok(css.includes(`${trayWith(` [${WORKSPACE_CHIP_ATTR}]`)} {\n  display: inline-flex;`), 'the island items share one layout')
+  assert.ok(css.includes(`${trayWith(` [${WORKSPACE_CHIP_ATTR}] + [${WORKSPACE_CHIP_ATTR}]`)} {\n  margin-left: 7px;`), 'adjacent items are separated by a hairline')
   assert.ok(css.includes('border-left: 1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent);'))
   for (const status of ['warning', 'ongoing', 'done']) {
-    assert.ok(css.includes(`${metrics} [${WORKSPACE_CHIP_ATTR}="${status}"]::before`), `${status} chip mark rule`)
+    assert.ok(css.includes(trayWith(` [${WORKSPACE_CHIP_ATTR}="${status}"]::before`)), `${status} chip mark rule in both groupings`)
     assert.ok(css.includes(`background-color: var(--everforest-wt-island-${status});`), `${status} island mark`)
     if (status === 'ongoing') {
       assert.equal(
@@ -379,7 +415,7 @@ test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () 
       assert.ok(!css.includes(`background-color: var(--everforest-wt-${status}-fill);`), `${status} no longer paints its own coloured capsule`)
     }
   }
-  assert.ok(css.includes(`${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`), 'the running item gets the rotating ring')
+  assert.ok(css.includes(trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)), 'the running item gets the rotating ring')
   assert.ok(css.includes('border: 1.75px solid color-mix(in srgb, var(--everforest-wt-island-ongoing) 28%, transparent);'))
   assert.ok(css.includes('border-top-color: var(--everforest-wt-island-ongoing);'))
   assert.ok(css.includes(`animation: ${WORKSPACE_STATUS_SPIN} 0.9s linear infinite;`))
@@ -392,16 +428,22 @@ test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () 
   // expanded row gets nothing from this sheet.
   assert.ok(css.includes(`${collapsed} {\n  background-color: var(--everforest-wt-fill);`))
   assert.ok(css.includes(`${collapsed}:hover {\n  background-color: var(--everforest-wt-fill-hover);`))
+  assert.ok(!css.includes(`${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded`), 'the flat grouping never paints a collapsed row fill or ink')
+  assert.ok(!css.includes(`${flatRow} {\n  background-color`), 'the flat grouping keeps its normal row background')
   // The running row surface is gated by the tree attribute too.
   assert.ok(css.includes(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW} {\n  background-color: var(--everforest-wt-ongoing-fill);`))
-  // Every variant block carries the 12 folded-row variables, the 6 island
-  // variables and the two title overrides; six bodies share the tree scope.
+  assert.ok(!css.includes(`${WORKSPACE_FLAT_SCOPE} ${RUNNING_SESSION_ROW}`), 'the flat grouping does not paint running Session rows')
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)') && css.includes(trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)))
+  // Tree variants carry the 12 row variables, 6 island variables and the two
+  // title overrides; flat variants carry only the island variables.  Row and
+  // title variables must never leak into the flat grouping.
   assert.equal((css.match(/--everforest-wt-warning-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-ongoing-fill:/g) ?? []).length, 6)
-  assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 6)
-  assert.equal((css.match(/--everforest-wt-island-warning:/g) ?? []).length, 6)
-  assert.equal((css.match(/--everforest-wt-island-ongoing:/g) ?? []).length, 6)
-  assert.equal((css.match(/--everforest-wt-island-done:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 12)
+  assert.equal((css.match(/--everforest-wt-island-border:/g) ?? []).length, 12)
+  assert.equal((css.match(/--everforest-wt-island-warning:/g) ?? []).length, 12)
+  assert.equal((css.match(/--everforest-wt-island-ongoing:/g) ?? []).length, 12)
+  assert.equal((css.match(/--everforest-wt-island-done:/g) ?? []).length, 12)
   assert.equal((css.match(/--everforest-running-title-rest:/g) ?? []).length, 6)
 })
 
@@ -411,7 +453,7 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   const other = fakeWorkspaceRow('other')
   const doc = fakeDocument([root, web, other], 'zh-CN')
   const aggregates = aggregateWorkspaceStatuses(fixture())
-  markWorkspaceStatusRows(doc, aggregates, true)
+  markWorkspaceStatusRows(doc, aggregates, 'tree')
 
   assert.equal(root.children.length, 1, 'one cluster per marked row')
   const first = root.children[0]
@@ -433,13 +475,13 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   )
   assert.equal(other.children[0].children[0].getAttribute('aria-hidden'), 'true')
 
-  markWorkspaceStatusRows(doc, aggregates, true)
+  markWorkspaceStatusRows(doc, aggregates, 'tree')
   assert.equal(root.children.length, 1)
   assert.equal(root.children[0], first, 'an unchanged aggregate reuses the same cluster without DOM churn')
 
   const updated = new Map(aggregates)
   updated.set('root', { warning: 0, ongoing: 2, done: 1, total: 3, primary: 'ongoing' })
-  markWorkspaceStatusRows(doc, updated, true)
+  markWorkspaceStatusRows(doc, updated, 'tree')
   assert.equal(root.children.length, 1, 'a changed aggregate replaces the old cluster instead of stacking')
   assert.notEqual(root.children[0], first)
   assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'ongoing')
@@ -451,19 +493,50 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   assert.equal(root.children[0].getAttribute('aria-label'), '运行中 2，已完成未读 1')
 
   doc.documentElement.lang = 'en-US'
-  markWorkspaceStatusRows(doc, updated, true)
+  markWorkspaceStatusRows(doc, updated, 'tree')
   assert.equal(root.children[0].getAttribute('aria-label'), 'Running 2, Unread 1', 'the label follows the document language')
 
-  markWorkspaceStatusRows(doc, updated, false)
+  markWorkspaceStatusRows(doc, updated, null)
   for (const row of [root, web, other]) {
     assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
     assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
     assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
-    assert.equal(row.children.length, 0, 'leaving tree mode removes every injected chip')
+    assert.equal(row.children.length, 0, 'leaving the grouping modes removes every injected chip')
   }
 })
 
-test('markWorkspaceStatusRows writes only on tree mode and clears stale markers', () => {
+test('markWorkspaceStatusRows marks flat Workspace rows with their own-Session counts', () => {
+  const root = fakeWorkspaceRow('root')
+  const api = fakeWorkspaceRow('api')
+  const web = fakeWorkspaceRow('web')
+  const other = fakeWorkspaceRow('other')
+  const doc = fakeDocument([root, api, web, other], 'zh-CN')
+  const flat = aggregateWorkspaceStatuses(fixture(), { nested: false })
+  markWorkspaceStatusRows(doc, flat, 'flat')
+
+  assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'done', 'the parent Workspace no longer inherits its children')
+  assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '1')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'done:1')
+  assert.deepEqual(root.children[0].children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent]), [['done', '1']])
+  assert.equal(root.children[0].getAttribute('aria-label'), '已完成未读 1')
+  assert.equal(api.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
+  assert.equal(api.getAttribute(WORKSPACE_COUNT_ATTR), '3')
+  assert.equal(api.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:2')
+  assert.deepEqual(api.children[0].children.map((chip) => chip.textContent), ['1', '2'])
+  assert.equal(web.children.length, 0, 'an idle Workspace gets no tray')
+  assert.equal(web.getAttribute(WORKSPACE_STATUS_ATTR), null)
+  assert.equal(other.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'ongoing:1')
+
+  markWorkspaceStatusRows(doc, flat, null)
+  for (const row of [root, api, web, other]) {
+    assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
+    assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
+    assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+    assert.equal(row.children.length, 0)
+  }
+})
+
+test('markWorkspaceStatusRows writes only while a grouping mode is active and clears stale markers', () => {
   const rows = ['root', 'web', ''].map((key) => {
     const attributes = new Map([['data-row-key', `workspace:${key}`]])
     return {
@@ -475,19 +548,19 @@ test('markWorkspaceStatusRows writes only on tree mode and clears stale markers'
   })
   const doc = { querySelectorAll: () => rows }
   const aggregates = aggregateWorkspaceStatuses(fixture())
-  markWorkspaceStatusRows(doc, aggregates, true)
+  markWorkspaceStatusRows(doc, aggregates, 'tree')
   assert.equal(rows[0].getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(rows[0].getAttribute(WORKSPACE_COUNT_ATTR), '6')
   assert.equal(rows[0].getAttribute(WORKSPACE_BREAKDOWN_ATTR), null, 'a row without a child list falls back to the dot + total')
   assert.equal(rows[1].getAttribute(WORKSPACE_STATUS_ATTR), null, 'an idle subtree stays unmarked')
   assert.equal(rows[2].getAttribute(WORKSPACE_STATUS_ATTR), 'ongoing', 'ungrouped bucket')
   assert.equal(rows[2].getAttribute(WORKSPACE_COUNT_ATTR), '1')
-  markWorkspaceStatusRows(doc, aggregates, false)
+  markWorkspaceStatusRows(doc, aggregates, null)
   for (const row of rows) {
     assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
     assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
   }
-  markWorkspaceStatusRows(doc, new Map([['root', { warning: 0, ongoing: 0, done: 0, total: 0, primary: null }]]), true)
+  markWorkspaceStatusRows(doc, new Map([['root', { warning: 0, ongoing: 0, done: 0, total: 0, primary: null }]]), 'tree')
   assert.equal(rows[0].getAttribute(WORKSPACE_STATUS_ATTR), null)
 })
 
@@ -519,6 +592,7 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   assert.equal(intervals.length, 1, 'the persisted mode is polled in the same window')
   assert.equal(intervalMs(intervals[0]), 500)
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), 'on')
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), undefined)
   assert.equal(listeners.size, 1)
 
   controller.update(fixture())
@@ -529,23 +603,39 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
 
   storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
   controller.refresh()
-  assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), undefined, 'WorkSpace grouping turns the feature off')
-  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
-  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
-  assert.equal(row.children.length, 0, 'leaving tree mode removes the chips')
+  assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), undefined, 'the tree paint turns off in the flat Workspace grouping')
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), 'on', 'the flat Workspace grouping gets its own scope')
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'done', 'flat mode counts only this Workspace\'s own Sessions')
+  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '1')
+  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'done:1')
+  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1'])
 
   storage.setItem(key, JSON.stringify({ groupBy: 'flat' }))
   controller.refresh()
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), undefined)
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), undefined, "DSH's single list turns both count modes off")
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
+  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
+  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(row.children.length, 0, 'the single list removes the tray')
 
   storage.setItem(key, JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }))
   controller.refresh()
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), 'on')
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), undefined)
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning', 'returning to tree mode re-applies the cached aggregate')
+  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '6')
   assert.equal(row.children.length, 1, 'returning to tree mode rebuilds the chips from the cached aggregate')
+  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1', '3', '2'])
+
+  storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
+  controller.refresh()
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), 'on')
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'done')
 
   controller.dispose()
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), undefined)
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), undefined, 'disposing clears the flat Workspace marker too')
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
   assert.equal(row.children.length, 0, 'disposing removes the injected chips')
   assert.equal(cleared.length, 1)
