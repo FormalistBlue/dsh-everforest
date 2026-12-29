@@ -15,7 +15,7 @@
 
 ### Added
 
-- 按工作区树模式下，折叠工作区显示会话状态
+- 按工作区树模式下，折叠工作区显示分类计数
 - 按工作区树模式下，运行中会话行增加底色
 
 ---
@@ -24,7 +24,7 @@
 
 ### Added
 
-- Folded workspaces show their session status in Workspace Tree mode
+- Folded workspaces show separate waiting, running and unread counts in Workspace Tree mode
 - Running session rows get a background in Workspace Tree mode
 
 ## [1.7.7] - 2026-12-27

@@ -1808,6 +1808,8 @@ for (const variant of states) {
  *   - the folded row's label / count ink stays at the color-mode row floors
  *     (4.5:1, light·soft's documented 4.1 / 4.2 pair);
  *   - the trailing status dot clears 3:1 on its own fill and hover fill;
+ *   - the count island (bg-base tray) keeps its label-primary numbers at 4.5:1
+ *     and its three state marks at 3:1 on the tray surface;
  *   - the running Session row surface reuses the G24 / G25 floors for the
  *     running title and spinner: light 2.3 resting / 4.1 band, dark 4.5 / 7.0.
  */
@@ -1868,10 +1870,23 @@ for (const variant of states) {
   if (spinnerFill < restFloor || spinnerHover < restFloor) {
     recordFailure(`g30:${variant.variant}:spinner`, `${variant.variant}: running spinner = ${spinnerFill.toFixed(2)} / ${spinnerHover.toFixed(2)} < ${restFloor}`)
   }
+  const islandInkRatio = contrastRatio(role.island.ink, role.island.surface)
+  const islandInkOk = islandInkRatio >= 4.5
+  if (!islandInkOk) {
+    recordFailure(`g30:${variant.variant}:island-ink`, `${variant.variant}: count island numbers on the canvas = ${islandInkRatio.toFixed(2)} < 4.5`)
+  }
+  const islandMarkMin = Math.min(
+    ...['warning', 'ongoing', 'done'].map((state) => contrastRatio(role.island[state], role.island.surface))
+  )
+  const islandMarkOk = islandMarkMin >= 3
+  if (!islandMarkOk) {
+    recordFailure(`g30:${variant.variant}:island-mark`, `${variant.variant}: count island state mark on the canvas = ${islandMarkMin.toFixed(2)} < 3`)
+  }
   const colors = [
     ...Object.values(role.warning),
     ...Object.values(role.ongoing),
     ...Object.values(role.done),
+    ...Object.values(role.island),
     role.runningRest,
     role.runningBand,
   ]
@@ -1883,12 +1898,14 @@ for (const variant of states) {
     inkMin,
     inkFloorMin,
     dotMin,
+    islandInkMin: islandInkRatio,
+    islandMarkMin,
     restMin: Math.min(restFill, restHover),
     bandMin: Math.min(bandFill, bandHover),
     spinnerMin: Math.min(spinnerFill, spinnerHover),
     restFloor,
     bandFloor,
-    ok: inkOk && dotOk && titleOk && legal,
+    ok: inkOk && dotOk && titleOk && islandInkOk && islandMarkOk && legal,
   })
 }
 
@@ -2592,11 +2609,13 @@ function renderMarkdown () {
     '',
     '颜色沿用 `colorModeRoles()` 的 warn / done 行底色并新增 `rowOngoing`（`bg_green`，light·soft 为白色锚 `fg.green` 淡染，4.2 / 4.1 记录取舍）；折叠行文字与计数改用 `label-primary`（深色待确认行用 inverted），状态点在各自底色上守卫到 3:1；运行会话行的标题扫光与行首 spinner 在 `rowOngoing` / hover 底色上按 G24 / G25 的 2.3 / 4.1（浅）与 4.5 / 7.0（深）重新守卫，浅色 hard / medium 保留原调色板绿。',
     '',
-    '| 变体 | 折叠行墨 / 底色（最弱） | 折叠行状态点 / 底色（最弱） | 运行标题静止 / 新底色（最弱） | 运行标题光带 / 新底色（最弱） | 阈值 | 结果 |',
-    '|---|---:|---:|---:|---:|---:|---|'
+    '折叠行右侧的三态计数采用「彩色行底 + 统一画布小托盘」：行底仍取主状态，待确认 / 运行中 / 已完成未读三个计数（为 0 不显示）统一画在 `--dsw-alias-bg-base` 的圆角托盘上，数字统一用 `label-primary`（六档 4.66–8.15:1），不再在彩色行底上叠彩色胶囊。状态色只用于数字前的圆点 / 转圈：待确认与已完成沿用画布 / 侧栏上已守卫的 `dotWarn` / `dotDone`，运行中从运行标题绿向黑 / 白混到画布上 ≥3:1（浅色三档因此比标题绿略深，深色三档不变）；托盘描边是画布向墨色混 14%，只作装饰。',
+    '',
+    '| 变体 | 折叠行墨 / 底色（最弱） | 折叠行状态点 / 底色（最弱） | 托盘墨 / 画布 | 托盘标记 / 画布（最弱） | 运行标题静止 / 新底色（最弱） | 运行标题光带 / 新底色（最弱） | 阈值 | 结果 |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---|'
   )
   for (const row of workspaceTreeRows) {
-    push(`| ${row.variant} | ${format(row.inkMin)} | ${format(row.dotMin)} | ${format(row.restMin)} | ${format(row.bandMin)} | 墨 ${row.inkFloorMin}；点 3；静止 ${row.restFloor}；光带 ${row.bandFloor} | ${pass(row.ok)} |`)
+    push(`| ${row.variant} | ${format(row.inkMin)} | ${format(row.dotMin)} | ${format(row.islandInkMin)} | ${format(row.islandMarkMin)} | ${format(row.restMin)} | ${format(row.bandMin)} | 墨 ${row.inkFloorMin}；点 3；托盘墨 4.5；托盘标记 3；静止 ${row.restFloor}；光带 ${row.bandFloor} | ${pass(row.ok)} |`)
   }
   push(
     '',

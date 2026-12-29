@@ -2999,9 +2999,20 @@ const WORKSPACE_STATUS_ATTR = 'data-everforest-workspace-status'
 
 const WORKSPACE_COUNT_ATTR = 'data-everforest-workspace-count'
 
+const WORKSPACE_BREAKDOWN_ATTR = 'data-everforest-workspace-breakdown'
+
+const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
+
+const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
+
 const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
 const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+
+const WORKSPACE_STATUS_COPY = Object.freeze({
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', done: '已完成未读', separator: '，' }),
+  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', done: 'Unread', separator: ', ' }),
+})
 
 const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
 
@@ -3230,12 +3241,27 @@ function workspaceTreeRoles () {
       scheme === 'light' ? RUNNING_TITLE_LIGHT_BAND_CONTRAST : RUNNING_TITLE_DARK_BAND_CONTRAST,
       toward
     )
+
+    const islandSurface = pick('--dsw-alias-bg-base')
+    const islandInk = ink
+    const islandWarning = mixToMeet(base.dotWarn, [islandSurface], 3, toward)
+    const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
+    const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
+    const islandBorder = mix(islandSurface, islandInk, 0.14)
     return Object.freeze({
       warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
       ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
       done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
       runningRest,
       runningBand,
+      island: Object.freeze({
+        surface: islandSurface,
+        ink: islandInk,
+        border: islandBorder,
+        warning: islandWarning,
+        ongoing: islandOngoing,
+        done: islandDone,
+      }),
     })
   })
 }
@@ -3265,6 +3291,12 @@ function workspaceTreeStyles () {
         ['--everforest-wt-done-fill-hover', role.done.fillHover],
         ['--everforest-wt-done-ink', role.done.ink],
         ['--everforest-wt-done-dot', role.done.dot],
+        ['--everforest-wt-island-surface', role.island.surface],
+        ['--everforest-wt-island-ink', role.island.ink],
+        ['--everforest-wt-island-border', role.island.border],
+        ['--everforest-wt-island-warning', role.island.warning],
+        ['--everforest-wt-island-ongoing', role.island.ongoing],
+        ['--everforest-wt-island-done', role.island.done],
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
@@ -3329,6 +3361,72 @@ function workspaceTreeStyles () {
     ['font-variant-numeric', 'tabular-nums'],
   ]))
 
+  rules.push(cssRule([
+    `${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::before`,
+    `${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`,
+  ], [
+    ['content', 'none'],
+  ]))
+  const metrics = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+
+  rules.push(cssRule(`[${WORKSPACE_METRICS_ATTR}]`, [
+    ['display', 'none'],
+  ]))
+  rules.push(cssRule(metrics, [
+    ['display', 'inline-flex'],
+    ['order', '2'],
+    ['flex', 'none'],
+    ['align-items', 'center'],
+    ['gap', '0'],
+    ['box-sizing', 'border-box'],
+    ['padding', '3.5px 7px'],
+    ['border-radius', '9999px'],
+    ['border', '1px solid var(--everforest-wt-island-border)'],
+    ['background-color', 'var(--everforest-wt-island-surface)'],
+    ['color', 'var(--everforest-wt-island-ink)'],
+    ['box-shadow', '0 1px 2px rgba(0, 0, 0, 0.07)'],
+    ['pointer-events', 'none'],
+    ['font-size', '11.5px'],
+    ['font-weight', '600'],
+    ['line-height', '1'],
+    ['font-variant-numeric', 'tabular-nums'],
+    ['white-space', 'nowrap'],
+  ]))
+  const chip = `${metrics} [${WORKSPACE_CHIP_ATTR}]`
+  rules.push(cssRule(chip, [
+    ['display', 'inline-flex'],
+    ['align-items', 'center'],
+    ['gap', '3.5px'],
+    ['line-height', '1'],
+    ['white-space', 'nowrap'],
+  ]))
+  rules.push(cssRule(`${chip} + [${WORKSPACE_CHIP_ATTR}]`, [
+    ['margin-left', '7px'],
+    ['padding-left', '7px'],
+    ['border-left', '1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent)'],
+  ]))
+  for (const status of WORKSPACE_STATUS_STATES) {
+    rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="${status}"]::before`, [
+      ['content', '""'],
+      ['flex', 'none'],
+      ['display', 'inline-block'],
+      ['width', '6.5px'],
+      ['height', '6.5px'],
+      ['border-radius', '9999px'],
+      ['background-color', `var(--everforest-wt-island-${status})`],
+    ]))
+  }
+
+  rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`, [
+    ['width', '10px'],
+    ['height', '10px'],
+    ['box-sizing', 'border-box'],
+    ['background-color', 'transparent'],
+    ['border', '1.75px solid color-mix(in srgb, var(--everforest-wt-island-ongoing) 28%, transparent)'],
+    ['border-top-color', 'var(--everforest-wt-island-ongoing)'],
+    ['animation', `${WORKSPACE_STATUS_SPIN} 0.9s linear infinite`],
+  ]))
+
   rules.push(cssRule(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW}`, [
     ['background-color', 'var(--everforest-wt-ongoing-fill)'],
   ]))
@@ -3346,7 +3444,8 @@ function workspaceTreeStyles () {
   to { transform: rotate(360deg); }
 }`)
   rules.push(`@media (prefers-reduced-motion: reduce) {
-  ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before {
+  ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before,
+  ${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before {
     animation: none;
   }
 }`)
@@ -3362,8 +3461,113 @@ function writeWorkspaceTreeMode (root, on) {
   }
 }
 
+function workspaceStatusSummary (counts, chinese) {
+  const copy = chinese ? WORKSPACE_STATUS_COPY.zh : WORKSPACE_STATUS_COPY.en
+  const parts = []
+  for (const state of WORKSPACE_STATUS_STATES) {
+    const count = counts !== null && counts !== undefined ? counts[state] ?? 0 : 0
+    if (count > 0) parts.push(`${copy[state]} ${count}`)
+  }
+  return parts.join(copy.separator)
+}
+
+function metricsClusters (row) {
+  const found = []
+  const children = row === null || row === undefined ? null : row.children
+  if (children === null || children === undefined || typeof children.length !== 'number') return found
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]
+    if (child !== null && child !== undefined && typeof child.getAttribute === 'function' && child.getAttribute(WORKSPACE_METRICS_ATTR) !== null) found.push(child)
+  }
+  return found
+}
+
+function detachCluster (row, cluster) {
+  try {
+    const parent = cluster.parentNode
+    if (parent !== null && parent !== undefined && typeof parent.removeChild === 'function') parent.removeChild(cluster)
+    else if (typeof row.removeChild === 'function') row.removeChild(cluster)
+  } catch {
+
+  }
+}
+
+function clearWorkspaceBreakdown (row) {
+  if (row === null || row === undefined) return
+  for (const cluster of metricsClusters(row)) detachCluster(row, cluster)
+  if (typeof row.removeAttribute === 'function') row.removeAttribute(WORKSPACE_BREAKDOWN_ATTR)
+}
+
+function clusterMatches (cluster, states, counts, label) {
+  if (typeof cluster.getAttribute !== 'function' || cluster.getAttribute('aria-label') !== label) return false
+  const children = cluster.children
+  if (children === null || children === undefined || typeof children.length !== 'number') return false
+  if (children.length !== states.length) return false
+  for (let index = 0; index < states.length; index += 1) {
+    const chip = children[index]
+    if (chip === null || chip === undefined || typeof chip.getAttribute !== 'function') return false
+    if (chip.getAttribute(WORKSPACE_CHIP_ATTR) !== states[index]) return false
+    if (chip.textContent !== String(counts[states[index]])) return false
+  }
+  return true
+}
+
+function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
+  const canBuild = doc !== null && doc !== undefined && typeof doc.createElement === 'function' && typeof row.appendChild === 'function'
+  if (!canBuild) {
+    clearWorkspaceBreakdown(row)
+    return
+  }
+  const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, done: aggregate.done }
+  const states = WORKSPACE_STATUS_STATES.filter((state) => counts[state] > 0)
+  const signature = states.map((state) => `${state}:${counts[state]}`).join(' ')
+  const label = workspaceStatusSummary(counts, chinese)
+  const existing = metricsClusters(row)
+  if (existing.length === 1) {
+    const cluster = existing[0]
+    if (cluster.getAttribute(WORKSPACE_METRICS_ATTR) === signature && clusterMatches(cluster, states, counts, label)) {
+      if (row.getAttribute(WORKSPACE_BREAKDOWN_ATTR) !== signature) row.setAttribute(WORKSPACE_BREAKDOWN_ATTR, signature)
+      return
+    }
+  }
+  for (const cluster of existing) detachCluster(row, cluster)
+  try {
+    if (row.getAttribute(WORKSPACE_BREAKDOWN_ATTR) !== null) row.removeAttribute(WORKSPACE_BREAKDOWN_ATTR)
+    const cluster = doc.createElement('span')
+    cluster.setAttribute(WORKSPACE_METRICS_ATTR, signature)
+    cluster.setAttribute('role', 'img')
+    cluster.setAttribute('aria-label', label)
+    for (const state of states) {
+      const chip = doc.createElement('span')
+      chip.setAttribute(WORKSPACE_CHIP_ATTR, state)
+      chip.setAttribute('aria-hidden', 'true')
+      chip.textContent = String(counts[state])
+      cluster.appendChild(chip)
+    }
+    row.appendChild(cluster)
+    row.setAttribute(WORKSPACE_BREAKDOWN_ATTR, signature)
+  } catch {
+
+    clearWorkspaceBreakdown(row)
+  }
+}
+
 function markWorkspaceStatusRows (doc, aggregates, treeMode) {
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+
+  let chinese = false
+  try {
+    const root = doc.documentElement
+    let lang = ''
+    if (root !== null && root !== undefined) {
+      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
+      if (lang === '' && typeof root.lang === 'string') lang = root.lang
+    }
+    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
+    chinese = /^zh/i.test(lang)
+  } catch {
+    chinese = false
+  }
   let rows
   try {
     rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
@@ -3381,6 +3585,7 @@ function markWorkspaceStatusRows (doc, aggregates, treeMode) {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
         row.removeAttribute(WORKSPACE_COUNT_ATTR)
       }
+      clearWorkspaceBreakdown(row)
       continue
     }
     if (typeof row.setAttribute !== 'function') continue
@@ -3391,6 +3596,7 @@ function markWorkspaceStatusRows (doc, aggregates, treeMode) {
     if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== count) {
       row.setAttribute(WORKSPACE_COUNT_ATTR, count)
     }
+    syncWorkspaceBreakdown(row, doc, aggregate, chinese)
   }
 }
 
@@ -3592,7 +3798,7 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, markWorkspaceStatusRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, installWorkspaceTreeStatus }
 })()
 
 // ---------------------------------------------------------------- src/turn-rail.js

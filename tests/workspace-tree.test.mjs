@@ -14,7 +14,10 @@ import {
 } from '../src/running-title.js'
 import { tokensFor } from '../src/tokens.js'
 import {
+  WORKSPACE_BREAKDOWN_ATTR,
+  WORKSPACE_CHIP_ATTR,
   WORKSPACE_COUNT_ATTR,
+  WORKSPACE_METRICS_ATTR,
   WORKSPACE_STATUS_ATTR,
   WORKSPACE_STATUS_SPIN,
   WORKSPACE_TREE_ATTR,
@@ -29,6 +32,7 @@ import {
   parentWorkspaceMap,
   readWorkspaceGroupBy,
   sessionPrimaryState,
+  workspaceStatusSummary,
   workspaceTreeRoles,
   workspaceTreeStyles,
 } from '../src/workspace-tree.js'
@@ -103,6 +107,51 @@ function fixture () {
     },
     statuses,
     archivedSessionIds: ['s-root-archived', 's-b-arch', 's-stray-arch'],
+  }
+}
+
+/** A minimal DOM element double for the injected metrics cluster. */
+function fakeElement (tag = 'span') {
+  const attributes = new Map()
+  const node = {
+    tagName: tag.toUpperCase(),
+    attributes,
+    children: [],
+    parentNode: null,
+    textContent: '',
+    getAttribute: (name) => attributes.get(name) ?? null,
+    setAttribute: (name, value) => { attributes.set(name, String(value)) },
+    removeAttribute: (name) => { attributes.delete(name) },
+    appendChild: (child) => {
+      if (child.parentNode !== null) child.parentNode.removeChild(child)
+      child.parentNode = node
+      node.children.push(child)
+      return child
+    },
+    removeChild: (child) => {
+      const index = node.children.indexOf(child)
+      if (index < 0) throw new Error('not a child of this node')
+      node.children.splice(index, 1)
+      child.parentNode = null
+      return child
+    },
+  }
+  return node
+}
+
+/** One Workspace row with a real child list and a fake document factory. */
+function fakeWorkspaceRow (key) {
+  const row = fakeElement('div')
+  row.setAttribute('role', 'treeitem')
+  row.setAttribute('data-row-key', `workspace:${key}`)
+  return row
+}
+
+function fakeDocument (rows, lang = 'zh-CN') {
+  return {
+    documentElement: { lang },
+    querySelectorAll: () => rows,
+    createElement: (tag) => fakeElement(tag),
   }
 }
 
@@ -183,6 +232,14 @@ test('aggregateWorkspaceStatuses does not double-count duplicate members and tol
   assert.equal(aggregateWorkspaceStatuses({ workspaces: null, sessions: null, statuses: null }).get('').total, 0)
 })
 
+test('workspaceStatusSummary names only the non-zero states in the UI language', () => {
+  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, done: 3 }, true), '待确认 2，运行中 1，已完成未读 3')
+  assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 2, done: 0 }, true), '运行中 2')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, done: 2 }, false), 'Waiting 1, Unread 2')
+  assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 0, done: 0 }, true), '')
+  assert.equal(workspaceStatusSummary(undefined, false), '')
+})
+
 test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks legible', () => {
   const roles = workspaceTreeRoles()
   const base = colorModeRoles()
@@ -219,6 +276,19 @@ test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks leg
     assert.ok(contrastRatio(row.warning.dot, row.warning.fillHover) >= 3, `${variant}: warning dot on the hovered folded fill`)
     assert.ok(contrastRatio(row.done.dot, row.done.fill) >= 3, `${variant}: done dot on the folded fill`)
     assert.ok(contrastRatio(row.done.dot, row.done.fillHover) >= 3, `${variant}: done dot on the hovered folded fill`)
+    // The count island is a clean canvas tray: label-primary numbers on bg-base,
+    // with the three state marks guarded to 3:1 on that same surface.
+    const island = row.island
+    assert.equal(island.surface, overlay['--dsw-alias-bg-base'][scheme])
+    assert.equal(island.ink, label)
+    assert.ok(contrastRatio(island.ink, island.surface) >= 4.5, `${variant}: island numbers on the canvas = ${contrastRatio(island.ink, island.surface).toFixed(2)}`)
+    assert.match(island.border, /^#[0-9a-f]{6}$/i)
+    for (const state of ['warning', 'ongoing', 'done']) {
+      assert.ok(
+        contrastRatio(island[state], island.surface) >= 3,
+        `${variant}: island ${state} mark on the canvas = ${contrastRatio(island[state], island.surface).toFixed(2)}`
+      )
+    }
   }
 })
 
@@ -277,6 +347,42 @@ test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () 
   assert.ok(css.includes('order: 2'))
   assert.ok(css.includes(`@keyframes ${WORKSPACE_STATUS_SPIN}`))
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'))
+  assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::before`))
+  assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`))
+  assert.ok(css.includes(`content: none;`), 'the fallback dot and total are switched off while the island exists')
+  const metrics = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+  assert.ok(
+    css.includes(`[${WORKSPACE_METRICS_ATTR}] {\n  display: none;`),
+    'the injected cluster is hidden by default, so an expanded row never shows raw counts',
+  )
+  assert.ok(css.includes(`${metrics} {\n  display: inline-flex;`))
+  assert.ok(css.includes('background-color: var(--everforest-wt-island-surface);'), 'the tray uses the clean canvas surface')
+  assert.ok(css.includes('color: var(--everforest-wt-island-ink);'), 'the numbers use the tray ink')
+  assert.ok(css.includes('border: 1px solid var(--everforest-wt-island-border);'))
+  assert.ok(css.includes('padding: 3.5px 7px;'))
+  assert.ok(css.includes('font-size: 11.5px;'))
+  assert.ok(css.includes('box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);'))
+  assert.ok(css.includes('pointer-events: none;'))
+  assert.ok(css.includes(`${metrics} [${WORKSPACE_CHIP_ATTR}] {\n  display: inline-flex;`), 'the island items share one layout')
+  assert.ok(css.includes(`[${WORKSPACE_CHIP_ATTR}] + [${WORKSPACE_CHIP_ATTR}] {\n  margin-left: 7px;`), 'adjacent items are separated by a hairline')
+  assert.ok(css.includes('border-left: 1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent);'))
+  for (const status of ['warning', 'ongoing', 'done']) {
+    assert.ok(css.includes(`${metrics} [${WORKSPACE_CHIP_ATTR}="${status}"]::before`), `${status} chip mark rule`)
+    assert.ok(css.includes(`background-color: var(--everforest-wt-island-${status});`), `${status} island mark`)
+    if (status === 'ongoing') {
+      assert.equal(
+        (css.match(/background-color: var\(--everforest-wt-ongoing-fill\);/g) ?? []).length,
+        1,
+        'the running Session row is the only surface still painted with ongoing-fill; no chip uses it',
+      )
+    } else {
+      assert.ok(!css.includes(`background-color: var(--everforest-wt-${status}-fill);`), `${status} no longer paints its own coloured capsule`)
+    }
+  }
+  assert.ok(css.includes(`${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`), 'the running item gets the rotating ring')
+  assert.ok(css.includes('border: 1.75px solid color-mix(in srgb, var(--everforest-wt-island-ongoing) 28%, transparent);'))
+  assert.ok(css.includes('border-top-color: var(--everforest-wt-island-ongoing);'))
+  assert.ok(css.includes(`animation: ${WORKSPACE_STATUS_SPIN} 0.9s linear infinite;`))
   assert.ok(css.includes(RUNNING_SESSION_ROW))
   assert.ok(css.includes('--everforest-running-title-rest'))
   assert.ok(css.includes('--everforest-running-title-band'))
@@ -288,11 +394,73 @@ test('workspaceTreeStyles is tree-scoped, collapse-only and self-contained', () 
   assert.ok(css.includes(`${collapsed}:hover {\n  background-color: var(--everforest-wt-fill-hover);`))
   // The running row surface is gated by the tree attribute too.
   assert.ok(css.includes(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW} {\n  background-color: var(--everforest-wt-ongoing-fill);`))
-  // Every variant block carries the 12 folded-row variables plus the two title
-  // overrides; they are emitted as six bodies with the shared tree scope.
+  // Every variant block carries the 12 folded-row variables, the 6 island
+  // variables and the two title overrides; six bodies share the tree scope.
   assert.equal((css.match(/--everforest-wt-warning-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-ongoing-fill:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-warning:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-ongoing:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-done:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-running-title-rest:/g) ?? []).length, 6)
+})
+
+test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', () => {
+  const root = fakeWorkspaceRow('root')
+  const web = fakeWorkspaceRow('web')
+  const other = fakeWorkspaceRow('other')
+  const doc = fakeDocument([root, web, other], 'zh-CN')
+  const aggregates = aggregateWorkspaceStatuses(fixture())
+  markWorkspaceStatusRows(doc, aggregates, true)
+
+  assert.equal(root.children.length, 1, 'one cluster per marked row')
+  const first = root.children[0]
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(first.getAttribute(WORKSPACE_METRICS_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(first.getAttribute('role'), 'img')
+  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，已完成未读 2')
+  assert.deepEqual(
+    first.children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent, chip.getAttribute('aria-hidden')]),
+    [['warning', '1', 'true'], ['ongoing', '3', 'true'], ['done', '2', 'true']],
+    'the chips follow the state precedence and hide their raw digits from the accessible name',
+  )
+  assert.equal(web.children.length, 0, 'an idle subtree gets no cluster')
+  assert.equal(web.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.deepEqual(
+    other.children[0].children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent]),
+    [['ongoing', '1']],
+    'states with a zero count are omitted',
+  )
+  assert.equal(other.children[0].children[0].getAttribute('aria-hidden'), 'true')
+
+  markWorkspaceStatusRows(doc, aggregates, true)
+  assert.equal(root.children.length, 1)
+  assert.equal(root.children[0], first, 'an unchanged aggregate reuses the same cluster without DOM churn')
+
+  const updated = new Map(aggregates)
+  updated.set('root', { warning: 0, ongoing: 2, done: 1, total: 3, primary: 'ongoing' })
+  markWorkspaceStatusRows(doc, updated, true)
+  assert.equal(root.children.length, 1, 'a changed aggregate replaces the old cluster instead of stacking')
+  assert.notEqual(root.children[0], first)
+  assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'ongoing')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'ongoing:2 done:1')
+  assert.deepEqual(
+    root.children[0].children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent]),
+    [['ongoing', '2'], ['done', '1']],
+  )
+  assert.equal(root.children[0].getAttribute('aria-label'), '运行中 2，已完成未读 1')
+
+  doc.documentElement.lang = 'en-US'
+  markWorkspaceStatusRows(doc, updated, true)
+  assert.equal(root.children[0].getAttribute('aria-label'), 'Running 2, Unread 1', 'the label follows the document language')
+
+  markWorkspaceStatusRows(doc, updated, false)
+  for (const row of [root, web, other]) {
+    assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
+    assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
+    assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+    assert.equal(row.children.length, 0, 'leaving tree mode removes every injected chip')
+  }
 })
 
 test('markWorkspaceStatusRows writes only on tree mode and clears stale markers', () => {
@@ -310,6 +478,7 @@ test('markWorkspaceStatusRows writes only on tree mode and clears stale markers'
   markWorkspaceStatusRows(doc, aggregates, true)
   assert.equal(rows[0].getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(rows[0].getAttribute(WORKSPACE_COUNT_ATTR), '6')
+  assert.equal(rows[0].getAttribute(WORKSPACE_BREAKDOWN_ATTR), null, 'a row without a child list falls back to the dot + total')
   assert.equal(rows[1].getAttribute(WORKSPACE_STATUS_ATTR), null, 'an idle subtree stays unmarked')
   assert.equal(rows[2].getAttribute(WORKSPACE_STATUS_ATTR), 'ongoing', 'ungrouped bucket')
   assert.equal(rows[2].getAttribute(WORKSPACE_COUNT_ATTR), '1')
@@ -326,19 +495,16 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
   const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
   const htmlAttributes = new Map()
-  const rowAttributes = new Map([['data-row-key', 'workspace:root']])
-  const row = {
-    getAttribute: (name) => rowAttributes.get(name) ?? null,
-    setAttribute: (name, value) => { rowAttributes.set(name, String(value)) },
-    removeAttribute: (name) => { rowAttributes.delete(name) },
-  }
+  const row = fakeWorkspaceRow('root')
   const doc = {
     documentElement: {
+      lang: 'zh-CN',
       getAttribute: (name) => htmlAttributes.get(name) ?? null,
       setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
       removeAttribute: (name) => { htmlAttributes.delete(name) },
     },
     querySelectorAll: () => [row],
+    createElement: (tag) => fakeElement(tag),
   }
   const intervals = []
   const cleared = []
@@ -358,12 +524,15 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   controller.update(fixture())
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '6')
+  assert.equal(row.children.length, 1)
+  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1', '3', '2'])
 
   storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
   controller.refresh()
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), undefined, 'WorkSpace grouping turns the feature off')
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
   assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
+  assert.equal(row.children.length, 0, 'leaving tree mode removes the chips')
 
   storage.setItem(key, JSON.stringify({ groupBy: 'flat' }))
   controller.refresh()
@@ -373,10 +542,12 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   controller.refresh()
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), 'on')
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning', 'returning to tree mode re-applies the cached aggregate')
+  assert.equal(row.children.length, 1, 'returning to tree mode rebuilds the chips from the cached aggregate')
 
   controller.dispose()
   assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), undefined)
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
+  assert.equal(row.children.length, 0, 'disposing removes the injected chips')
   assert.equal(cleared.length, 1)
   assert.equal(listeners.size, 0)
 })

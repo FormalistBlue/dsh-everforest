@@ -3526,14 +3526,14 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 ### 62.1 需求与边界
 
 - GitHub Issue #1（watalo）：多级工作区里同时开长任务会话，折叠一级工作区后想一眼看出哪个折叠块里还有待确认 / 运行中 / 已完成未查看的会话；同时在运行的会话行本身也加底色。
-- 用户选方案 B「折叠显底，展开退静」，并把生效范围限定为**按工作区树**模式；按工作区 / 单列表保持现状。折叠行只显示最高优先级状态（待确认 > 运行中 > 已完成未查看）的整行底色与「状态点 / 转圈 + 活跃会话总数」，不拆成多个状态胶囊；展开的父行始终退静，只由子行或可见会话行承担提醒。`test.html` 的 B 样张里「有隐藏子状态也显底」并未实现，本轮同样不做；多状态并发只保留主状态视觉，次要状态不单独显示。
+- 用户选方案 B「折叠显底，展开退静」，并把生效范围限定为**按工作区树**模式；按工作区 / 单列表保持现状。折叠行整行底色取最高优先级状态（待确认 > 运行中 > 已完成未查看）；右侧随后按方案 1「彩色行底 + 统一画布小托盘」显示待确认 / 运行中 / 已完成未读三个分类计数（为 0 不显示，详见 §62.6）。展开的父行始终退静，只由子行或可见会话行承担提醒。`test.html` 的 B 样张里「有隐藏子状态也显底」并未实现，本轮同样不做；行底色仍只表达主状态，次要状态只出现在计数托盘里，不参与整行底色。
 - 只在 `groupBy === 'workspace-tree'` 生效。分组状态从 DSH 的 localStorage 视图存储 `dsh.workspace.view.vN` 读取（取最高的可解析版本，未知 / 缺失时不启用）；`<html>` 写 `data-everforest-workspace-tree="on"` 作为所有新规则的 CSS 作用域。存储变化由每 500 ms 的轮询、`storage` 事件与侧栏 DOM 的 `MutationObserver` 触发同步。
 
 ### 62.2 为什么不能纯 CSS
 
 - DSH 折叠工作区时把子工作区与会话整棵卸载：`ui-workspace` 的 `deriveGroups` 在未展开时返回空 `sessions`，`renderGroup` 也不会渲染 `childRows`。因此折叠行在 DOM 里没有 `[data-state]` 后代，`:has()` 看不到任何状态。
 - `src/workspace-tree.js` 通过 `client-entry.js` 软注入 `workspaces`、`sessions`、`uiSession`、`uiSession:sessionStatus` 四个 DSH 客户端服务：从 `workspaces.list` 取工作区路径 / 成员 / 归档集，从 `sessions.list` 过滤已归档、子代理、旁路与空白会话，从 `sessionStatus` 取 `pendingInteraction` / `running` / `completionUnread`。父级关系照 `ui-workspace` 的规范路径包含规则（最长注册祖先，大小写敏感），递归汇总到每个工作区与 `未分组`；`completionFailed` 的未读会话仍按「已完成未查看」计入（没有独立的错误底色）。
-- 聚合结果只写工作区行的 `data-everforest-workspace-status` 与 `data-everforest-workspace-count`，不给 React 节点插子元素；折叠行的点 / 转圈 / 计数是 `::before` / `::after` 伪元素（`order: 1` / `order: 2` 排在行内按钮之后）。CSS 只命中 `[aria-expanded="false"][data-everforest-workspace-status]`，展开时标记仍在但样式不再匹配。
+- 聚合结果写工作区行的 `data-everforest-workspace-status` / `data-everforest-workspace-count`，并在行尾追加一个由本模块创建的计数托盘（不交给 React 渲染，详见 §62.6）。未注入托盘时，折叠行的点 / 转圈 / 总数仍由 `::before` / `::after` 伪元素兜底（`order: 1` / `order: 2` 排在行内按钮之后）。CSS 只让折叠态（`[aria-expanded="false"][data-everforest-workspace-status]`）显示托盘；展开时标记仍在，但样式不再匹配，托盘默认 `display: none`。
 - 服务缺失、存储不可读或聚合抛错时全部静默降级（只保留默认主题）；卸载时移除 `<html>` 标记、行属性和定时器 / 观察器 / 监听器。
 
 ### 62.3 配色与可读性
@@ -3541,17 +3541,27 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 - 新增 `rowOngoing` / `rowOngoingHover` 两个 color-mode 角色：取 palette 的 `bg_green`，浅色档向 `fg.green` 加深到与侧栏分开并让 `label-primary` 守住 4.5:1；深色档沿用 `bg_green`（与样张一致）。light·soft 的奶油侧栏让 `bg_green` 距离侧栏只有 0.04 L*，因此照既有 warning / done 行的先例改用白色锚的 `fg.green` 淡染，走该档自己的 4.2 / 4.1 下限（`#dee4b5` / `#dde3b3`）。该角色只为树模式的运行中会话行与折叠行提供底色，非树模式不应用。
 - 折叠行文字、文件夹 / 箭头与计数改用 `label-primary`（深色待确认行用 `label-primary-inverted`），不再沿用绿色目录名：实测浅色绿字压在新底色上只有 2.07–2.38:1，hover 低至 1.88，比目录名在纯侧栏上的 2.35–2.68 更差。折叠状态点按各自底色守卫到 3:1（浅色待确认 / 完成点由 `dotWarn` / `dotDone` 向墨色混到门槛，深色待确认直接取反白深墨）。
 - 运行中会话行的绿色扫光标题和绿色 spinner 在新底色上重算：浅色 hard / medium 的调色板绿与新底色仍过 G24 的 2.3 / 4.1，保留原色；light·soft 与深色三档按 G24 / G25 的既有门槛向黑 / 白混到达标（light·soft 静止 `#899c01`、光带 `#626f01`；深色静止 `#bace9c` / `#bbce9d`、光带 `#f3f7ee`）。同一条 `running-title` 规则通过被覆盖的 `--everforest-running-title-rest/band` 变量取色，spinner 用 `--everforest-wt-ongoing-dot`；只有树模式且运行中的非选中行受影响，选中行仍走 `active-session` 的实色强调带（实测 light·hard 为 `rgb(147, 178, 89)` 底 + `rgb(255, 251, 239)` 墨）。
-- 对比度门禁：`scripts/check-contrast.mjs` 的 G13 纳入两行新角色，新增 G30 逐档检查折叠行墨 / 底色、状态点、运行标题静止 / 光带与 spinner（浅色 2.3 / 4.1，深色 4.5 / 7.0），并重新生成 `docs/reference/contrast.md` §2f / §2t。
+- 对比度门禁：`scripts/check-contrast.mjs` 的 G13 纳入两行新角色，新增 G30 逐档检查折叠行墨 / 底色、状态点、计数托盘墨 / 画布与三枚标记、运行标题静止 / 光带与 spinner（浅色 2.3 / 4.1，深色 4.5 / 7.0），并重新生成 `docs/reference/contrast.md` §2f / §2t。
 
 ### 62.4 验证
 
-- 单测：新增 `tests/workspace-tree.test.mjs`（持久化读取 / 路径包含 / 状态优先级 / 聚合 / 角色与对比度 / 样式表结构 / 行标注 / 控制器模式切换与清理）；更新 `tests/color-mode.test.mjs`（两个新角色、底色来源与 light·soft 例外）与 `tests/integration.test.mjs`（新增常驻样式表、effect 标签、注入顺序与样式表计数）。`node --test` **437/437**；palette / build / contrast 三项 `--check` 全绿。
+- 单测：新增 `tests/workspace-tree.test.mjs`（持久化读取 / 路径包含 / 状态优先级 / 聚合 / 角色与对比度 / 样式表结构 / 行标注 / 控制器模式切换与清理）；更新 `tests/color-mode.test.mjs`（两个新角色、底色来源与 light·soft 例外）与 `tests/integration.test.mjs`（新增常驻样式表、effect 标签、注入顺序与样式表计数）。`node --test` **439/439**（含 §62.6 追加的托盘断言）；palette / build / contrast 三项 `--check` 全绿。
 - 真实 DSH 0.4.0-rc.1 桌面端（2026-12-29）：在 `H:\workspace\_everforest_tree_e2e` 建 `project` / `api` / `v2` / `web` / `other` 五个嵌套目录并加入工作区，切到按工作区树；通过 DevTools Console 读真实 DOM 与 `getComputedStyle`：`data-everforest-workspace-tree="on"`，`project` 汇总 `warning/3`、`web` 折叠 `warning/1` 底色 `rgb(251, 234, 192)`、`api` 折叠 `ongoing/2` 底色 `rgb(232, 236, 193)` 且 `::before` 动画为 `everforest-workspace-status-spin`、`v2` 折叠 `done/1` 底色 `rgb(220, 236, 233)`、`::after` 计数分别读出 `"3"` / `"1"` / `"2"` / `"1"`；运行中的 api 会话非选中行底色 `rgb(232, 236, 193)`，选中时回到 `rgb(147, 178, 89)`；打开 v2 未读会话并让主窗口聚焦后，`done` 标记实时消失、`project` 从 `warning/3` 变为 `warning/2`、`api` 从 `ongoing/2` 变为 `ongoing/1`。截图留在 `.tmp/dsh-*.png`（本地，不入库）。
 - 模式回归：切到「按工作区」后 `<html>` 标记为 `null`、带状态标记的工作区行数 `0`、折叠的 `web` 行透明且伪元素 `content: none`、运行中会话行背景透明；切到「单列表」同样为 `null` / `0`；切回「按工作区树」后标记与底色恢复（`on`、`marked` 计数、`rgb(232, 236, 193)`）。测试后停止长任务、归档三个测试会话、删除五个测试工作区与临时目录，侧栏恢复原有工作区列表；「按工作区树」分组保留为当前视图。
+- 追加方案 1 实测（2026-12-29 晚，真实 DSH 0.4.0-rc.1 窗口，使用当时已有工作区，没有新建或改名任何工作区 / 会话）：`test2` 折叠（`done:1`）行底 `rgb(220, 236, 233)`、托盘 `rgb(255, 251, 239)`；`test1` 折叠（`warning:2 done:1`）行底 `rgb(251, 234, 192)`、托盘内橙点 2 | 蓝点 1；展开 `test1` 后托盘 `display: none`、行底透明、`::before/::after` 为 `none`，收起恢复；当时展开的 `personal`（`warning:2 done:2`）与 `dsh-everforest`（`ongoing:1`）托盘均 `display: none`。切到「按工作区」`groupBy=workspace`、html 标记 `null`、`marked=0` / `islands=0`，切回「按工作区树」`marked=4` / `visible=2`。六档静态样张（`.tmp/build-wt-island-harness.mjs` 生成）在真实 Chrome 逐档核对：折叠行托盘 `display: flex`、底色 = 各档 bg0、数字 = 各档 label-primary、三态标记尺寸 / 颜色 / 动画正确、行底 = 主状态 fill；展开行托盘 `display: none`。
 
 ### 62.5 边界与后续
 
 - 运行中仅来自 running 子代理目录、而父会话自身 `running` 为 false 的情况不在公共状态表内，本轮不聚合（父会话的活动通常置 `running`；若 DSH 改变这一事实需补 `subagentCatalog` 聚合）。
 - 失败未读按「已完成未查看」计入；已归档会话的未读与状态按 DSH 的隐藏规则排除；空白会话、子代理 / 旁路会话不参与。
-- 折叠行只显示主状态与总数，不显示各状态的单独计数（与方案 B 样张一致）；如需并发可见性，可在此基础上换成胶囊或追加小点，聚合层已经提供三类计数。
+- 折叠行现在显示三个分类计数（§62.6）；总数是三项之和，不再单独显示。为 0 的状态不渲染，所以单一状态的行只看到一个计数。计数的可访问名称按 `<html lang>` 在中文 / 英文之间切换（`待确认 2，运行中 1，已完成未读 1` / `Waiting 2, Running 1, Unread 1`），不依赖可选的宿主 locale 服务。
 - 状态聚合依赖 DSH 的客户端服务与视图存储键名；DSH 升级若改字段或持久化前缀，新样式因 html 标记不置位而不生效，不会破坏原主题；升级回归需同步检查 `src/workspace-tree.js` 的读取与聚合字段。
+
+### 62.6 2026-12-29 追加：折叠行按状态分别计数（方案 1：彩色行底 + 统一画布小托盘）
+
+- 反馈：折叠行只有「主状态 + 活跃总数」，看不出待确认 / 运行中 / 已完成未读各自多少。聚合层原本就分别算出 `warning` / `ongoing` / `done`，缺的是展示与配色；用户挑的方案 1 要求保留整行状态底色，把三个计数统一放进一个画布色小托盘，不在彩色行底上再叠彩色胶囊。
+- 实现：`workspace-tree.js` 在标记行末尾追加 `span[data-everforest-workspace-metrics]`（`role="img"`，`aria-label` 见 §62.5），内含 0–3 个 `span[data-everforest-workspace-chip]`（值 = 状态键，`aria-hidden`，只显示裸数字）。托盘默认 `display: none`，只有折叠行且带状态标记时才显示；展开后标记属性仍在但不再匹配。行带 `data-everforest-workspace-breakdown` 指纹（如 `warning:2 done:1`），存在时关闭旧的 `::before` 点 / 转圈与 `::after` 总数，二者不会叠加；注入失败或行不接受子节点时去掉指纹、自动回退到旧样式。每次 `apply` 只在计数或语言变化时重建，未变化时复用同一组节点，避免 500ms 刷新导致 DOM 抖动。
+- DOM 注入的安全性：托盘追加在 React 的 4 个静态子节点（folder / chevron / projectText / rowActions）之后；React 的插入、删除、更新只操作自己的 fiber 节点，不按 `children.length` 推断子节点；本模块用属性与自己的子节点做幂等同步，卸载 / 切出树模式时移除整组节点。`MutationObserver` 只看侧栏 childList，避免属性写回造成自激。
+- 视觉：行底色仍是 `warning/ongoing/done` 的 `row*` 填充；托盘表面取 `--dsw-alias-bg-base`（bg0），圆角 9999px，1px 描边 = 画布向 `label-primary` 混 14%，`padding: 3.5px 7px`，`font-size: 11.5px/600`、`line-height: 1`、`tabular-nums`，数字用 `label-primary`（六档 4.66–8.15:1）。三个状态项共享：圆点 6.5px（待确认 / 已完成），运行中为 10px、1.75px 描边的旋转环（复用 `everforest-workspace-status-spin`，reduced-motion 下关闭动画）；相邻项之间 7px 间距 + 7px 内边距 + 1px 墨色 22% 的细分隔线。状态色只用于圆点 / 转圈：待确认 / 已完成沿用 `colorModeRoles()` 的 `dotWarn` / `dotDone`（已按画布 3:1 守卫），运行中用运行标题绿向黑 / 白混到画布 3:1（浅色三档因此略深于标题绿：`#879b01` / `#859701` / `#7d8f01`；深色三档与标题绿相同）。托盘 `pointer-events: none`，不拦截行点击 / 折叠。
+- 对比度：G30 追加托盘墨 / 画布 ≥4.5（六档 4.66–8.15）与三枚标记 / 画布 ≥3（最弱 light·soft 3.02）；`docs/reference/contrast.md` §2t 增加两列。托盘描边与分隔线是装饰，不计入门槛。
+- 边界：托盘始终用画布底，因而与行底的主状态色无关；深色三档的亮黄行底上，托盘是一个明显更暗的深色块（与方案 1 的 mock 一致）。如果未来出现 3 位数，托盘宽度会线性增加，但工作区标题有 `min-width: 0` + 省略号，不会被挤压溢出。计数仍然只统计每个会话的主状态，不重复计数。

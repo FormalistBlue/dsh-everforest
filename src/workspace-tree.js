@@ -30,9 +30,22 @@
 //      `data-everforest-workspace-count` = active Session count).  The stylesheet
 //      only paints a row while `aria-expanded="false"`; expanding the row hands
 //      the state back to the visible Session rows (the B plan's "展开退静").
-//      The DOM marker is a data attribute, never an injected node, and the
-//      trailing dot / count are CSS pseudo-elements so React never owns or
-//      reconciles them.
+//   4. Append one trailing metrics cluster ("canvas island") to each marked row
+//      (`data-everforest-workspace-metrics`) holding one item per non-zero
+//      state: warning / ongoing / done.  The cluster is a plain foreign child
+//      appended after React's static row children (folder, chevron, text and
+//      actions never change order), so React keeps reconciling its own nodes;
+//      the app is never asked to render it.  The island itself always paints
+//      on the clean canvas tone (`bg-base`) with label-primary numbers, so the
+//      three counts stay legible on any of the three coloured row fills; only
+//      the leading mark (dot / rotating ring) and the hairline separators
+//      carry the state colours.  The row keeps its highest-priority fill.  While
+//      the cluster is present the row carries
+//      `data-everforest-workspace-breakdown` and the fallback leading dot /
+//      total pseudo-elements are switched off; without it (an unexpected row,
+//      or a host without DOM creation) the original dot + total still paints.
+//      An item is only shown for a non-zero count, so a single-state row still
+//      reads as one number and a multi-state row adds up to the old total.
 //
 // Status precedence follows DSH's `sessionStatuses`: a pending interaction
 // (approval / plan review / question) outranks live work, which outranks an
@@ -82,11 +95,31 @@ export const WORKSPACE_STATUS_ATTR = 'data-everforest-workspace-status'
 /** Row data marker: number of active Sessions in the aggregate. */
 export const WORKSPACE_COUNT_ATTR = 'data-everforest-workspace-count'
 
+/** Row data marker: signature of the per-state chips currently rendered. */
+export const WORKSPACE_BREAKDOWN_ATTR = 'data-everforest-workspace-breakdown'
+
+/** Injected trailing cluster holding the per-state count chips. */
+export const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
+
+/** One state item inside the island; its value is the state key. */
+export const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
+
 /** Pseudo-element spinner keyframes for a folded running Workspace row. */
 export const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
 /** Highest priority first, same order as DSH's session row statuses. */
 export const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+
+/**
+ * Names used by the cluster's `aria-label` (the visible chips only show the
+ * numbers).  Keyed by `document.documentElement.lang`, not the optional host
+ * locale service: this controller also runs in profiles where `locale` never
+ * arrives, and the counts should still be announced in the UI language.
+ */
+const WORKSPACE_STATUS_COPY = Object.freeze({
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', done: '已完成未读', separator: '，' }),
+  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', done: 'Unread', separator: ', ' }),
+})
 
 /** Every Workspace row in the DSH sidebar tree. */
 export const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
@@ -394,6 +427,7 @@ function mixToMeet (color, surfaces, target, toward) {
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} done
  * @property {string} runningRest
  * @property {string} runningBand
+ * @property {{ surface: string, ink: string, border: string, warning: string, ongoing: string, done: string }} island
  */
 
 /**
@@ -435,12 +469,32 @@ export function workspaceTreeRoles () {
       scheme === 'light' ? RUNNING_TITLE_LIGHT_BAND_CONTRAST : RUNNING_TITLE_DARK_BAND_CONTRAST,
       toward
     )
+    // The count island is a clean canvas tray on top of the coloured row.  Its
+    // numbers reuse label-primary (the surface gate below); its marks start
+    // from the status dots that were already guarded on the canvas/sidebar and
+    // the running title's green, lifting only the light ongoing circle until it
+    // clears 3:1 on the tray.  The tray border is the canvas mixed 14% toward
+    // the ink, so the rim stays in the same hue family in all six variants.
+    const islandSurface = pick('--dsw-alias-bg-base')
+    const islandInk = ink
+    const islandWarning = mixToMeet(base.dotWarn, [islandSurface], 3, toward)
+    const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
+    const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
+    const islandBorder = mix(islandSurface, islandInk, 0.14)
     return Object.freeze({
       warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
       ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
       done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
       runningRest,
       runningBand,
+      island: Object.freeze({
+        surface: islandSurface,
+        ink: islandInk,
+        border: islandBorder,
+        warning: islandWarning,
+        ongoing: islandOngoing,
+        done: islandDone,
+      }),
     })
   })
 }
@@ -459,9 +513,10 @@ function treeVariantScope (scheme, strength) {
 
 /**
  * The complete workspace-tree stylesheet: six tree-scoped variant variable
- * blocks, the status-to-row mapping, the folded-row paint (fill, ink, trailing
- * dot / spinner / count), the running Session row surface + title/spinner ink
- * overrides, and the spinner keyframes / reduced-motion opt-out.
+ * blocks, the status-to-row mapping, the folded-row paint (fill, ink, fallback
+ * dot / spinner / count, and the canvas count island that replaces them), the
+ * running Session row surface + title/spinner ink overrides, and the spinner
+ * keyframes / reduced-motion opt-out.
  * @returns {string}
  */
 export function workspaceTreeStyles () {
@@ -483,6 +538,12 @@ export function workspaceTreeStyles () {
         ['--everforest-wt-done-fill-hover', role.done.fillHover],
         ['--everforest-wt-done-ink', role.done.ink],
         ['--everforest-wt-done-dot', role.done.dot],
+        ['--everforest-wt-island-surface', role.island.surface],
+        ['--everforest-wt-island-ink', role.island.ink],
+        ['--everforest-wt-island-border', role.island.border],
+        ['--everforest-wt-island-warning', role.island.warning],
+        ['--everforest-wt-island-ongoing', role.island.ongoing],
+        ['--everforest-wt-island-done', role.island.done],
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
@@ -546,6 +607,82 @@ export function workspaceTreeStyles () {
     ['line-height', '16px'],
     ['font-variant-numeric', 'tabular-nums'],
   ]))
+  // The per-state count island (Issue #1 refinement, plan 1: coloured row fill
+  // + one canvas-coloured tray).  The controller appends the cluster as the
+  // row's last child; while present it replaces the fallback dot + total above.
+  // The row keeps its highest-priority fill, while the whole tray paints on the
+  // clean canvas tone: numbers stay label-primary and only the leading marks
+  // carry the state hue, so no colour combination has to survive on top of
+  // another state's fill.
+  rules.push(cssRule([
+    `${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::before`,
+    `${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`,
+  ], [
+    ['content', 'none'],
+  ]))
+  const metrics = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+  // The injected cluster exists on every marked row (so a later expand/collapse
+  // does not need a re-injection), but it is only painted while the row is
+  // folded.  The private data attribute keeps this default hide from ever
+  // touching DSH's own nodes; the collapsed rule below has higher specificity.
+  rules.push(cssRule(`[${WORKSPACE_METRICS_ATTR}]`, [
+    ['display', 'none'],
+  ]))
+  rules.push(cssRule(metrics, [
+    ['display', 'inline-flex'],
+    ['order', '2'],
+    ['flex', 'none'],
+    ['align-items', 'center'],
+    ['gap', '0'],
+    ['box-sizing', 'border-box'],
+    ['padding', '3.5px 7px'],
+    ['border-radius', '9999px'],
+    ['border', '1px solid var(--everforest-wt-island-border)'],
+    ['background-color', 'var(--everforest-wt-island-surface)'],
+    ['color', 'var(--everforest-wt-island-ink)'],
+    ['box-shadow', '0 1px 2px rgba(0, 0, 0, 0.07)'],
+    ['pointer-events', 'none'],
+    ['font-size', '11.5px'],
+    ['font-weight', '600'],
+    ['line-height', '1'],
+    ['font-variant-numeric', 'tabular-nums'],
+    ['white-space', 'nowrap'],
+  ]))
+  const chip = `${metrics} [${WORKSPACE_CHIP_ATTR}]`
+  rules.push(cssRule(chip, [
+    ['display', 'inline-flex'],
+    ['align-items', 'center'],
+    ['gap', '3.5px'],
+    ['line-height', '1'],
+    ['white-space', 'nowrap'],
+  ]))
+  rules.push(cssRule(`${chip} + [${WORKSPACE_CHIP_ATTR}]`, [
+    ['margin-left', '7px'],
+    ['padding-left', '7px'],
+    ['border-left', '1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent)'],
+  ]))
+  for (const status of WORKSPACE_STATUS_STATES) {
+    rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="${status}"]::before`, [
+      ['content', '""'],
+      ['flex', 'none'],
+      ['display', 'inline-block'],
+      ['width', '6.5px'],
+      ['height', '6.5px'],
+      ['border-radius', '9999px'],
+      ['background-color', `var(--everforest-wt-island-${status})`],
+    ]))
+  }
+  // The running item swaps its filled circle for a 10px rotating ring, matching
+  // the session rows' spinner.
+  rules.push(cssRule(`${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`, [
+    ['width', '10px'],
+    ['height', '10px'],
+    ['box-sizing', 'border-box'],
+    ['background-color', 'transparent'],
+    ['border', '1.75px solid color-mix(in srgb, var(--everforest-wt-island-ongoing) 28%, transparent)'],
+    ['border-top-color', 'var(--everforest-wt-island-ongoing)'],
+    ['animation', `${WORKSPACE_STATUS_SPIN} 0.9s linear infinite`],
+  ]))
   // The running Session row surface and its leading spinner.  The glare colours
   // come from the per-variant body variables above; the spinner is re-inked
   // with the same measured colour because running-spinner.js paints a literal.
@@ -566,7 +703,8 @@ export function workspaceTreeStyles () {
   to { transform: rotate(360deg); }
 }`)
   rules.push(`@media (prefers-reduced-motion: reduce) {
-  ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before {
+  ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before,
+  ${metrics} [${WORKSPACE_CHIP_ATTR}="ongoing"]::before {
     animation: none;
   }
 }`)
@@ -588,6 +726,138 @@ export function writeWorkspaceTreeMode (root, on) {
 }
 
 /**
+ * The accessible label of the per-state count cluster, in the UI language.
+ * Only non-zero states are mentioned, matching the visible island items.
+ * @param {{ warning?: number, ongoing?: number, done?: number } | null | undefined} counts
+ * @param {boolean} chinese
+ * @returns {string}
+ */
+export function workspaceStatusSummary (counts, chinese) {
+  const copy = chinese ? WORKSPACE_STATUS_COPY.zh : WORKSPACE_STATUS_COPY.en
+  const parts = []
+  for (const state of WORKSPACE_STATUS_STATES) {
+    const count = counts !== null && counts !== undefined ? counts[state] ?? 0 : 0
+    if (count > 0) parts.push(`${copy[state]} ${count}`)
+  }
+  return parts.join(copy.separator)
+}
+
+/**
+ * The foreign metrics clusters currently appended to one Workspace row.
+ * @param {object} row
+ * @returns {object[]}
+ */
+function metricsClusters (row) {
+  const found = []
+  const children = row === null || row === undefined ? null : row.children
+  if (children === null || children === undefined || typeof children.length !== 'number') return found
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]
+    if (child !== null && child !== undefined && typeof child.getAttribute === 'function' && child.getAttribute(WORKSPACE_METRICS_ATTR) !== null) found.push(child)
+  }
+  return found
+}
+
+/**
+ * Detach one cluster from its row.
+ * @param {object} row
+ * @param {object} cluster
+ */
+function detachCluster (row, cluster) {
+  try {
+    const parent = cluster.parentNode
+    if (parent !== null && parent !== undefined && typeof parent.removeChild === 'function') parent.removeChild(cluster)
+    else if (typeof row.removeChild === 'function') row.removeChild(cluster)
+  } catch {
+    // The row may already be detached with the sidebar.
+  }
+}
+
+/**
+ * Remove the injected count cluster(s) from one row and restore the fallback
+ * leading dot + total (by dropping the breakdown data marker).
+ * @param {object} row
+ */
+export function clearWorkspaceBreakdown (row) {
+  if (row === null || row === undefined) return
+  for (const cluster of metricsClusters(row)) detachCluster(row, cluster)
+  if (typeof row.removeAttribute === 'function') row.removeAttribute(WORKSPACE_BREAKDOWN_ATTR)
+}
+
+/**
+ * Whether one cluster already carries exactly these chips and label.
+ * @param {object} cluster
+ * @param {readonly string[]} states
+ * @param {{ warning: number, ongoing: number, done: number }} counts
+ * @param {string} label
+ * @returns {boolean}
+ */
+function clusterMatches (cluster, states, counts, label) {
+  if (typeof cluster.getAttribute !== 'function' || cluster.getAttribute('aria-label') !== label) return false
+  const children = cluster.children
+  if (children === null || children === undefined || typeof children.length !== 'number') return false
+  if (children.length !== states.length) return false
+  for (let index = 0; index < states.length; index += 1) {
+    const chip = children[index]
+    if (chip === null || chip === undefined || typeof chip.getAttribute !== 'function') return false
+    if (chip.getAttribute(WORKSPACE_CHIP_ATTR) !== states[index]) return false
+    if (chip.textContent !== String(counts[states[index]])) return false
+  }
+  return true
+}
+
+/**
+ * Ensure the row's trailing metrics cluster shows exactly the non-zero state
+ * counts, rebuilding it only when something changed.  The cluster is a plain
+ * `<span>` appended after React's static row children and hidden by the
+ * stylesheet unless the row is folded; when it cannot be built the old dot +
+ * total fallback stays in charge.
+ * @param {object} row
+ * @param {object} doc
+ * @param {{ warning: number, ongoing: number, done: number }} aggregate
+ * @param {boolean} chinese
+ */
+function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
+  const canBuild = doc !== null && doc !== undefined && typeof doc.createElement === 'function' && typeof row.appendChild === 'function'
+  if (!canBuild) {
+    clearWorkspaceBreakdown(row)
+    return
+  }
+  const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, done: aggregate.done }
+  const states = WORKSPACE_STATUS_STATES.filter((state) => counts[state] > 0)
+  const signature = states.map((state) => `${state}:${counts[state]}`).join(' ')
+  const label = workspaceStatusSummary(counts, chinese)
+  const existing = metricsClusters(row)
+  if (existing.length === 1) {
+    const cluster = existing[0]
+    if (cluster.getAttribute(WORKSPACE_METRICS_ATTR) === signature && clusterMatches(cluster, states, counts, label)) {
+      if (row.getAttribute(WORKSPACE_BREAKDOWN_ATTR) !== signature) row.setAttribute(WORKSPACE_BREAKDOWN_ATTR, signature)
+      return
+    }
+  }
+  for (const cluster of existing) detachCluster(row, cluster)
+  try {
+    if (row.getAttribute(WORKSPACE_BREAKDOWN_ATTR) !== null) row.removeAttribute(WORKSPACE_BREAKDOWN_ATTR)
+    const cluster = doc.createElement('span')
+    cluster.setAttribute(WORKSPACE_METRICS_ATTR, signature)
+    cluster.setAttribute('role', 'img')
+    cluster.setAttribute('aria-label', label)
+    for (const state of states) {
+      const chip = doc.createElement('span')
+      chip.setAttribute(WORKSPACE_CHIP_ATTR, state)
+      chip.setAttribute('aria-hidden', 'true')
+      chip.textContent = String(counts[state])
+      cluster.appendChild(chip)
+    }
+    row.appendChild(cluster)
+    row.setAttribute(WORKSPACE_BREAKDOWN_ATTR, signature)
+  } catch {
+    // A row that does not accept a foreign child keeps the original fallback.
+    clearWorkspaceBreakdown(row)
+  }
+}
+
+/**
  * Write the aggregate markers onto the matching Workspace rows (or clear them
  * when the feature is off / the aggregate has no active Session).
  * @param {object} doc - the DOM document.
@@ -596,6 +866,21 @@ export function writeWorkspaceTreeMode (root, on) {
  */
 export function markWorkspaceStatusRows (doc, aggregates, treeMode) {
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+  // The counts' accessible label follows the document language; the optional
+  // host locale service is not needed for it (and may never arrive).
+  let chinese = false
+  try {
+    const root = doc.documentElement
+    let lang = ''
+    if (root !== null && root !== undefined) {
+      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
+      if (lang === '' && typeof root.lang === 'string') lang = root.lang
+    }
+    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
+    chinese = /^zh/i.test(lang)
+  } catch {
+    chinese = false
+  }
   let rows
   try {
     rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
@@ -613,6 +898,7 @@ export function markWorkspaceStatusRows (doc, aggregates, treeMode) {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
         row.removeAttribute(WORKSPACE_COUNT_ATTR)
       }
+      clearWorkspaceBreakdown(row)
       continue
     }
     if (typeof row.setAttribute !== 'function') continue
@@ -623,6 +909,7 @@ export function markWorkspaceStatusRows (doc, aggregates, treeMode) {
     if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== count) {
       row.setAttribute(WORKSPACE_COUNT_ATTR, count)
     }
+    syncWorkspaceBreakdown(row, doc, aggregate, chinese)
   }
 }
 
