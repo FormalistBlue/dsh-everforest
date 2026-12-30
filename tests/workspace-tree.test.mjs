@@ -444,17 +444,16 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(css.includes(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW} {\n  background-color: var(--everforest-wt-ongoing-fill);`))
   assert.ok(!css.includes(`${WORKSPACE_FLAT_SCOPE} ${RUNNING_SESSION_ROW}`), 'the flat grouping does not paint running Session rows')
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce)') && css.includes(trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)))
-  // Row variables are shared by both groupings (one combined block per
-  // variant), island variables are emitted per grouping (12) and the two
-  // running-title overrides stay tree-only (6): the flat grouping never
-  // receives the tree title overrides.
+  // Row and island variables are shared by both groupings (one combined block
+  // per variant), and the two running-title overrides stay tree-only (6): the
+  // flat grouping never receives the tree title overrides.
   assert.equal((css.match(/--everforest-wt-warning-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-ongoing-fill:/g) ?? []).length, 6)
-  assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 12)
-  assert.equal((css.match(/--everforest-wt-island-border:/g) ?? []).length, 12)
-  assert.equal((css.match(/--everforest-wt-island-warning:/g) ?? []).length, 12)
-  assert.equal((css.match(/--everforest-wt-island-ongoing:/g) ?? []).length, 12)
-  assert.equal((css.match(/--everforest-wt-island-done:/g) ?? []).length, 12)
+  assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-border:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-warning:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-ongoing:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-done:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-running-title-rest:/g) ?? []).length, 6)
 })
 
@@ -651,6 +650,48 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   assert.equal(row.children.length, 0, 'disposing removes the injected chips')
   assert.equal(cleared.length, 1)
   assert.equal(listeners.size, 0)
+})
+
+test('the 500ms grouping poll repaints only when the grouping actually changed', () => {
+  const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
+  const htmlAttributes = new Map()
+  const row = fakeWorkspaceRow('root')
+  let queries = 0
+  const doc = {
+    documentElement: {
+      lang: 'zh-CN',
+      getAttribute: (name) => htmlAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
+      removeAttribute: (name) => { htmlAttributes.delete(name) },
+    },
+    querySelectorAll: () => { queries += 1; return [row] },
+    createElement: (tag) => fakeElement(tag),
+  }
+  const intervals = []
+  const windowStub = {
+    setInterval: (callback, ms) => { intervals.push({ callback, ms }); return intervals.length },
+    clearInterval: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const controller = installWorkspaceTreeStatus({ document: doc, window: windowStub, storage })
+  controller.update(fixture())
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
+
+  queries = 0
+  intervals[0].callback()
+  assert.equal(queries, 0, 'an unchanged grouping must not re-query the document on every poll')
+
+  storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
+  intervals[0].callback()
+  assert.equal(queries, 2, 'a grouping change runs both row passes once')
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), 'on')
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'done')
+
+  controller.refresh()
+  assert.equal(queries, 4, 'refresh() still repaints unconditionally for the observer path')
+  controller.dispose()
 })
 
 test('currentWorkspacePath marks the open Session\'s Workspace and its ancestors in tree mode only', () => {

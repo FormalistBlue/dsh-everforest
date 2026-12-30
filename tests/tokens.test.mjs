@@ -772,3 +772,19 @@ test('0.4.1-alpha.1 markdown quote bar token takes the theme green', () => {
     }
   }
 })
+
+test('tokensFor memoises one overlay per normalised strength pair', () => {
+  const hard = tokensFor({ light: 'hard', dark: 'hard' })
+  assert.equal(tokensFor({ light: 'hard', dark: 'hard' }), hard, 'the same pair returns the cached overlay')
+  assert.equal(tokensFor({ light: 'hard', dark: 'hard', extra: 'ignored' }), hard, 'unknown fields do not defeat the cache')
+
+  const soft = tokensFor({ light: 'soft', dark: 'soft' })
+  assert.notEqual(soft, hard, 'a different strength pair gets its own overlay')
+  assert.notEqual(soft['--dsw-alias-bg-base'], hard['--dsw-alias-bg-base'], 'cached overlays never share value pairs')
+
+  assert.equal(
+    tokensFor({ light: 'soft' }),
+    tokensFor({ light: 'soft', dark: DEFAULT_STATE.dark }),
+    'a missing scheme is normalised before the cache lookup'
+  )
+})

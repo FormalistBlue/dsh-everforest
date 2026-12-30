@@ -1315,12 +1315,27 @@ function normalizeState (state) {
 }
 
 /**
+ * Memoised token overlays, keyed by the normalised strength pair. Several
+ * startup stylesheets resolve the same six palette variants, so without this
+ * the 241-entry overlay would be rebuilt for each of them.
+ * @type {Map<string, Record<string, { light: string, dark: string }>>}
+ */
+const overlayCache = new Map()
+
+/**
  * Build the complete DSH token overlay for a palette state.
+ *
+ * The returned record is memoised: callers must treat it as read-only (spread
+ * it to derive a new map) rather than mutating it in place.
  * @param {{ light: 'hard' | 'medium' | 'soft', dark: 'hard' | 'medium' | 'soft' }} [state]
  * @returns {Record<string, { light: string, dark: string }>}
  */
 export function tokensFor (state = DEFAULT_STATE) {
-  const resolved = resolvePalette(normalizeState(state))
+  const normalized = normalizeState(state)
+  const key = `${normalized.light}|${normalized.dark}`
+  const cached = overlayCache.get(key)
+  if (cached !== undefined) return cached
+  const resolved = resolvePalette(normalized)
   const overlay = {}
   for (const [name, expression] of TOKEN_ENTRIES) {
     overlay[name] = {
@@ -1328,6 +1343,7 @@ export function tokensFor (state = DEFAULT_STATE) {
       dark: expression(resolved[SCHEMES[1]])
     }
   }
+  overlayCache.set(key, overlay)
   return overlay
 }
 

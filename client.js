@@ -978,8 +978,14 @@ function normalizeState (state) {
   return { light: pick('light'), dark: pick('dark') }
 }
 
+const overlayCache = new Map()
+
 function tokensFor (state = DEFAULT_STATE) {
-  const resolved = resolvePalette(normalizeState(state))
+  const normalized = normalizeState(state)
+  const key = `${normalized.light}|${normalized.dark}`
+  const cached = overlayCache.get(key)
+  if (cached !== undefined) return cached
+  const resolved = resolvePalette(normalized)
   const overlay = {}
   for (const [name, expression] of TOKEN_ENTRIES) {
     overlay[name] = {
@@ -987,6 +993,7 @@ function tokensFor (state = DEFAULT_STATE) {
       dark: expression(resolved[SCHEMES[1]])
     }
   }
+  overlayCache.set(key, overlay)
   return overlay
 }
 
@@ -3460,14 +3467,12 @@ function workspaceTreeStyles () {
     for (const strength of STRENGTHS) {
       const role = roles[`${scheme}-${strength}`]
       rules.push(cssRule(treeVariantScope(scheme, strength), [
-        ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
-      rules.push(cssRule(flatVariantScope(scheme, strength), islandVariables(role)))
       rules.push(cssRule(
         [treeVariantScope(scheme, strength), flatVariantScope(scheme, strength)],
-        rowVariables(role)
+        [...rowVariables(role), ...islandVariables(role)]
       ))
     }
   }
@@ -3632,13 +3637,12 @@ function workspaceTreeStyles () {
   rules.push(cssRule(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW}:hover`, [
     ['background-color', 'var(--everforest-wt-ongoing-fill-hover)'],
   ]))
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      rules.push(cssRule(`${treeVariantScope(scheme, strength)} ${RUNNING_SESSION_ROW} [data-state="ongoing"]`, [
-        ['color', 'var(--everforest-wt-ongoing-dot)'],
-      ]))
-    }
-  }
+  rules.push(cssRule(
+    SCHEMES.flatMap((scheme) => STRENGTHS.map((strength) =>
+      `${treeVariantScope(scheme, strength)} ${RUNNING_SESSION_ROW} [data-state="ongoing"]`
+    )),
+    [['color', 'var(--everforest-wt-ongoing-dot)']]
+  ))
   rules.push(`@keyframes ${WORKSPACE_STATUS_SPIN} {
   to { transform: rotate(360deg); }
 }`)
@@ -3928,6 +3932,11 @@ function installWorkspaceTreeStatus (options = {}) {
     syncMode()
     apply()
   }
+
+  const poll = () => {
+    if (disposed) return
+    if (syncMode()) apply()
+  }
   const schedule = () => {
     if (disposed) return
     if (requestFrame !== null) {
@@ -3984,7 +3993,7 @@ function installWorkspaceTreeStatus (options = {}) {
 
     }
   }
-  if (setTimer !== null) timer = setTimer(refresh, 500)
+  if (setTimer !== null) timer = setTimer(poll, 500)
   syncMode()
   apply()
 

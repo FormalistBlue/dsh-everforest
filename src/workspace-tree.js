@@ -726,14 +726,14 @@ function islandVariables (role) {
 }
 
 /**
- * The complete workspace-tree stylesheet: six tree-scoped variant variable
- * blocks, six flat-Workspace variant blocks, the shared folded-row fill blocks,
- * the status-to-row mapping for both groupings, the folded-row paint (fill,
- * ink, fallback dot / spinner / count, and the canvas count island that
- * replaces them), the running Session row surface +
- * title/spinner ink overrides, and the spinner keyframes / reduced-motion
- * opt-out.  The fill and island rules are emitted for the folded rows of both
- * groupings; the running-title overrides stay tree-only.
+ * The complete workspace-tree stylesheet: six tree-scoped variant blocks for
+ * the running-title overrides, six combined tree/flat variant blocks for the
+ * folded-row and count-island variables, the status-to-row mapping for both
+ * groupings, the folded-row paint (fill, ink, fallback dot / spinner / count,
+ * and the canvas count island that replaces them), the running Session row
+ * surface + title/spinner ink overrides, and the spinner keyframes /
+ * reduced-motion opt-out.  The fill and island rules are emitted for the
+ * folded rows of both groupings; the running-title overrides stay tree-only.
  * @returns {string}
  */
 export function workspaceTreeStyles () {
@@ -743,14 +743,12 @@ export function workspaceTreeStyles () {
     for (const strength of STRENGTHS) {
       const role = roles[`${scheme}-${strength}`]
       rules.push(cssRule(treeVariantScope(scheme, strength), [
-        ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
-      rules.push(cssRule(flatVariantScope(scheme, strength), islandVariables(role)))
       rules.push(cssRule(
         [treeVariantScope(scheme, strength), flatVariantScope(scheme, strength)],
-        rowVariables(role)
+        [...rowVariables(role), ...islandVariables(role)]
       ))
     }
   }
@@ -934,13 +932,12 @@ export function workspaceTreeStyles () {
   rules.push(cssRule(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW}:hover`, [
     ['background-color', 'var(--everforest-wt-ongoing-fill-hover)'],
   ]))
-  for (const scheme of SCHEMES) {
-    for (const strength of STRENGTHS) {
-      rules.push(cssRule(`${treeVariantScope(scheme, strength)} ${RUNNING_SESSION_ROW} [data-state="ongoing"]`, [
-        ['color', 'var(--everforest-wt-ongoing-dot)'],
-      ]))
-    }
-  }
+  rules.push(cssRule(
+    SCHEMES.flatMap((scheme) => STRENGTHS.map((strength) =>
+      `${treeVariantScope(scheme, strength)} ${RUNNING_SESSION_ROW} [data-state="ongoing"]`
+    )),
+    [['color', 'var(--everforest-wt-ongoing-dot)']]
+  ))
   rules.push(`@keyframes ${WORKSPACE_STATUS_SPIN} {
   to { transform: rotate(360deg); }
 }`)
@@ -1317,6 +1314,15 @@ export function installWorkspaceTreeStatus (options = {}) {
     syncMode()
     apply()
   }
+  // The 500ms poll only exists to notice a same-window grouping change
+  // (localStorage writes fire no `storage` event in the writing window). When
+  // the mode is unchanged there is nothing to repaint, so the poll skips the
+  // two whole-document queries; the observer and service pushes still call
+  // `refresh()` because they need to annotate re-rendered rows.
+  const poll = () => {
+    if (disposed) return
+    if (syncMode()) apply()
+  }
   const schedule = () => {
     if (disposed) return
     if (requestFrame !== null) {
@@ -1373,7 +1379,7 @@ export function installWorkspaceTreeStatus (options = {}) {
       // Storage events are only an optional fast path.
     }
   }
-  if (setTimer !== null) timer = setTimer(refresh, 500)
+  if (setTimer !== null) timer = setTimer(poll, 500)
   syncMode()
   apply()
 
