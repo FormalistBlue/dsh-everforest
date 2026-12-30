@@ -26,7 +26,9 @@
 //       headings h1–h6          red / orange / yellow / green / blue / purple
 //       strong + em             purple (guarded as normal-size text)
 //       inline code text        blue, on the blue inline-code chip
-//       internal file links     aqua (external links keep the link token)
+//       internal file links     aqua; external links blue (DSH 0.4.1 made prose
+//                            links inherit the text colour, so the theme restores
+//                            the link blue inside markdown)
 //       del + done task items   label-tertiary (intentionally faint)
 //       marker / quote / hr     green (2026-11-15 request: the markdown decoration
 //                            family is the theme green, not the aqua accent)
@@ -141,6 +143,7 @@ export const COLOR_MODE_ATTRS = Object.freeze({
  * @property {string} emphasis - strong / em text colour (purple).
  * @property {string} inlineCode - inline-code text colour (blue).
  * @property {string} linkInternal - internal file-link colour (aqua).
+ * @property {string} linkExternal - external markdown-link colour (blue).
  * @property {string} faint - del and completed-task text (label-tertiary).
  * @property {string} marker - list bullet / ordered-list number colour (green).
  * @property {string} quote - blockquote left border (green, the marker role).
@@ -631,6 +634,10 @@ function buildColorModeRoles () {
       emphasis: guardTo(fg.purple, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       inlineCode: guardTo(fg.blue, [inlineCodeSurface], ACCENT_TEXT_CONTRAST, ink),
       linkInternal: guardTo(fg.headerAqua, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
+      // DSH 0.4.1 dropped the link token from prose links (they inherit the text
+      // colour with an underline). Keep the theme link blue for external anchors,
+      // guarded like the other accent text on every markdown surface.
+      linkExternal: guardTo(fg.blue, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       faint: labelTertiary,
       // Decorations.
       marker,
@@ -776,8 +783,13 @@ const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} del`, 'color', 'faint'],
   [`${MARKDOWN_SCOPE} :not(pre) > code`, 'color', 'inlineCode'],
   [`${MARKDOWN_SCOPE} [class*="fileLink"]`, 'color', 'linkInternal'],
+  // External anchors only: fileLink renders as a button with its own aqua rule.
+  [`${MARKDOWN_SCOPE} a:not([class*="fileLink"])`, 'color', 'linkExternal'],
   [`${MARKDOWN_SCOPE} li::marker`, 'color', 'marker'],
   [`${MARKDOWN_SCOPE} blockquote`, 'border-left-color', 'quote'],
+  // DSH 0.4.1 moved the quote bar to `blockquote::before` painted with
+  // --dsw-alias-markdown-quote-bar; the border-left rule above stays for older hosts.
+  [`${MARKDOWN_SCOPE} blockquote::before`, 'background-color', 'quote'],
   [`${MARKDOWN_SCOPE} blockquote`, 'background-color', 'quoteBg'],
   [`${MARKDOWN_SCOPE} hr`, 'background-color', 'hr'],
   [`${MARKDOWN_SCOPE} thead th`, 'background-color', 'band'],

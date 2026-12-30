@@ -8,14 +8,15 @@
  *   node scripts/extract-theme-tokens.mjs --from <path-to-ui-theme/lib/client.js> [--out-dir <dir>] [--check]
  *
  * Outputs (zero dependencies, deterministic):
- *   docs/reference/token-inventory.json  machine-readable list of the 247 colour tokens
+ *   docs/reference/token-inventory.json  machine-readable list of the 248 colour tokens
  *   docs/reference/token-inventory.md    human-readable tables + statistics
  *
- * Counting convention (docs/design.md §4; 0.3.0-rc.1 re-audit, §12):
- *   colours: 82 static + 141 alias + 13 specific = 236
+ * Counting convention (docs/design.md §4; 0.4.1-alpha.1 re-audit, §12):
+ *   colours: 82 static + 142 alias + 13 specific = 237
  *   syntax highlighting: 9 `--shiki-token-*` + --shiki-foreground + --shiki-background = 11
- *   -> total covered token inventory: 247
- *   (0.2.2-rc.5 carried 244: 82 static + 138 alias + 13 specific + 11 shiki;
+ *   -> total covered token inventory: 248
+ *   (0.3.0-rc.1 carried 247: 82 static + 141 alias + 13 specific + 11 shiki;
+ *    0.2.2-rc.5 carried 244: 82 static + 138 alias + 13 specific + 11 shiki;
  *    0.2.2-rc.1 carried 217: 82 static + 114 alias + 10 specific + 11 shiki;
  *    0.2.1-rc.2 … rc.5 carried 206: 77 static + 107 alias + 11 specific + 11 shiki)
  *
@@ -49,8 +50,8 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(SCRIPT_DIR, '..')
 const DEFAULT_OUT_DIR = join(REPO_ROOT, 'docs', 'reference')
 
-/** Expected colour-token counts, fixed by docs/design.md §4 (0.3.0-rc.1 audit). */
-const EXPECTED_COUNTS = { static: 82, alias: 141, specific: 13, shiki: 11, total: 247 }
+/** Expected colour-token counts, fixed by docs/design.md §4 (0.4.1-alpha.1 audit). */
+const EXPECTED_COUNTS = { static: 82, alias: 142, specific: 13, shiki: 11, total: 248 }
 
 const SHEET_REGION_RE =
   /\/\/#region [^\n]*dsh-inline-css:([^\n]+)\r?\n[^\n]*?= ("(?:[^"\\]|\\.)*");/g
@@ -458,7 +459,7 @@ function renderMarkdown(inventory) {
     '# DSH token inventory',
     '',
     '> 由 `node scripts/extract-theme-tokens.mjs --from <ui-theme/lib/client.js>` 生成，请勿手改。',
-    '> 对应：DSH 0.4.0-alpha.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247；2026-12-26 0.4.0-alpha.1 复核仍为 247，见 §12）。',
+    '> 对应：DSH 0.4.1-alpha.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247；2026-12-26 0.4.0-alpha.1 复核仍为 247；2026-12-30 0.4.1-alpha.1 扩到 248，见 §12）。',
     '',
     `来源：\`${SOURCE_LABEL}\`；提取内容 SHA-256 \`${inventoryDigest(inventory)}\`。`,
     '该指纹与 `--from` 的绝对路径无关，因此任意路径下的同版本文件都可复现 `--check`。',
@@ -648,4 +649,3 @@ function main() {
 }
 
 main()
-

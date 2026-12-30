@@ -1,35 +1,35 @@
 # DSH token inventory
 
 > 由 `node scripts/extract-theme-tokens.mjs --from <ui-theme/lib/client.js>` 生成，请勿手改。
-> 对应：DSH 0.4.0-alpha.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247；2026-12-26 0.4.0-alpha.1 复核仍为 247，见 §12）。
+> 对应：DSH 0.4.1-alpha.1 的 `@deepseek-ai/dsh-client-ui-theme` 8 张内置样式表（`docs/design.md` §4 的审计口径；0.2.1-rc.3 / rc.5 复核 206 token 不变；2026-11-06 0.2.2-rc.1 扩到 217；2026-11-13 0.2.2-rc.2 扩到 244；2026-12-13 0.3.0-rc.1 扩到 247；2026-12-26 0.4.0-alpha.1 复核仍为 247；2026-12-30 0.4.1-alpha.1 扩到 248，见 §12）。
 
-来源：`@deepseek-ai/dsh-client-ui-theme lib/client.js (8 inlined sheets)`；提取内容 SHA-256 `5d34c3bd48086cd7718f6d07a360a28e692a8ac3977e794d71c8c0bee89c1f15`。
+来源：`@deepseek-ai/dsh-client-ui-theme lib/client.js (8 inlined sheets)`；提取内容 SHA-256 `1cbfdcde57124e839fee3bd35abcecefef55d3c8c2ec78705470457eaca46ed5`。
 该指纹与 `--from` 的绝对路径无关，因此任意路径下的同版本文件都可复现 `--check`。
 
 ## 1. 统计口径
 
 | 项 | 数量 |
 |---|---:|
-| `--dsw-*` 唯一名（8 张 sheet 合计，含非颜色） | 453 |
+| `--dsw-*` 唯一名（8 张 sheet 合计，含非颜色） | 455 |
 | 颜色 token：static | 82 |
-| 颜色 token：alias | 141 |
+| 颜色 token：alias | 142 |
 | 颜色 token：specific | 13 |
-| 颜色 token 小计 | 236 |
+| 颜色 token 小计 | 237 |
 | shiki（9 个 `--shiki-token-*` + `--shiki-foreground` + `--shiki-background`） | 11 |
-| **覆盖清单合计** | **247** |
+| **覆盖清单合计** | **248** |
 
 sheets：`base`、`corner-shape`、`design-platform`、`focus`、`onboarding`、`scrollbar`、`gradient-shadow-text`、`shiki`
 
-### 1.1 声明值形态（全部 247 个颜色 token 的 light 声明）
+### 1.1 声明值形态（全部 248 个颜色 token 的 light 声明）
 
 | 形态 | 数量 | 说明 |
 |---|---:|---|
 | literal | 128 | 字面量（hex/rgb），必须显式给值 |
-| var-static | 99 | 直接引用 `--dsw-static-*`，可随 static 映射自动跟随 |
+| var-static | 100 | 直接引用 `--dsw-static-*`，可随 static 映射自动跟随 |
 | color-mix | 8 | color-mix 表达式，多半引用 static |
 | alias-ref | 12 | 引用其它 alias / 浮层材质 token |
 
-dark 侧重定义：literal 128、alias-ref 8、var-static 99、color-mix 7、missing 5。
+dark 侧重定义：literal 128、alias-ref 8、var-static 100、color-mix 7、missing 5。
 `missing` 表示该 token 没有 `body[data-ds-dark-theme]` 覆盖，按级联沿用 light 声明；插件仍然为两种 scheme 都显式给值。
 
 ### 1.2 light 侧 alias/specific 声明按 sheet 拆分
@@ -37,12 +37,12 @@ dark 侧重定义：literal 128、alias-ref 8、var-static 99、color-mix 7、mi
 | sheet | literal | var-static | color-mix | alias-ref | 合计 |
 |---|---:|---:|---:|---:|---:|
 | base | 0 | 0 | 0 | 2 | 2 |
-| design-platform | 36 | 98 | 6 | 8 | 148 |
+| design-platform | 36 | 99 | 6 | 8 | 149 |
 | onboarding | 1 | 1 | 2 | 0 | 4 |
 
-`design-platform.css` 承载 light 侧 148 条 alias/specific 声明。按值形态提取为：
+`design-platform.css` 承载 light 侧 149 条 alias/specific 声明。按值形态提取为：
 
-- var-static 98 + color-mix 6 + literal 36 + alias-ref 8 = 148；
+- var-static 99 + color-mix 6 + literal 36 + alias-ref 8 = 149；
 - 分类边界（`--dsw-alias-tooltip-key-bg` 的 `color-mix()` 内引用 alias 而非 static、`--dsw-specific-menu` 引用非 static/alias 的 `--dsw-menu-surface-fill` 等）不改变覆盖结论：插件在 `src/tokens.js` 里显式映射契约 token；只有声明值只引用已覆盖 static / alias 的少数项（`INHERITED_TOKEN_NAMES`）按继承得到主题色，不重复给值。具体显式 / 继承计数以 `src/tokens.js` 与 `tests/tokens.test.mjs` 为准。
 
 ### 1.3 必须显式给值的声明（light 侧 literal + alias-ref）
@@ -289,7 +289,7 @@ dark 侧重定义：literal 128、alias-ref 8、var-static 99、color-mix 7、mi
 | `--dsw-static-violet-400` | `#a78bfa` | literal | `#a78bfa` | literal |
 | `--dsw-static-violet-600` | `#7c3aed` | literal | `#7c3aed` | literal |
 
-### 2.2 alias（141）
+### 2.2 alias（142）
 
 | token | light | lightKind | dark | darkKind |
 |---|---|---|---|---|
@@ -396,8 +396,9 @@ dark 侧重定义：literal 128、alias-ref 8、var-static 99、color-mix 7、mi
 | `--dsw-alias-markdown-code-block-banner` | `var(--dsw-static-neutral-bluish-50)` | var-static | `var(--dsw-static-neutral-bluish-850)` | var-static |
 | `--dsw-alias-markdown-code-segment-selected` | `var(--dsw-static-neutral-bluish-00)` | var-static | `var(--dsw-static-neutral-bluish-800)` | var-static |
 | `--dsw-alias-markdown-code-segment-unselected` | `var(--dsw-static-neutral-bluish-75)` | var-static | `var(--dsw-static-neutral-bluish-900)` | var-static |
-| `--dsw-alias-markdown-inline-code` | `var(--dsw-static-neutral-50)` | var-static | `var(--dsw-static-neutral-800)` | var-static |
+| `--dsw-alias-markdown-inline-code` | `var(--dsw-static-neutral-150)` | var-static | `var(--dsw-static-neutral-700)` | var-static |
 | `--dsw-alias-markdown-placeholder` | `var(--dsw-static-neutral-bluish-60)` | var-static | `var(--dsw-static-neutral-bluish-850)` | var-static |
+| `--dsw-alias-markdown-quote-bar` | `var(--dsw-static-neutral-bluish-300)` | var-static | `var(--dsw-static-neutral-bluish-700)` | var-static |
 | `--dsw-alias-markdown-tag` | `var(--dsw-static-neutral-bluish-75)` | var-static | `var(--dsw-static-neutral-bluish-850)` | var-static |
 | `--dsw-alias-menu-group-header-fill` | `#f8f9faf0` | literal | `#303136f0` | literal |
 | `--dsw-alias-menu-icon` | `var(--dsw-static-neutral-bluish-800)` | var-static | `var(--dsw-alias-label-primary-dimmed)` | alias-ref |
@@ -471,9 +472,9 @@ dark 侧重定义：literal 128、alias-ref 8、var-static 99、color-mix 7、mi
 
 ## 3. 非颜色 token 的处理
 
-8 张 sheet 里另有 217 个非颜色 `--dsw-*` token（字体 / 圆角 / 阴影 / 渐变 / 遮罩模糊 / 焦点环 / 浮层材质等）。其中 **6 个**由覆盖层作为辅助 token 显式接管（`--dsw-gradient-onboarding-violet/blue/cyan-stops`、`--dsw-linear-gradient-think`、`--dsw-linear-think-select`、`--dsw-menu-surface-fill`）；其余 **211 个**按 design §4 的「明确不覆盖」清单保留 DSH 原生值：
+8 张 sheet 里另有 218 个非颜色 `--dsw-*` token（字体 / 圆角 / 阴影 / 渐变 / 遮罩模糊 / 焦点环 / 浮层材质等）。其中 **6 个**由覆盖层作为辅助 token 显式接管（`--dsw-gradient-onboarding-violet/blue/cyan-stops`、`--dsw-linear-gradient-think`、`--dsw-linear-think-select`、`--dsw-menu-surface-fill`）；其余 **212 个**按 design §4 的「明确不覆盖」清单保留 DSH 原生值：
 
-- `--dsw-corner-*`：1 个
+- `--dsw-corner-*`：2 个
 - `--dsw-elevation-*`：5 个
 - `--dsw-focus-*`：2 个
 - `--dsw-font-*`：182 个

@@ -47,7 +47,7 @@ const ROW_ONGOING_TEXT_FLOOR = Object.freeze({ 'light-soft': 4.1 })
 /** All role keys of one variant, in the contract's order. */
 const ROLE_KEYS = [
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'emphasis', 'inlineCode', 'linkInternal', 'faint',
+  'emphasis', 'inlineCode', 'linkInternal', 'linkExternal', 'faint',
   'marker', 'quote', 'hr', 'tableHandle', 'check',
   'band', 'zebra', 'tableHover', 'quoteBg',
   'rowWarn', 'rowWarnHover', 'rowDone', 'rowDoneHover', 'rowOngoing', 'rowOngoingHover',
@@ -69,12 +69,12 @@ const ROLE_KEYS = [
  * moved from aqua to the theme green on 2026-11-15 (§43).
  */
 const EXPECTED_ROLES = {
-  'dark-hard': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#569D79', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#39423e', zebra: '#2f3738', tableHover: '#343d3b', quoteBg: '#313a39', rowWarn: '#b19a6b', rowWarnHover: '#b89f6e', rowDone: '#384B55', rowDoneHover: '#40575e', rowOngoing: '#3C4841', rowOngoingHover: '#4a5749', dotWarn: '#E69875', dotDone: '#7FBBB3' },
-  'dark-medium': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#5b9f7b', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#3e4845', zebra: '#343d3f', tableHover: '#394342', quoteBg: '#374041', rowWarn: '#b39c6d', rowWarnHover: '#b9a170', rowDone: '#3A515D', rowDoneHover: '#3f575f', rowOngoing: '#425047', rowOngoingHover: '#49574b', dotWarn: '#E69875', dotDone: '#7FBBB3' },
-  'dark-soft': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#6ea582', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#434e4c', zebra: '#3a4447', tableHover: '#3f4949', quoteBg: '#3c4748', rowWarn: '#b49d6f', rowWarnHover: '#baa272', rowDone: '#3f5764', rowDoneHover: '#415760', rowOngoing: '#48574e', rowOngoingHover: '#49574f', dotWarn: '#E69875', dotDone: '#7FBBB3' },
-  'light-hard': { h1: '#F85552', h2: '#d87934', h3: '#b18d28', h4: '#889b0d', h5: '#3d90bd', h6: '#c369ab', emphasis: '#c369ab', inlineCode: '#3A94C5', linkInternal: '#579478', faint: '#909b92', marker: '#889b0d', tableHandle: '#569D79', check: '#7e9024', band: '#efeece', zebra: '#f8f6e1', tableHover: '#f4f2d7', quoteBg: '#f6f4dc', rowWarn: '#fbeac0', rowWarnHover: '#f9e6b5', rowDone: '#dcece9', rowDoneHover: '#dceae8', rowOngoing: '#e8ecc1', rowOngoingHover: '#e7eabf', dotWarn: '#d07838', dotDone: '#3A94C5' },
-  'light-medium': { h1: '#F85552', h2: '#d07838', h3: '#ac8b2c', h4: '#849715', h5: '#3f8db8', h6: '#bc69a7', emphasis: '#bc69a7', inlineCode: '#3c91c0', linkInternal: '#589077', faint: '#909b92', marker: '#849715', tableHandle: '#569D79', check: '#7b8d2a', band: '#edeac3', zebra: '#f6f1d5', tableHover: '#f2eecc', quoteBg: '#f4efd1', rowWarn: '#f8e6bb', rowWarnHover: '#f8e6b9', rowDone: '#ddeae6', rowDoneHover: '#e0e9e2', rowOngoing: '#e7eabf', rowOngoingHover: '#eaeac1', dotWarn: '#c7773d', dotDone: '#3b93c3' },
-  'light-soft': { h1: '#e45856', h2: '#bc7642', h3: '#9c843a', h4: '#7d8f25', h5: '#408cb6', h6: '#b969a5', emphasis: '#b969a5', inlineCode: '#3A94C5', linkInternal: '#588f77', faint: '#909b92', marker: '#7d8f25', tableHandle: '#569D79', check: '#7a8c2c', band: '#efe7cb', zebra: '#efe7cb', tableHover: '#efe7cb', quoteBg: '#efe7cb', rowWarn: '#f0dfb5', rowWarnHover: '#efdcad', rowDone: '#d4e7f2', rowDoneHover: '#cee4f1', rowOngoing: '#dee4b5', rowOngoingHover: '#dde3b3', dotWarn: '#b67545', dotDone: '#408cb6' }
+  'dark-hard': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#569D79', linkExternal: '#7FBBB3', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#39423e', zebra: '#2f3738', tableHover: '#343d3b', quoteBg: '#313a39', rowWarn: '#b19a6b', rowWarnHover: '#b89f6e', rowDone: '#384B55', rowDoneHover: '#40575e', rowOngoing: '#3C4841', rowOngoingHover: '#4a5749', dotWarn: '#E69875', dotDone: '#7FBBB3' },
+  'dark-medium': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#5b9f7b', linkExternal: '#7FBBB3', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#3e4845', zebra: '#343d3f', tableHover: '#394342', quoteBg: '#374041', rowWarn: '#b39c6d', rowWarnHover: '#b9a170', rowDone: '#3A515D', rowDoneHover: '#3f575f', rowOngoing: '#425047', rowOngoingHover: '#49574b', dotWarn: '#E69875', dotDone: '#7FBBB3' },
+  'dark-soft': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#6ea582', linkExternal: '#7FBBB3', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#434e4c', zebra: '#3a4447', tableHover: '#3f4949', quoteBg: '#3c4748', rowWarn: '#b49d6f', rowWarnHover: '#baa272', rowDone: '#3f5764', rowDoneHover: '#415760', rowOngoing: '#48574e', rowOngoingHover: '#49574f', dotWarn: '#E69875', dotDone: '#7FBBB3' },
+  'light-hard': { h1: '#F85552', h2: '#d87934', h3: '#b18d28', h4: '#889b0d', h5: '#3d90bd', h6: '#c369ab', emphasis: '#c369ab', inlineCode: '#3A94C5', linkInternal: '#579478', linkExternal: '#3d90bd', faint: '#909b92', marker: '#889b0d', tableHandle: '#569D79', check: '#7e9024', band: '#efeece', zebra: '#f8f6e1', tableHover: '#f4f2d7', quoteBg: '#f6f4dc', rowWarn: '#fbeac0', rowWarnHover: '#f9e6b5', rowDone: '#dcece9', rowDoneHover: '#dceae8', rowOngoing: '#e8ecc1', rowOngoingHover: '#e7eabf', dotWarn: '#d07838', dotDone: '#3A94C5' },
+  'light-medium': { h1: '#F85552', h2: '#d07838', h3: '#ac8b2c', h4: '#849715', h5: '#3f8db8', h6: '#bc69a7', emphasis: '#bc69a7', inlineCode: '#3c91c0', linkInternal: '#589077', linkExternal: '#3f8db8', faint: '#909b92', marker: '#849715', tableHandle: '#569D79', check: '#7b8d2a', band: '#edeac3', zebra: '#f6f1d5', tableHover: '#f2eecc', quoteBg: '#f4efd1', rowWarn: '#f8e6bb', rowWarnHover: '#f8e6b9', rowDone: '#ddeae6', rowDoneHover: '#e0e9e2', rowOngoing: '#e7eabf', rowOngoingHover: '#eaeac1', dotWarn: '#c7773d', dotDone: '#3b93c3' },
+  'light-soft': { h1: '#e45856', h2: '#bc7642', h3: '#9c843a', h4: '#7d8f25', h5: '#408cb6', h6: '#b969a5', emphasis: '#b969a5', inlineCode: '#3A94C5', linkInternal: '#588f77', linkExternal: '#408cb6', faint: '#909b92', marker: '#7d8f25', tableHandle: '#569D79', check: '#7a8c2c', band: '#efe7cb', zebra: '#efe7cb', tableHover: '#efe7cb', quoteBg: '#efe7cb', rowWarn: '#f0dfb5', rowWarnHover: '#efdcad', rowDone: '#d4e7f2', rowDoneHover: '#cee4f1', rowOngoing: '#dee4b5', rowOngoingHover: '#dde3b3', dotWarn: '#b67545', dotDone: '#408cb6' }
 }
 
 /** Role key → CSS custom property name (camelCase → kebab-case). */
@@ -103,8 +103,10 @@ const EXPECTED_RULES = [
   [`${MARKDOWN_SCOPE} del`, 'color', '--everforest-color-faint'],
   [`${MARKDOWN_SCOPE} :not(pre) > code`, 'color', '--everforest-color-inline-code'],
   [`${MARKDOWN_SCOPE} [class*="fileLink"]`, 'color', '--everforest-color-link-internal'],
+  [`${MARKDOWN_SCOPE} a:not([class*="fileLink"])`, 'color', '--everforest-color-link-external'],
   [`${MARKDOWN_SCOPE} li::marker`, 'color', '--everforest-color-marker'],
   [`${MARKDOWN_SCOPE} blockquote`, 'border-left-color', '--everforest-color-quote'],
+  [`${MARKDOWN_SCOPE} blockquote::before`, 'background-color', '--everforest-color-quote'],
   [`${MARKDOWN_SCOPE} blockquote`, 'background-color', '--everforest-color-quote-bg'],
   [`${MARKDOWN_SCOPE} hr`, 'background-color', '--everforest-color-hr'],
   [`${MARKDOWN_SCOPE} thead th`, 'background-color', '--everforest-color-band'],
@@ -336,7 +338,7 @@ test('colorModeRoles keeps accent text >= 3:1 on every markdown surface', () => 
     const { bg, inlineChip } = surfacesOf(variant)
     const variantRoles = roles[variant]
     const surfaces = [bg, variantRoles.band, variantRoles.zebra, variantRoles.tableHover, variantRoles.quoteBg]
-    for (const role of ['h5', 'h6', 'emphasis', 'linkInternal']) {
+    for (const role of ['h5', 'h6', 'emphasis', 'linkInternal', 'linkExternal']) {
       for (const surface of surfaces) {
         const ratio = contrastRatio(variantRoles[role], surface)
         assert.ok(ratio >= 3, `${variant}.${role} on ${surface} = ${ratio.toFixed(2)} < 3`)

@@ -13,14 +13,14 @@
 // Coverage (docs/design.md §4, 2026-10-18 audit; inventory: docs/reference/token-inventory.json)
 // ---------------------------------------------------------------------------
 //   82 `--dsw-static-*` colour tokens   (derived: luminance-anchored ramp interpolation)
-//  130 `--dsw-alias-*` colour tokens    (explicit role mapping, see ALIAS_TOKENS)
+//  131 `--dsw-alias-*` colour tokens    (explicit role mapping, see ALIAS_TOKENS)
 //   11 `--dsw-specific-*` colour tokens (explicit role mapping)
 //   11 `--shiki-*` tokens               (explicit; shiki.css light values on :root and
 //                                        --shiki-foreground/background reference body-level
 //                                        aliases, so alias inheritance cannot be relied on)
-//   = 234 explicitly covered colour tokens (DSH 0.3.0-rc.1; 231 through 0.2.2-rc.5)
+//   = 235 explicitly covered colour tokens (DSH 0.4.1-alpha.1; 234 through 0.3.0-rc.1)
 //   + 13 contract tokens that resolve through the rewritten static / alias layer
-//     instead of being emitted again (`INHERITED_TOKEN_NAMES`) = 247 in total
+//     instead of being emitted again (`INHERITED_TOKEN_NAMES`) = 248 in total
 //   + 6 auxiliary tokens (menu material, think gradients, onboarding gradient stops)
 //
 // Not covered (kept at DSH native values; see TOKEN_COVERAGE.uncovered):
@@ -57,7 +57,7 @@
 //    foreground = bg0, tooltip = inverted surface / toast = scheme card,
 //    illustration artwork = neutral luminance anchors, JSON tree = the same
 //    syntax roles as shiki, ...).
-//    234 tokens are explicit; the remaining 13 contract tokens are inherited by
+//    235 tokens are explicit; the remaining 13 contract tokens are inherited by
 //    design (`INHERITED_TOKEN_NAMES`) because their only declaration is a
 //    reference to a static / alias token this layer already rewrites — except
 //    `--dsw-alias-label-on-color`, DSH's literal "white ink on saturated fills"
@@ -923,6 +923,11 @@ const ALIAS_TOKENS = {
   // not Enchanted's foreground `--code-inline`; map to the `bg_blue` chip surface
   // so the inherited primary ink stays readable (docs/design.md §4 correction).
   '--dsw-alias-markdown-inline-code': (p) => inlineCodeSurface(p),
+  // DSH 0.4.1: the blockquote bar moved from `blockquote { border-left }` to
+  // `blockquote::before { background: var(--dsw-alias-markdown-quote-bar) }`.
+  // Everforest paints it with the palette's text green; color-mode overrides
+  // the markdown bar with its guarded `quote` role.
+  '--dsw-alias-markdown-quote-bar': (p) => p.fg.green,
   '--dsw-alias-markdown-placeholder': (p) => surface(p, 2),
   '--dsw-alias-markdown-tag': (p) => surface(p, 3),
 
@@ -1054,7 +1059,7 @@ const SHIKI_TOKENS = {
 }
 
 /**
- * Six auxiliary tokens that are not part of the 247-token colour contract but are
+ * Six auxiliary tokens that are not part of the 248-token colour contract but are
  * explicitly required by docs/design.md §4 (menu material, think gradients,
  * onboarding gradient stops). They are emitted with the same overlay.
  * @type {Record<string, (p: object) => string>}
@@ -1128,15 +1133,15 @@ const TOKEN_ENTRIES = [
 ]
 
 /**
- * The six auxiliary tokens emitted on top of the 247-token colour contract
+ * The six auxiliary tokens emitted on top of the 248-token colour contract
  * (docs/design.md §4 explicitly requires menu material, think gradients and the
- * onboarding gradient stops; they are not part of the 234 colour + 11 shiki count).
+ * onboarding gradient stops; they are not part of the 235 colour + 11 shiki count).
  * @type {string[]}
  */
 export const AUXILIARY_TOKEN_NAMES = Object.freeze(Object.keys(AUXILIARY_TOKENS).sort())
 
 /**
- * Colour tokens of the 0.3.0-rc.1 contract that this layer deliberately does not
+ * Colour tokens of the 0.4.1-alpha.1 contract that this layer deliberately does not
  * emit: each one is declared by DSH as a reference to a static token (or another
  * alias) that the overlay already rewrites, so the resolved value is the palette
  * colour by construction. Listing them keeps the inventory test honest — if DSH
@@ -1192,7 +1197,7 @@ const COVERED_NAMES = TOKEN_ENTRIES.map(([name]) => name).sort()
  *
  * This bridge defines the guessed names with the value of the closest real
  * token. It is deliberately NOT part of `tokensFor`/`TOKEN_COVERAGE.covered`:
- * the official 247-token contract stays untouched, and the aliases are layered
+ * the official 248-token contract stays untouched, and the aliases are layered
  * on only where the override layer is built (the Client entry), so the bridge
  * can be removed in one place once upstream plugin fixes land.
  *
@@ -1328,7 +1333,7 @@ export function tokensFor (state = DEFAULT_STATE) {
 
 /**
  * Token coverage bookkeeping for docs / startup diagnostics.
- * - `covered`: every CSS variable emitted by `tokensFor` (234 colour + 6 auxiliary)
+ * - `covered`: every CSS variable emitted by `tokensFor` (235 colour + 6 auxiliary)
  * - `uncovered`: native DSH tokens this layer intentionally leaves alone
  *
  * The third-party compatibility aliases (`compatAliasesFor`) are layered on by
@@ -1382,4 +1387,3 @@ export const SELF_CHECK_TOKENS = Object.freeze([
   '--dsw-mask-blur',
   '--dsw-elevation-stroke-color'
 ])
-

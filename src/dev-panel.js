@@ -102,6 +102,7 @@ export const DEV_PANEL_STYLES = `
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-brand-primary);
 }
 .everforest-dev-title {
@@ -270,6 +271,7 @@ export const DEV_PANEL_STYLES = `
   padding: 0;
   border: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, .45));
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-bg-layer-2, #ffffff));
   color: var(--dsw-alias-label-primary);
   box-shadow: 0 6px 20px rgba(0, 0, 0, .28);

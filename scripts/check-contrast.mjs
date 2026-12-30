@@ -701,7 +701,7 @@ for (const variant of states) {
 const LEGAL_ROLE_COLOR = /^#[0-9a-f]{6}$/i
 /** Role keys of each gate, in report order. */
 const COLOR_MODE_HEADING_KEYS = ['h1', 'h2', 'h3', 'h4']
-const COLOR_MODE_ACCENT_TEXT_KEYS = ['h5', 'h6', 'emphasis', 'linkInternal']
+const COLOR_MODE_ACCENT_TEXT_KEYS = ['h5', 'h6', 'emphasis', 'linkInternal', 'linkExternal']
 const COLOR_MODE_DECORATION_KEYS = ['marker', 'quote', 'hr', 'check']
 const COLOR_MODE_SURFACE_KEYS = ['band', 'zebra', 'tableHover', 'quoteBg']
 const COLOR_MODE_ROW_KEYS = ['rowWarn', 'rowWarnHover', 'rowDone', 'rowDoneHover', 'rowOngoing', 'rowOngoingHover']
@@ -723,6 +723,7 @@ const COLOR_MODE_ROLE_LABELS = [
   ['emphasis', 'emphasis（strong+em）'],
   ['inlineCode', 'inline-code 文字'],
   ['linkInternal', '内部文件链接'],
+  ['linkExternal', '外部链接'],
   ['faint', 'faint（删除线/已完成任务）'],
   ['marker', 'marker'],
   ['quote', 'quote'],
@@ -779,6 +780,7 @@ const COLOR_MODE_CHECKS = [
   ['h6 / markdown 表面（取最弱）', 'h6', COLOR_MODE_DECORATION_MIN],
   ['emphasis / markdown 表面（取最弱）', 'emphasis', COLOR_MODE_DECORATION_MIN],
   ['link-internal / markdown 表面（取最弱）', 'linkInternal', COLOR_MODE_DECORATION_MIN],
+  ['link-external / markdown 表面（取最弱）', 'linkExternal', COLOR_MODE_DECORATION_MIN],
   ['inline-code / inline-code 底色', 'inlineCode', COLOR_MODE_DECORATION_MIN],
   ['marker / bg-base', 'marker', COLOR_MODE_DECORATION_MIN],
   ['quote / bg-base', 'quote', COLOR_MODE_DECORATION_MIN],
@@ -836,6 +838,7 @@ for (const variant of states) {
       h6: minContrastOn(roles.h6, textSurfaces),
       emphasis: minContrastOn(roles.emphasis, textSurfaces),
       linkInternal: minContrastOn(roles.linkInternal, textSurfaces),
+      linkExternal: minContrastOn(roles.linkExternal, textSurfaces),
       inlineCode: contrastRatio(roles.inlineCode, inlineCodeSurface),
       marker: contrastRatio(roles.marker, bg),
       quote: contrastRatio(roles.quote, bg),

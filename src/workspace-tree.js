@@ -670,6 +670,7 @@ export function workspaceTreeStyles () {
     ['width', '7px'],
     ['height', '7px'],
     ['border-radius', '9999px'],
+    ['corner-shape', 'round'],
     ['background-color', 'var(--everforest-wt-row-dot)'],
   ]))
   rules.push(cssRule(`${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before`, [
@@ -728,6 +729,7 @@ export function workspaceTreeStyles () {
     ['box-sizing', 'border-box'],
     ['padding', '3.5px 7px'],
     ['border-radius', '9999px'],
+    ['corner-shape', 'round'],
     ['border', '1px solid var(--everforest-wt-island-border)'],
     ['background-color', 'var(--everforest-wt-island-surface)'],
     ['color', 'var(--everforest-wt-island-ink)'],
@@ -755,10 +757,11 @@ export function workspaceTreeStyles () {
     rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}="${status}"]::before`), [
       ['content', '""'],
       ['flex', 'none'],
-      ['display', 'inline-block'],
+        ['display', 'inline-block'],
       ['width', '6.5px'],
       ['height', '6.5px'],
       ['border-radius', '9999px'],
+      ['corner-shape', 'round'],
       ['background-color', `var(--everforest-wt-island-${status})`],
     ]))
   }

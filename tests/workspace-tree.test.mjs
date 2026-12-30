@@ -397,6 +397,8 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(css.includes('color: var(--everforest-wt-island-ink);'), 'the numbers use the tray ink')
   assert.ok(css.includes('border: 1px solid var(--everforest-wt-island-border);'))
   assert.ok(css.includes('padding: 3.5px 7px;'))
+  // collapsed dot + tray + one chip dot per status rule (warning / ongoing / done)
+  assert.equal((css.match(/corner-shape: round;/g) ?? []).length, 5, 'the collapsed dot, the tray and the chip dots opt out of the global superellipse')
   assert.ok(css.includes('font-size: 11.5px;'))
   assert.ok(css.includes('box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);'))
   assert.ok(css.includes('pointer-events: none;'))

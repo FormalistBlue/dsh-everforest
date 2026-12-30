@@ -11,6 +11,23 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Changed
+
+- 适配 DSH 0.4.1 的引用条与外链配色
+- 胶囊与圆点恢复为圆润形状
+
+---
+
+**English**
+
+### Changed
+
+- Quote bars and external link colours follow DSH 0.4.1
+- Pills and dots are round again
+
+
 ## [1.7.8] - 2026-12-29
 
 **中文**

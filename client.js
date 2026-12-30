@@ -737,6 +737,8 @@ const ALIAS_TOKENS = {
   '--dsw-alias-markdown-code-segment-unselected': (p) => codeSurface(p),
 
   '--dsw-alias-markdown-inline-code': (p) => inlineCodeSurface(p),
+
+  '--dsw-alias-markdown-quote-bar': (p) => p.fg.green,
   '--dsw-alias-markdown-placeholder': (p) => surface(p, 2),
   '--dsw-alias-markdown-tag': (p) => surface(p, 3),
 
@@ -1238,6 +1240,8 @@ function buildColorModeRoles () {
       emphasis: guardTo(fg.purple, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       inlineCode: guardTo(fg.blue, [inlineCodeSurface], ACCENT_TEXT_CONTRAST, ink),
       linkInternal: guardTo(fg.headerAqua, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
+
+      linkExternal: guardTo(fg.blue, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       faint: labelTertiary,
 
       marker,
@@ -1316,8 +1320,12 @@ const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} del`, 'color', 'faint'],
   [`${MARKDOWN_SCOPE} :not(pre) > code`, 'color', 'inlineCode'],
   [`${MARKDOWN_SCOPE} [class*="fileLink"]`, 'color', 'linkInternal'],
+
+  [`${MARKDOWN_SCOPE} a:not([class*="fileLink"])`, 'color', 'linkExternal'],
   [`${MARKDOWN_SCOPE} li::marker`, 'color', 'marker'],
   [`${MARKDOWN_SCOPE} blockquote`, 'border-left-color', 'quote'],
+
+  [`${MARKDOWN_SCOPE} blockquote::before`, 'background-color', 'quote'],
   [`${MARKDOWN_SCOPE} blockquote`, 'background-color', 'quoteBg'],
   [`${MARKDOWN_SCOPE} hr`, 'background-color', 'hr'],
   [`${MARKDOWN_SCOPE} thead th`, 'background-color', 'band'],
@@ -3383,6 +3391,7 @@ function workspaceTreeStyles () {
     ['width', '7px'],
     ['height', '7px'],
     ['border-radius', '9999px'],
+    ['corner-shape', 'round'],
     ['background-color', 'var(--everforest-wt-row-dot)'],
   ]))
   rules.push(cssRule(`${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before`, [
@@ -3430,6 +3439,7 @@ function workspaceTreeStyles () {
     ['box-sizing', 'border-box'],
     ['padding', '3.5px 7px'],
     ['border-radius', '9999px'],
+    ['corner-shape', 'round'],
     ['border', '1px solid var(--everforest-wt-island-border)'],
     ['background-color', 'var(--everforest-wt-island-surface)'],
     ['color', 'var(--everforest-wt-island-ink)'],
@@ -3457,10 +3467,11 @@ function workspaceTreeStyles () {
     rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}="${status}"]::before`), [
       ['content', '""'],
       ['flex', 'none'],
-      ['display', 'inline-block'],
+        ['display', 'inline-block'],
       ['width', '6.5px'],
       ['height', '6.5px'],
       ['border-radius', '9999px'],
+      ['corner-shape', 'round'],
       ['background-color', `var(--everforest-wt-island-${status})`],
     ]))
   }
@@ -3925,6 +3936,7 @@ function turnRailBaseRules () {
   width: ${TURN_RAIL_BAR_WIDTH}px;
   height: ${TURN_RAIL_BAR_HEIGHT}px;
   border-radius: ${TURN_RAIL_BAR_RADIUS}px;
+  corner-shape: round;
   transform-origin: 100% 50%;
   transform: ${CENTER} scaleX(${TURN_RAIL_REST_SCALE});
   ${transition}
@@ -4813,6 +4825,7 @@ function chatBubbleStyles () {
       ['margin-bottom', '3px'],
       ['padding', '2px 8px'],
       ['border-radius', '999px'],
+      ['corner-shape', 'round'],
       ['background-color', `var(${CARD_PILL_BG_VAR})`],
       ['color', `var(${CARD_PILL_INK_VAR})`],
       ['font-size', '11.5px'],
@@ -4825,6 +4838,7 @@ function chatBubbleStyles () {
       ['width', '4px'],
       ['height', '4px'],
       ['border-radius', '999px'],
+      ['corner-shape', 'round'],
       ['background-color', 'currentColor'],
       ['flex', 'none'],
     ]),
@@ -4854,6 +4868,7 @@ function chatBubbleStyles () {
       ['height', '17px'],
       ['margin-top', '2px'],
       ['border-radius', '999px'],
+      ['corner-shape', 'round'],
       ['background-color', `var(${CARD_CHECK_BG_VAR})`],
       ['color', `var(${CARD_CHECK_INK_VAR})`],
       ['font-size', '10px'],
@@ -5391,6 +5406,7 @@ const SETTINGS_STYLES = `
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-brand-primary);
 }
 .everforest-current {

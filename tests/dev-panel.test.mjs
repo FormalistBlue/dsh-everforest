@@ -360,6 +360,7 @@ test('malformed or foreign persisted payloads fall back to the default spot', ()
 test('the stylesheet is self-contained and scoped to the panel', () => {
   assert.match(DEV_PANEL_STYLES, /\.everforest-dev\s*\{/)
   assert.match(DEV_PANEL_STYLES, /pointer-events:\s*auto/)
+  assert.equal((DEV_PANEL_STYLES.match(/corner-shape: round;/g) ?? []).length, 2, 'the status dot and the FAB opt out of the global superellipse')
   // No global element selector: every rule is scoped under a panel class.
   for (const selector of DEV_PANEL_STYLES.split('\n').filter((line) => line.includes('{'))) {
     assert.ok(selector.trim().startsWith('.everforest-dev'), `unscoped rule: ${selector}`)

@@ -33,12 +33,12 @@ function isLegalColor (value) {
 }
 
 test('token inventory on disk matches the docs/design.md §4 counting convention', () => {
-  assert.deepEqual(inventory.counts, { static: 82, alias: 141, specific: 13, shiki: 11, total: 247 })
-  assert.equal(inventory.tokens.length, 247)
+  assert.deepEqual(inventory.counts, { static: 82, alias: 142, specific: 13, shiki: 11, total: 248 })
+  assert.equal(inventory.tokens.length, 248)
   assert.equal(inventory.generatedBy, 'scripts/extract-theme-tokens.mjs')
   assert.equal(inventory.sheets.length, 8)
-  assert.equal(inventoryNames.length, 247)
-  assert.equal(new Set(inventoryNames).size, 247)
+  assert.equal(inventoryNames.length, 248)
+  assert.equal(new Set(inventoryNames).size, 248)
   for (const category of Object.keys(inventoryCategories)) {
     assert.ok(['static', 'alias', 'specific', 'shiki'].includes(category), category)
   }
@@ -65,8 +65,8 @@ test('tokensFor emits every explicitly covered colour token with light and dark 
     assert.ok(!pair.light.includes('var('), `${name} light must be explicit`)
     assert.ok(!pair.dark.includes('var('), `${name} dark must be explicit`)
   }
-  // 234 colour tokens + the 6 auxiliary gradients.
-  assert.equal(Object.keys(overlay).length, 240)
+  // 235 colour tokens + the 6 auxiliary gradients.
+  assert.equal(Object.keys(overlay).length, 241)
 })
 
 test('the inherited list is exactly what the overlay leaves to the static layer', () => {
@@ -95,14 +95,14 @@ test('the inherited list is exactly what the overlay leaves to the static layer'
 test('TOKEN_COVERAGE is consistent with tokensFor', () => {
   const overlay = tokensFor(DEFAULT_STATE)
   assert.deepEqual([...TOKEN_COVERAGE.covered].sort(), Object.keys(overlay).sort())
-  assert.equal(TOKEN_COVERAGE.covered.length, 240) // 234 colour + 6 auxiliary
+  assert.equal(TOKEN_COVERAGE.covered.length, 241) // 235 colour + 6 auxiliary
   const covered = new Set(TOKEN_COVERAGE.covered)
   const inherited = new Set(INHERITED_TOKEN_NAMES)
   for (const name of inventoryNames) {
     if (inherited.has(name)) continue
     assert.ok(covered.has(name), name)
   }
-  // Auxiliary tokens required by design §4 but outside the 247-token contract.
+  // Auxiliary tokens required by design §4 but outside the 248-token contract.
   assert.deepEqual([...AUXILIARY_TOKEN_NAMES], [
     '--dsw-gradient-onboarding-blue-stops',
     '--dsw-gradient-onboarding-cyan-stops',
@@ -122,7 +122,7 @@ test('compat aliases fill guessed third-party token names without touching the o
   const covered = new Set(TOKEN_COVERAGE.covered)
 
   // Every alias is a guessed name, never an official token and never counted
-  // as Everforest coverage; deleting the bridge cannot change the 247-token
+  // as Everforest coverage; deleting the bridge cannot change the 248-token
   // contract or the boot palette.
   assert.deepEqual([...COMPAT_ALIAS_NAMES], Object.keys(aliases).sort())
   for (const [name, pair] of Object.entries(aliases)) {
@@ -751,6 +751,24 @@ test('0.3.0-rc.1 appearance and presentation-stage tokens follow the theme', () 
       // headroom in the light schemes without dropping the label below AA).
       const cue = contrastRatio(value('--dsw-alias-appearance-selected-border'), value('--dsw-alias-appearance-selected-fill'))
       assert.ok(cue >= 1.5, `${scheme}-${strength}: appearance selection border vs fill = ${cue.toFixed(2)} < 1.5`)
+    }
+  }
+})
+
+test('0.4.1-alpha.1 markdown quote bar token takes the theme green', () => {
+  // docs/design.md §4 (2026-12-30 correction): DSH 0.4.1 paints the blockquote bar
+  // with --dsw-alias-markdown-quote-bar (blockquote::before) instead of border-left;
+  // inheriting its static declaration would leave a pale neutral bar, so the token
+  // is emitted with the palette's text green. color-mode overrides the bar with the
+  // guarded quote role; the token covers compact markdown and older hosts.
+  for (const scheme of ['light', 'dark']) {
+    for (const strength of STRENGTHS) {
+      const overlay = tokensFor({ light: strength, dark: strength })
+      assert.equal(
+        overlay['--dsw-alias-markdown-quote-bar'][scheme],
+        FOREGROUNDS[scheme].green,
+        `${scheme}-${strength}: quote bar token must be the palette green`
+      )
     }
   }
 })

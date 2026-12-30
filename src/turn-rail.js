@@ -135,6 +135,7 @@ function turnRailBaseRules () {
   width: ${TURN_RAIL_BAR_WIDTH}px;
   height: ${TURN_RAIL_BAR_HEIGHT}px;
   border-radius: ${TURN_RAIL_BAR_RADIUS}px;
+  corner-shape: round;
   transform-origin: 100% 50%;
   transform: ${CENTER} scaleX(${TURN_RAIL_REST_SCALE});
   ${transition}

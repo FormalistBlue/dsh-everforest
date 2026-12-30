@@ -188,6 +188,7 @@ export const SETTINGS_STYLES = `
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-brand-primary);
 }
 .everforest-current {

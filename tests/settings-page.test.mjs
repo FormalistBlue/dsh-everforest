@@ -286,6 +286,7 @@ test('every settings-page border uses the same hairline width', () => {
     'the page must declare exactly one border width'
   )
   assert.doesNotMatch(SETTINGS_STYLES, /box-shadow:/, 'selection must not thicken the outline')
+  assert.equal((SETTINGS_STYLES.match(/corner-shape: round;/g) ?? []).length, 1, 'the card mark opts out of the global superellipse')
 })
 
 test('locale dictionaries are complete and mirrored', () => {

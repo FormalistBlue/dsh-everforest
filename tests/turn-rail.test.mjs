@@ -135,6 +135,7 @@ test('the sheet emits scheme variables, six shared rules, keyframes and one redu
   assert.ok(base.includes('width: 22px;'))
   assert.ok(base.includes('height: 3px;'))
   assert.ok(base.includes('border-radius: 999px;'))
+  assert.ok(base.includes('corner-shape: round;'))
   assert.ok(base.includes('scaleX(0.64)'))
   assert.ok(base.includes('transition: transform 240ms cubic-bezier(.22, 1, .36, 1)'))
 
