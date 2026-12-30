@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { colorModeRoles } from '../src/color-mode.js'
 import { contrastRatio, labLightness } from '../src/color.js'
-import { DEFAULT_STATE, VARIANT_NAMES } from '../src/palette.js'
+import { DEFAULT_STATE, VARIANT_NAMES, resolvePalette } from '../src/palette.js'
 import {
   RUNNING_SESSION_ROW,
   RUNNING_TITLE_DARK_BAND_CONTRAST,
@@ -27,11 +27,14 @@ import {
   WORKSPACE_TREE_ROW,
   WORKSPACE_TREE_SCOPE,
   WORKSPACE_TREE_STORAGE_PREFIX,
+  WORKSPACE_CURRENT_WARNING_CONTRAST,
   aggregateWorkspaceStatuses,
+  currentWorkspacePath,
   installWorkspaceTreeStatus,
   isWorkspaceFlatMode,
   isWorkspaceTreeMode,
   markWorkspaceStatusRows,
+  markWorkspaceCurrentRows,
   owningParentPath,
   parentWorkspaceMap,
   readWorkspaceGroupBy,
@@ -41,6 +44,7 @@ import {
   workspaceTreeRoles,
   workspaceTreeStyles,
 } from '../src/workspace-tree.js'
+import { WORKSPACE_CURRENT_ATTR } from '../src/workspace-labels.js'
 
 /** Minimal localStorage double. */
 function fakeStorage (initial = {}) {
@@ -646,6 +650,141 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   assert.equal(row.children.length, 0, 'disposing removes the injected chips')
   assert.equal(cleared.length, 1)
   assert.equal(listeners.size, 0)
+})
+
+test('currentWorkspacePath marks the open Session\'s Workspace and its ancestors in tree mode only', () => {
+  const input = fixture()
+  input.sessions.byId['s-g-run'].retainedBy = { mainView: 1 }
+  const tree = currentWorkspacePath(input)
+  assert.deepEqual([...tree.entries()].sort(), [['api', 'ancestor'], ['root', 'ancestor'], ['v2', 'self']].sort())
+  const flat = currentWorkspacePath(input, { nested: false })
+  assert.deepEqual([...flat.entries()], [['v2', 'self']], 'the flat Workspace grouping has no ancestors')
+
+  input.sessions.byId['s-g-run'].retainedBy = { mainView: 0 }
+  input.sessions.byId['s-child'] = { origin: 'subagent', parentId: 's-g-run', retainedBy: { mainView: 1 } }
+  assert.deepEqual([...currentWorkspacePath(input).entries()].sort(), [['api', 'ancestor'], ['root', 'ancestor'], ['v2', 'self']].sort(), 'a subagent / side Session follows its ordinary parent lineage')
+
+  input.sessions.byId['s-child'].retainedBy = { mainView: 0 }
+  assert.equal(currentWorkspacePath(input).size, 0, 'no current Session leaves every row unmarked')
+  input.sessions.byId['s-stray-run'].retainedBy = { mainView: 1 }
+  assert.equal(currentWorkspacePath(input).size, 0, 'a Session outside every Workspace has no Workspace row')
+  assert.equal(currentWorkspacePath({ workspaces: null, sessions: null }).size, 0)
+})
+
+test('currentWorkspacePath returns only the owning Workspace for a root Workspace and tolerates cycles', () => {
+  const workspaces = [
+    { workspaceId: 'root', path: 'C:\\work\\repo', sessionIds: ['s-root'] },
+    { workspaceId: 'a', path: 'C:\\work\\repo\\a', sessionIds: ['s-a'] },
+    { workspaceId: 'b', path: 'C:\\work\\repo\\a\\b', sessionIds: ['s-b'] },
+  ]
+  const sessions = { byId: { 's-root': { origin: 'main', retainedBy: { mainView: 1 } } } }
+  assert.deepEqual([...currentWorkspacePath({ workspaces, sessions }).entries()], [['root', 'self']])
+  const loop = { byId: { 's-loop': { origin: 'side', parentId: 's-loop', retainedBy: { mainView: 1 } } } }
+  assert.equal(currentWorkspacePath({ workspaces, sessions: loop }).size, 0, 'a lineage cycle stops without spinning')
+})
+
+test('markWorkspaceCurrentRows writes self / ancestor markers and clears stale ones', () => {
+  const rows = ['root', 'api', 'v2', 'other', ''].map((key) => fakeWorkspaceRow(key))
+  const doc = fakeDocument(rows)
+  const input = fixture()
+  input.sessions.byId['s-g-run'].retainedBy = { mainView: 1 }
+  markWorkspaceCurrentRows(doc, currentWorkspacePath(input))
+  assert.equal(rows[0].getAttribute(WORKSPACE_CURRENT_ATTR), 'ancestor')
+  assert.equal(rows[1].getAttribute(WORKSPACE_CURRENT_ATTR), 'ancestor')
+  assert.equal(rows[2].getAttribute(WORKSPACE_CURRENT_ATTR), 'self')
+  assert.equal(rows[3].getAttribute(WORKSPACE_CURRENT_ATTR), null)
+  assert.equal(rows[4].getAttribute(WORKSPACE_CURRENT_ATTR), null, 'the ungrouped bucket is never on the current path')
+  markWorkspaceCurrentRows(doc, currentWorkspacePath(input, { nested: false }))
+  assert.equal(rows[0].getAttribute(WORKSPACE_CURRENT_ATTR), null)
+  assert.equal(rows[1].getAttribute(WORKSPACE_CURRENT_ATTR), null)
+  assert.equal(rows[2].getAttribute(WORKSPACE_CURRENT_ATTR), 'self')
+  markWorkspaceCurrentRows(doc, new Map())
+  for (const row of rows) assert.equal(row.getAttribute(WORKSPACE_CURRENT_ATTR), null)
+})
+
+test('workspaceTreeRoles guard the dark folded-warning current-path ink; light keeps the text green', () => {
+  const roles = workspaceTreeRoles()
+  const base = colorModeRoles()
+  assert.equal(WORKSPACE_CURRENT_WARNING_CONTRAST, 4.5)
+  for (const variant of VARIANT_NAMES) {
+    const [scheme, strength] = variant.split('-')
+    const palette = resolvePalette({ ...DEFAULT_STATE, [scheme]: strength })[scheme]
+    const ink = roles[variant].currentWarning
+    assert.match(ink, /^#[0-9a-f]{6}$/i)
+    if (scheme === 'light') {
+      assert.equal(ink, palette.fg.green, `${variant}: light keeps the palette text green on the folded warning`)
+    } else {
+      assert.notEqual(ink, palette.fg.green, `${variant}: dark warning amber needs a deeper green than the sidebar green`)
+      for (const surface of [base[variant].rowWarn, base[variant].rowWarnHover]) {
+        const ratio = contrastRatio(ink, surface)
+        assert.ok(ratio >= 4.5, `${variant}: current-path deep green on ${surface} = ${ratio.toFixed(2)} < 4.5`)
+      }
+    }
+  }
+})
+
+test('workspaceTreeStyles keeps current-path folder / name out of the folded ink and adds the warning exception', () => {
+  const css = workspaceTreeStyles()
+  const collapsed = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}]`
+  const plainRow = `${collapsed}:not([${WORKSPACE_CURRENT_ATTR}])`
+  assert.ok(css.includes(`${plainRow} > [class*="folder"]`))
+  assert.ok(css.includes(`${plainRow} [class*="projectText"]`))
+  assert.ok(!css.includes(`${collapsed} > [class*="folder"]`), 'the current path must not be swallowed by the folded row ink')
+  const currentWarning = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}="warning"][${WORKSPACE_CURRENT_ATTR}]`
+  assert.ok(css.includes(`${currentWarning} > [class*="folder"]`))
+  assert.ok(css.includes(`${currentWarning} [class*="projectText"]`))
+  assert.ok(css.includes('color: var(--everforest-wt-current-warning-ink);'))
+  assert.equal((css.match(/--everforest-wt-current-warning-ink:/g) ?? []).length, 6, 'one deep-green variable per variant')
+  assert.ok(css.indexOf('color: var(--everforest-wt-row-ink);') < css.indexOf('color: var(--everforest-wt-current-warning-ink);'), 'the warning exception comes after the normal folded ink')
+})
+
+test('installWorkspaceTreeStatus marks the current path in tree / flat mode and clears it on dispose', () => {
+  const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
+  const htmlAttributes = new Map()
+  const rows = ['root', 'api', 'v2', 'web', 'other', ''].map((rowKey) => fakeWorkspaceRow(rowKey))
+  const doc = {
+    documentElement: {
+      lang: 'zh-CN',
+      getAttribute: (name) => htmlAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
+      removeAttribute: (name) => { htmlAttributes.delete(name) },
+    },
+    querySelectorAll: () => rows,
+    createElement: (tag) => fakeElement(tag),
+  }
+  const windowStub = {
+    setInterval: () => 1,
+    clearInterval: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const controller = installWorkspaceTreeStatus({ document: doc, window: windowStub, storage })
+  const input = fixture()
+  input.sessions.byId['s-g-run'].retainedBy = { mainView: 1 }
+  controller.update(input)
+  const byKey = new Map(rows.map((row) => [row.getAttribute('data-row-key').slice('workspace:'.length), row]))
+  assert.equal(byKey.get('root').getAttribute(WORKSPACE_CURRENT_ATTR), 'ancestor')
+  assert.equal(byKey.get('api').getAttribute(WORKSPACE_CURRENT_ATTR), 'ancestor')
+  assert.equal(byKey.get('v2').getAttribute(WORKSPACE_CURRENT_ATTR), 'self')
+  assert.equal(byKey.get('other').getAttribute(WORKSPACE_CURRENT_ATTR), null)
+  assert.equal(byKey.get('').getAttribute(WORKSPACE_CURRENT_ATTR), null)
+
+  storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
+  controller.refresh()
+  assert.equal(byKey.get('root').getAttribute(WORKSPACE_CURRENT_ATTR), null, 'flat mode drops ancestors')
+  assert.equal(byKey.get('api').getAttribute(WORKSPACE_CURRENT_ATTR), null)
+  assert.equal(byKey.get('v2').getAttribute(WORKSPACE_CURRENT_ATTR), 'self', 'flat mode still marks its own Workspace')
+
+  storage.setItem(key, JSON.stringify({ groupBy: 'flat' }))
+  controller.refresh()
+  for (const row of rows) assert.equal(row.getAttribute(WORKSPACE_CURRENT_ATTR), null, 'the single list has no Workspace rows to mark')
+
+  storage.setItem(key, JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }))
+  controller.refresh()
+  assert.equal(byKey.get('v2').getAttribute(WORKSPACE_CURRENT_ATTR), 'self', 'returning to tree mode restores the cached path')
+  controller.dispose()
+  for (const row of rows) assert.equal(row.getAttribute(WORKSPACE_CURRENT_ATTR), null)
 })
 
 function intervalMs (entry) {

@@ -728,12 +728,15 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(navAccentStylesheets[0].textContent.includes('button[aria-current="page"]'))
   assert.ok(navAccentStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
 
-  // The always-on workspace folder-name stylesheet paints every workspace
-  // directory name with the interaction accent (2026-11-08 user request).
+  // The always-on workspace folder-name stylesheet keeps ordinary workspace
+  // names at the neutral 500 weight and paints only the current Session's
+  // workspace path green / 700 (2026-12-30 sidebar adjustment).
   const workspaceLabelStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-labels')
   assert.equal(workspaceLabelStylesheets.length, 1, 'workspace-labels stylesheet was not injected')
   assert.ok(workspaceLabelStylesheets[0].textContent.includes('data-row-key^="workspace:"'))
   assert.ok(workspaceLabelStylesheets[0].textContent.includes('projectText'))
+  assert.ok(workspaceLabelStylesheets[0].textContent.includes('data-everforest-workspace-current'))
+  assert.ok(workspaceLabelStylesheets[0].textContent.includes('font-weight: 700'))
   assert.ok(workspaceLabelStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
 
   // The always-on running-session title stylesheet paints the title of a live
@@ -767,6 +770,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('aria-expanded="false"'))
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-status'))
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-count'))
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-current'))
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
 
   // The always-on chrome accent stylesheet paints the selected dropdown option

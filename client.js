@@ -2811,7 +2811,26 @@ const WORKSPACE_LABEL = `${WORKSPACE_ROW} ${DSH_ANCHORS.projectText}`
 
 const WORKSPACE_ACTIVE_FOLDER = `${WORKSPACE_ROW} ${DSH_ANCHORS.folderActive}`
 
-const WORKSPACE_LABEL_FONT_WEIGHT = 600
+const WORKSPACE_CURRENT_ATTR = 'data-everforest-workspace-current'
+
+const WORKSPACE_CURRENT_ROW = `${WORKSPACE_ROW}[${WORKSPACE_CURRENT_ATTR}]`
+
+const WORKSPACE_CURRENT_LABEL = `${WORKSPACE_CURRENT_ROW} ${DSH_ANCHORS.projectText}`
+
+const WORKSPACE_CURRENT_FOLDER = `${WORKSPACE_CURRENT_ROW} > [class*="folder"]`
+
+const WORKSPACE_CURRENT_FOLDER_COLLAPSED = `${WORKSPACE_CURRENT_ROW}[aria-expanded="false"] > [class*="folder"]`
+
+const WORKSPACE_LABEL_FONT_WEIGHT = 500
+
+const WORKSPACE_CURRENT_FONT_WEIGHT = 700
+
+const WORKSPACE_FOLDER_FILL_PATH = 'M1.50439 3.11059C1.50439 2.55831 1.95211 2.1106 2.50439 2.1106H5.43389C5.67773 2.1106 5.91318 2.19969 6.09593 2.36113L7.71649 3.79265C7.89924 3.95409 8.1347 4.04319 8.3785 4.04319H13.4958C14.0481 4.04319 14.4958 4.4909 14.4958 5.04319V12.8894C14.4958 13.4417 14.0481 13.8894 13.4958 13.8894H2.50439C1.95211 13.8894 1.50439 13.4417 1.50439 12.8894V4.04319V3.11059Z'
+
+function folderFillMask () {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="' + WORKSPACE_FOLDER_FILL_PATH + '"/></svg>'
+  return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")'
+}
 
 const WORKSPACE_LABEL_DARK_RESTING_CONTRAST = 4.5
 
@@ -2834,11 +2853,35 @@ const LABEL_VAR = '--everforest-workspace-label'
 function workspaceLabelStyles () {
   const roles = workspaceLabelRoles()
   const vars = schemeVarBlocks(roles, (color) => [[LABEL_VAR, color]])
+  const mask = folderFillMask()
   return [
     ...vars,
     cssRule(`${CHROME_SCOPE} ${WORKSPACE_LABEL}`, [
-      ['color', `var(${LABEL_VAR})`],
       ['font-weight', WORKSPACE_LABEL_FONT_WEIGHT],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${WORKSPACE_CURRENT_LABEL}`, [
+      ['color', `var(${LABEL_VAR})`],
+      ['font-weight', WORKSPACE_CURRENT_FONT_WEIGHT],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${WORKSPACE_CURRENT_FOLDER}`, [
+      ['color', `var(${LABEL_VAR})`],
+      ['position', 'relative'],
+      ['isolation', 'isolate'],
+    ]),
+    cssRule(`${CHROME_SCOPE} ${WORKSPACE_CURRENT_FOLDER_COLLAPSED}::before`, [
+      ['content', '""'],
+      ['position', 'absolute'],
+      ['z-index', '-1'],
+      ['left', '50%'],
+      ['top', '50%'],
+      ['width', '16px'],
+      ['height', '16px'],
+      ['transform', 'translate(-50%, -50%)'],
+      ['background-color', 'currentColor'],
+      ['opacity', '0.2'],
+      ['-webkit-mask', `${mask} center / contain no-repeat`],
+      ['mask', `${mask} center / contain no-repeat`],
+      ['pointer-events', 'none'],
     ]),
     cssRule(`${CHROME_SCOPE} ${WORKSPACE_ACTIVE_FOLDER}`, [
       ['color', `var(${LABEL_VAR})`],
@@ -2846,9 +2889,9 @@ function workspaceLabelStyles () {
   ].join('\n\n')
 }
 
-const WORKSPACE_LABEL_SHARED_RULES = 2
+const WORKSPACE_LABEL_SHARED_RULES = 5
 
-  return { WORKSPACE_ROW, WORKSPACE_LABEL, WORKSPACE_ACTIVE_FOLDER, WORKSPACE_LABEL_FONT_WEIGHT, WORKSPACE_LABEL_DARK_RESTING_CONTRAST, WORKSPACE_LABEL_DARK_HOVER_CONTRAST, WORKSPACE_LABEL_LIGHT_RESTING_CONTRAST, WORKSPACE_LABEL_LIGHT_HOVER_CONTRAST, workspaceLabelRoles, workspaceLabelStyles, WORKSPACE_LABEL_SHARED_RULES }
+  return { WORKSPACE_ROW, WORKSPACE_LABEL, WORKSPACE_ACTIVE_FOLDER, WORKSPACE_CURRENT_ATTR, WORKSPACE_CURRENT_ROW, WORKSPACE_CURRENT_LABEL, WORKSPACE_CURRENT_FOLDER, WORKSPACE_CURRENT_FOLDER_COLLAPSED, WORKSPACE_LABEL_FONT_WEIGHT, WORKSPACE_CURRENT_FONT_WEIGHT, WORKSPACE_LABEL_DARK_RESTING_CONTRAST, WORKSPACE_LABEL_DARK_HOVER_CONTRAST, WORKSPACE_LABEL_LIGHT_RESTING_CONTRAST, WORKSPACE_LABEL_LIGHT_HOVER_CONTRAST, workspaceLabelRoles, workspaceLabelStyles, WORKSPACE_LABEL_SHARED_RULES }
 })()
 
 // ---------------------------------------------------------------- src/running-title.js
@@ -2995,6 +3038,7 @@ const __mod_15_workspace_tree_js = (() => {
   const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_4_css_utils_js
   const { contrastRatio, mix } = __mod_1_color_js
   const { tokensFor } = __mod_2_tokens_js
+  const { WORKSPACE_CURRENT_ATTR } = __mod_12_workspace_labels_js
   const { RUNNING_SESSION_ROW, RUNNING_TITLE_BAND_VAR, RUNNING_TITLE_DARK_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_REST_VAR, runningTitleRoles } = __mod_13_running_title_js
 
 const WORKSPACE_TREE_ATTR = 'data-everforest-workspace-tree'
@@ -3020,6 +3064,8 @@ const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
 const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
 const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+
+const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
 const WORKSPACE_STATUS_COPY = Object.freeze({
   zh: Object.freeze({ warning: '待确认', ongoing: '运行中', done: '已完成未读', separator: '，' }),
@@ -3125,6 +3171,63 @@ function sessionPrimaryState (status) {
   if (status.running === true) return 'ongoing'
   if (status.completionUnread === true) return 'done'
   return null
+}
+
+function currentRowSessionId (summaries) {
+  let session
+  let sessionId
+  for (const [id, row] of Object.entries(summaries)) {
+    if (row !== null && row !== undefined && typeof row === 'object' && (row.retainedBy?.mainView ?? 0) > 0) {
+      session = row
+      sessionId = typeof row.id === 'string' ? row.id : id
+      break
+    }
+  }
+  const seen = new Set()
+  while (
+    session !== undefined &&
+    (session.origin === 'subagent' || session.origin === 'side') &&
+    session.parentId !== undefined &&
+    !seen.has(sessionId)
+  ) {
+    seen.add(sessionId)
+    const parentId = session.parentId
+    const parent = summaries[parentId]
+    if (parent === undefined) break
+    session = parent
+    sessionId = typeof parent.id === 'string' ? parent.id : parentId
+  }
+  return sessionId
+}
+
+function currentWorkspacePath (input = {}, options = {}) {
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const nested = !(options !== null && options !== undefined && options.nested === false)
+  const current = currentRowSessionId(summaries)
+  const path = new Map()
+  if (current === undefined) return path
+  const owner = workspaces.find((workspace) =>
+    workspace !== null &&
+    workspace !== undefined &&
+    typeof workspace === 'object' &&
+    typeof workspace.workspaceId === 'string' &&
+    Array.isArray(workspace.sessionIds) &&
+    workspace.sessionIds.includes(current)
+  )
+  if (owner === undefined) return path
+  path.set(owner.workspaceId, 'self')
+  if (!nested) return path
+  const parents = parentWorkspaceMap(workspaces)
+  const seen = new Set([owner.workspaceId])
+  let parent = parents.get(owner.workspaceId)
+  while (parent !== undefined && !seen.has(parent)) {
+    seen.add(parent)
+    path.set(parent, 'ancestor')
+    parent = parents.get(parent)
+  }
+  return path
 }
 
 function listedSession (sessionId, summaries, archived) {
@@ -3286,12 +3389,17 @@ function workspaceTreeRoles () {
     const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
     const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
     const islandBorder = mix(islandSurface, islandInk, 0.14)
+
+    const currentWarning = scheme === 'dark'
+      ? mixToMeet(title.rest, [base.rowWarn, base.rowWarnHover], WORKSPACE_CURRENT_WARNING_CONTRAST, '#000000')
+      : title.rest
     return Object.freeze({
       warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
       ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
       done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
       runningRest,
       runningBand,
+      currentWarning,
       island: Object.freeze({
         surface: islandSurface,
         ink: islandInk,
@@ -3346,6 +3454,7 @@ function workspaceTreeStyles () {
         ['--everforest-wt-done-fill-hover', role.done.fillHover],
         ['--everforest-wt-done-ink', role.done.ink],
         ['--everforest-wt-done-dot', role.done.dot],
+        ['--everforest-wt-current-warning-ink', role.currentWarning],
         ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
@@ -3371,9 +3480,7 @@ function workspaceTreeStyles () {
     ['background-color', 'var(--everforest-wt-fill-hover)'],
   ]))
   const inkSelectors = [
-    '> [class*="folder"]',
     '> [class*="chevron"]',
-    DSH_ANCHORS.projectText,
     '[class*="rowActions"]',
     'button',
     'button:hover',
@@ -3382,6 +3489,21 @@ function workspaceTreeStyles () {
   ].map((suffix) => `${collapsed} ${suffix}`)
   rules.push(cssRule(inkSelectors, [
     ['color', 'var(--everforest-wt-row-ink)'],
+  ]))
+
+  const plainRow = `${collapsed}:not([${WORKSPACE_CURRENT_ATTR}])`
+  rules.push(cssRule([
+    `${plainRow} > [class*="folder"]`,
+    `${plainRow} ${DSH_ANCHORS.projectText}`,
+  ], [
+    ['color', 'var(--everforest-wt-row-ink)'],
+  ]))
+  const currentWarning = `${collapsedBase}[${WORKSPACE_STATUS_ATTR}="warning"][${WORKSPACE_CURRENT_ATTR}]`
+  rules.push(cssRule([
+    `${currentWarning} > [class*="folder"]`,
+    `${currentWarning} ${DSH_ANCHORS.projectText}`,
+  ], [
+    ['color', 'var(--everforest-wt-current-warning-ink)'],
   ]))
   rules.push(cssRule(`${collapsed}::before`, [
     ['content', '""'],
@@ -3674,6 +3796,31 @@ function markWorkspaceStatusRows (doc, aggregates, mode) {
   }
 }
 
+function markWorkspaceCurrentRows (doc, path) {
+  if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+  const active = path instanceof Map ? path : new Map()
+  let rows
+  try {
+    rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
+  } catch {
+    return
+  }
+  if (rows === null || rows === undefined) return
+  for (const row of rows) {
+    if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
+    const rowKey = row.getAttribute('data-row-key') ?? ''
+    const key = rowKey.slice('workspace:'.length)
+    const relation = active.get(key)
+    if (relation !== undefined) {
+      if (typeof row.setAttribute === 'function' && row.getAttribute(WORKSPACE_CURRENT_ATTR) !== relation) {
+        row.setAttribute(WORKSPACE_CURRENT_ATTR, relation)
+      }
+    } else if (typeof row.removeAttribute === 'function') {
+      row.removeAttribute(WORKSPACE_CURRENT_ATTR)
+    }
+  }
+}
+
 function installWorkspaceTreeStatus (options = {}) {
   const doc = options.document
   const win = options.window
@@ -3687,6 +3834,8 @@ function installWorkspaceTreeStatus (options = {}) {
   if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
   let sources = null
   let aggregates = new Map()
+
+  let currentPath = new Map()
 
   let mode = null
   let disposed = false
@@ -3724,12 +3873,15 @@ function installWorkspaceTreeStatus (options = {}) {
   const recompute = () => {
     if (sources === null || mode === null) {
       aggregates = new Map()
+      currentPath = new Map()
       return
     }
     try {
       aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
+      currentPath = currentWorkspacePath(sources, { nested: mode === 'tree' })
     } catch (error) {
       aggregates = new Map()
+      currentPath = new Map()
       if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
         warned = true
         console.warn('[everforest] workspace status aggregation failed; the Workspace rows stay unmarked', error)
@@ -3751,6 +3903,7 @@ function installWorkspaceTreeStatus (options = {}) {
   }
   const apply = () => {
     markWorkspaceStatusRows(doc, aggregates, mode)
+    markWorkspaceCurrentRows(doc, currentPath)
   }
   const refresh = () => {
     if (disposed) return
@@ -3829,6 +3982,7 @@ function installWorkspaceTreeStatus (options = {}) {
       if (disposed) return
       sources = null
       aggregates = new Map()
+      currentPath = new Map()
       apply()
     },
     refresh,
@@ -3867,6 +4021,7 @@ function installWorkspaceTreeStatus (options = {}) {
       writeWorkspaceStatusMode(doc.documentElement, null)
       try {
         markWorkspaceStatusRows(doc, new Map(), null)
+        markWorkspaceCurrentRows(doc, new Map())
       } catch {
 
       }
@@ -3874,7 +4029,7 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentWorkspacePath, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
 })()
 
 // ---------------------------------------------------------------- src/turn-rail.js

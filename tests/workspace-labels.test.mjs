@@ -8,6 +8,11 @@ import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from '../src/palett
 import { tokensFor } from '../src/tokens.js'
 import {
   WORKSPACE_ACTIVE_FOLDER,
+  WORKSPACE_CURRENT_ATTR,
+  WORKSPACE_CURRENT_FOLDER,
+  WORKSPACE_CURRENT_FOLDER_COLLAPSED,
+  WORKSPACE_CURRENT_FONT_WEIGHT,
+  WORKSPACE_CURRENT_LABEL,
   WORKSPACE_LABEL,
   WORKSPACE_LABEL_DARK_HOVER_CONTRAST,
   WORKSPACE_LABEL_DARK_RESTING_CONTRAST,
@@ -64,7 +69,7 @@ function scopeOf(scheme, strength) {
 
 const styleRules = (css) => css.split('\n\n').filter(Boolean)
 
-test('one green folder-name colour per variant, pinned to the 2026-11-08 values', () => {
+test('one green current-path folder-name colour per variant, pinned to the 2026-11-08 values', () => {
   const roles = workspaceLabelRoles()
   assert.deepEqual(Object.keys(roles).sort(), [...VARIANT_NAMES].sort())
   for (const variant of VARIANT_NAMES) {
@@ -73,7 +78,7 @@ test('one green folder-name colour per variant, pinned to the 2026-11-08 values'
   }
 })
 
-test('the colours are the palette text green, untouched', () => {
+test('the current-path colours are the palette text green, untouched', () => {
   const roles = workspaceLabelRoles()
   for (const variant of VARIANT_NAMES) {
     const [scheme, strength] = variant.split('-')
@@ -81,12 +86,12 @@ test('the colours are the palette text green, untouched', () => {
     assert.equal(
       roles[variant].toLowerCase(),
       palette.fg.green.toLowerCase(),
-      `${variant}: folder names must use the palette text green`
+      `${variant}: the current path must use the palette text green`
     )
   }
 })
 
-test('the folder name keeps four documented floors: resting and hover, per scheme', () => {
+test('the current-path folder name keeps four documented floors: resting and hover, per scheme', () => {
   const roles = workspaceLabelRoles()
   for (const variant of VARIANT_NAMES) {
     const [scheme, strength] = variant.split('-')
@@ -129,15 +134,20 @@ test('the four documented floors are pinned to literals', () => {
   assert.equal(WORKSPACE_LABEL_LIGHT_HOVER_CONTRAST, 2.1)
 })
 
-test('the sheet emits scheme variables and two shared rules: the bold name and the active folder glyph', () => {
+test('the sheet emits scheme variables and five shared rules: neutral 500, current-path green/700, its folder fill, and the fallback active glyph', () => {
   const css = workspaceLabelStyles()
   const rules = styleRules(css)
-  assert.equal(WORKSPACE_LABEL_SHARED_RULES, 2)
+  assert.equal(WORKSPACE_LABEL_SHARED_RULES, 5)
   assert.equal(rules.length, SCHEMES.length + WORKSPACE_LABEL_SHARED_RULES)
   assert.equal(WORKSPACE_ROW, '[role="treeitem"][data-row-key^="workspace:"]')
   assert.equal(WORKSPACE_LABEL, `${WORKSPACE_ROW} [class*="projectText"]`)
   assert.equal(WORKSPACE_ACTIVE_FOLDER, `${WORKSPACE_ROW} [class*="folderActive"]`)
-  assert.equal(WORKSPACE_LABEL_FONT_WEIGHT, 600)
+  assert.equal(WORKSPACE_CURRENT_ATTR, 'data-everforest-workspace-current')
+  assert.equal(WORKSPACE_CURRENT_LABEL, `${WORKSPACE_ROW}[${WORKSPACE_CURRENT_ATTR}] [class*="projectText"]`)
+  assert.equal(WORKSPACE_CURRENT_FOLDER, `${WORKSPACE_ROW}[${WORKSPACE_CURRENT_ATTR}] > [class*="folder"]`)
+  assert.equal(WORKSPACE_CURRENT_FOLDER_COLLAPSED, `${WORKSPACE_ROW}[${WORKSPACE_CURRENT_ATTR}][aria-expanded="false"] > [class*="folder"]`)
+  assert.equal(WORKSPACE_LABEL_FONT_WEIGHT, 500)
+  assert.equal(WORKSPACE_CURRENT_FONT_WEIGHT, 700)
   for (const scheme of SCHEMES) {
     const scope = schemeScope(scheme)
     const vars = rules.find((entry) => entry.startsWith(`${scope} {`))
@@ -146,15 +156,33 @@ test('the sheet emits scheme variables and two shared rules: the bold name and t
   }
   const nameRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_LABEL} {`))
   assert.ok(nameRule, 'missing name rule')
-  assert.ok(nameRule.includes('color: var(--everforest-workspace-label);'))
-  assert.ok(nameRule.includes('font-weight: 600;'))
+  assert.ok(nameRule.includes('font-weight: 500;'), 'ordinary workspace names use the neutral 500 weight')
+  assert.ok(!nameRule.includes('color:'), 'ordinary names keep DSH label-primary instead of the green')
+  const currentNameRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_CURRENT_LABEL} {`))
+  assert.ok(currentNameRule, 'missing current-path name rule')
+  assert.ok(currentNameRule.includes('color: var(--everforest-workspace-label);'))
+  assert.ok(currentNameRule.includes('font-weight: 700;'), 'current-path names use the requested 700 bold')
+  const currentFolderRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_CURRENT_FOLDER} {`))
+  assert.ok(currentFolderRule, 'missing current-path folder rule')
+  assert.ok(currentFolderRule.includes('color: var(--everforest-workspace-label);'))
+  assert.ok(currentFolderRule.includes('position: relative;'))
+  assert.ok(currentFolderRule.includes('isolation: isolate;'))
+  const fillRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_CURRENT_FOLDER_COLLAPSED}::before {`))
+  assert.ok(fillRule, 'missing folded current-path folder fill')
+  assert.ok(fillRule.includes('content: "";'))
+  assert.ok(fillRule.includes('background-color: currentColor;'))
+  assert.ok(fillRule.includes('opacity: 0.2;'))
+  assert.ok(fillRule.includes('data:image/svg+xml'))
+  assert.ok(fillRule.includes('-webkit-mask: url('))
+  assert.ok(fillRule.includes('mask: url('))
+  assert.ok(!fillRule.includes('color: var(--everforest-workspace-label)'), 'the folded fill follows the current green through currentColor')
   const folderRule = rules.find((entry) => entry.startsWith(`${CHROME_SCOPE} ${WORKSPACE_ACTIVE_FOLDER} {`))
   assert.ok(folderRule, 'missing active-folder rule')
   assert.ok(folderRule.includes('color: var(--everforest-workspace-label);'))
   assert.ok(!folderRule.includes('font-weight'), 'the glyph rule must not change weight')
 })
 
-test('the active folder glyph is the same green as the bold name, not the lighter accent', () => {
+test('the current-path and fallback active-folder glyphs use the same green as the bold name, not the lighter accent', () => {
   // DSH's own `.folderActive` paints `statusline1` (light `#93B259`); the
   // 2026-11-13 request re-inks that glyph with the text green so the whole row
   // reads as one green. In the dark schemes both roles are the same hex.

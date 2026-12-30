@@ -17,6 +17,7 @@
 
 - 适配 DSH 0.4.1 的引用条与外链配色
 - 胶囊与圆点恢复为圆润形状
+- 侧边工作区仅当前路径绿色加粗显示
 
 ---
 
@@ -26,6 +27,7 @@
 
 - Quote bars and external link colours follow DSH 0.4.1
 - Pills and dots are round again
+- Sidebar workspaces highlight only the current path in bold green
 
 
 ## [1.7.8] - 2026-12-29

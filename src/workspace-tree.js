@@ -63,12 +63,22 @@
 // the theme uses; light·soft's row reuses that variant's documented sub-4.5
 // trade-off (4.2 / 4.1) because its cream sidebar leaves the green wash only
 // 0.04 L* away from the column.
+//
+// 2026-12-30 current-path marking: the controller also resolves the open
+// Session's Workspace (and its registered ancestors in tree mode, self only in
+// the flat Workspace grouping) from the same service snapshots and writes
+// `data-everforest-workspace-current="self"|"ancestor"` on those rows. The
+// stylesheet keeps the folder name / glyph green + bold (700, see
+// `src/workspace-labels.js`) on top of the folded status fill instead of letting
+// the row ink swallow it, and swaps that green for a guarded deep green on the
+// dark folded-warning amber where the light text green measures only 1.3:1.
 
 import { DEFAULT_STATE, SCHEMES, STRENGTHS } from './palette.js'
 import { COLOR_MODE_ATTRS, colorModeRoles } from './color-mode.js'
 import { DSH_ANCHORS, buildVariantRoles, cssRule } from './css-utils.js'
 import { contrastRatio, mix } from './color.js'
 import { tokensFor } from './tokens.js'
+import { WORKSPACE_CURRENT_ATTR } from './workspace-labels.js'
 import {
   RUNNING_SESSION_ROW,
   RUNNING_TITLE_BAND_VAR,
@@ -119,6 +129,14 @@ export const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
 /** Highest priority first, same order as DSH's session row statuses. */
 export const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+
+/**
+ * The deep-green contrast floor on the dark folded-warning amber (2026-12-30
+ * current-path rule). The light text green on that bright surface is only
+ * 1.31–1.36:1, so the current-path ink is mixed toward black until it clears
+ * the normal-text AA pair on both the resting and hovered warning fills.
+ */
+export const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
 /**
  * Names used by the cluster's `aria-label` (the visible chips only show the
@@ -287,6 +305,83 @@ export function sessionPrimaryState (status) {
   if (status.running === true) return 'ongoing'
   if (status.completionUnread === true) return 'done'
   return null
+}
+
+/**
+ * The Session id the main view shows, mirroring DSH's `currentRowSessionId`:
+ * the first summary retained by `mainView`, climbing a subagent / side
+ * Session's `parentId` lineage to the first ordinary Session it reaches.
+ * @param {Record<string, object>} summaries - `sessions.byId` summaries.
+ * @returns {string | undefined}
+ */
+function currentRowSessionId (summaries) {
+  let session
+  let sessionId
+  for (const [id, row] of Object.entries(summaries)) {
+    if (row !== null && row !== undefined && typeof row === 'object' && (row.retainedBy?.mainView ?? 0) > 0) {
+      session = row
+      sessionId = typeof row.id === 'string' ? row.id : id
+      break
+    }
+  }
+  const seen = new Set()
+  while (
+    session !== undefined &&
+    (session.origin === 'subagent' || session.origin === 'side') &&
+    session.parentId !== undefined &&
+    !seen.has(sessionId)
+  ) {
+    seen.add(sessionId)
+    const parentId = session.parentId
+    const parent = summaries[parentId]
+    if (parent === undefined) break
+    session = parent
+    sessionId = typeof parent.id === 'string' ? parent.id : parentId
+  }
+  return sessionId
+}
+
+/**
+ * The Workspace rows on the open Session's path, keyed by Workspace id:
+ * `self` for the Workspace that owns the current Session, `ancestor` for its
+ * registered parent Workspaces. In the flat Workspace grouping only `self` is
+ * marked (there is no nesting there); the ungrouped bucket carries no
+ * Workspace id and never gets a marker.
+ *
+ * @param {object} [input]
+ * @param {ReadonlyArray<{ workspaceId: string, path?: string, sessionIds?: readonly string[] }>} [input.workspaces]
+ * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
+ * @param {{ nested?: boolean }} [options]
+ * @returns {Map<string, 'self' | 'ancestor'>}
+ */
+export function currentWorkspacePath (input = {}, options = {}) {
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const nested = !(options !== null && options !== undefined && options.nested === false)
+  const current = currentRowSessionId(summaries)
+  const path = new Map()
+  if (current === undefined) return path
+  const owner = workspaces.find((workspace) =>
+    workspace !== null &&
+    workspace !== undefined &&
+    typeof workspace === 'object' &&
+    typeof workspace.workspaceId === 'string' &&
+    Array.isArray(workspace.sessionIds) &&
+    workspace.sessionIds.includes(current)
+  )
+  if (owner === undefined) return path
+  path.set(owner.workspaceId, 'self')
+  if (!nested) return path
+  const parents = parentWorkspaceMap(workspaces)
+  const seen = new Set([owner.workspaceId])
+  let parent = parents.get(owner.workspaceId)
+  while (parent !== undefined && !seen.has(parent)) {
+    seen.add(parent)
+    path.set(parent, 'ancestor')
+    parent = parents.get(parent)
+  }
+  return path
 }
 
 /**
@@ -476,12 +571,15 @@ function mixToMeet (color, surfaces, target, toward) {
  *     label ink and the trailing dot colour;
  *   - `runningRest` / `runningBand`: the running title's two colours on the
  *     new running-row surface (the spinner reuses `runningRest`).
+ *   - `currentWarning`: the current-path ink on the folded-warning fill (the
+ *     text green in light, a guarded deep green in dark).
  * @typedef {object} WorkspaceTreeRoles
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} warning
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} ongoing
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} done
  * @property {string} runningRest
  * @property {string} runningBand
+ * @property {string} currentWarning
  * @property {{ surface: string, ink: string, border: string, warning: string, ongoing: string, done: string }} island
  */
 
@@ -536,12 +634,19 @@ export function workspaceTreeRoles () {
     const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
     const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
     const islandBorder = mix(islandSurface, islandInk, 0.14)
+    // Current-path text / glyph stays the palette text green in light; on the
+    // dark folded-warning amber that green is only 1.31–1.36:1, so the dark
+    // variants mix it toward black until it clears AA on both warning fills.
+    const currentWarning = scheme === 'dark'
+      ? mixToMeet(title.rest, [base.rowWarn, base.rowWarnHover], WORKSPACE_CURRENT_WARNING_CONTRAST, '#000000')
+      : title.rest
     return Object.freeze({
       warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
       ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
       done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
       runningRest,
       runningBand,
+      currentWarning,
       island: Object.freeze({
         surface: islandSurface,
         ink: islandInk,
@@ -625,6 +730,7 @@ export function workspaceTreeStyles () {
         ['--everforest-wt-done-fill-hover', role.done.fillHover],
         ['--everforest-wt-done-ink', role.done.ink],
         ['--everforest-wt-done-dot', role.done.dot],
+        ['--everforest-wt-current-warning-ink', role.currentWarning],
         ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
@@ -650,9 +756,7 @@ export function workspaceTreeStyles () {
     ['background-color', 'var(--everforest-wt-fill-hover)'],
   ]))
   const inkSelectors = [
-    '> [class*="folder"]',
     '> [class*="chevron"]',
-    DSH_ANCHORS.projectText,
     '[class*="rowActions"]',
     'button',
     'button:hover',
@@ -661,6 +765,24 @@ export function workspaceTreeStyles () {
   ].map((suffix) => `${collapsed} ${suffix}`)
   rules.push(cssRule(inkSelectors, [
     ['color', 'var(--everforest-wt-row-ink)'],
+  ]))
+  // The folder glyph and name follow the folded row ink on ordinary rows, but
+  // the current Session's path keeps its own green (src/workspace-labels.js)
+  // even over a status fill. The dark folded-warning amber replaces that green
+  // with the guarded deep green below.
+  const plainRow = `${collapsed}:not([${WORKSPACE_CURRENT_ATTR}])`
+  rules.push(cssRule([
+    `${plainRow} > [class*="folder"]`,
+    `${plainRow} ${DSH_ANCHORS.projectText}`,
+  ], [
+    ['color', 'var(--everforest-wt-row-ink)'],
+  ]))
+  const currentWarning = `${collapsedBase}[${WORKSPACE_STATUS_ATTR}="warning"][${WORKSPACE_CURRENT_ATTR}]`
+  rules.push(cssRule([
+    `${currentWarning} > [class*="folder"]`,
+    `${currentWarning} ${DSH_ANCHORS.projectText}`,
+  ], [
+    ['color', 'var(--everforest-wt-current-warning-ink)'],
   ]))
   rules.push(cssRule(`${collapsed}::before`, [
     ['content', '""'],
@@ -1033,6 +1155,39 @@ export function markWorkspaceStatusRows (doc, aggregates, mode) {
 }
 
 /**
+ * Write or clear the current-path marker on every Workspace row. `self` marks
+ * the open Session's own Workspace, `ancestor` its registered parents; rows not
+ * in the map lose the attribute. The ungrouped bucket has no Workspace id and is
+ * never in the map.
+ * @param {object} doc - the DOM document.
+ * @param {Map<string, 'self' | 'ancestor'>} path - `currentWorkspacePath()` output.
+ */
+export function markWorkspaceCurrentRows (doc, path) {
+  if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
+  const active = path instanceof Map ? path : new Map()
+  let rows
+  try {
+    rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
+  } catch {
+    return
+  }
+  if (rows === null || rows === undefined) return
+  for (const row of rows) {
+    if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
+    const rowKey = row.getAttribute('data-row-key') ?? ''
+    const key = rowKey.slice('workspace:'.length)
+    const relation = active.get(key)
+    if (relation !== undefined) {
+      if (typeof row.setAttribute === 'function' && row.getAttribute(WORKSPACE_CURRENT_ATTR) !== relation) {
+        row.setAttribute(WORKSPACE_CURRENT_ATTR, relation)
+      }
+    } else if (typeof row.removeAttribute === 'function') {
+      row.removeAttribute(WORKSPACE_CURRENT_ATTR)
+    }
+  }
+}
+
+/**
  * Mount the grouping markers + DOM annotation and return the controller.
  * Both the nested Workspace Tree and the flat Workspace grouping receive the
  * per-state tray; the aggregation depth follows the active grouping.
@@ -1059,6 +1214,8 @@ export function installWorkspaceTreeStatus (options = {}) {
   if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
   let sources = null
   let aggregates = new Map()
+  /** @type {Map<string, 'self' | 'ancestor'>} */
+  let currentPath = new Map()
   /** @type {'tree' | 'flat' | null} */
   let mode = null
   let disposed = false
@@ -1096,12 +1253,15 @@ export function installWorkspaceTreeStatus (options = {}) {
   const recompute = () => {
     if (sources === null || mode === null) {
       aggregates = new Map()
+      currentPath = new Map()
       return
     }
     try {
       aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
+      currentPath = currentWorkspacePath(sources, { nested: mode === 'tree' })
     } catch (error) {
       aggregates = new Map()
+      currentPath = new Map()
       if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
         warned = true
         console.warn('[everforest] workspace status aggregation failed; the Workspace rows stay unmarked', error)
@@ -1123,6 +1283,7 @@ export function installWorkspaceTreeStatus (options = {}) {
   }
   const apply = () => {
     markWorkspaceStatusRows(doc, aggregates, mode)
+    markWorkspaceCurrentRows(doc, currentPath)
   }
   const refresh = () => {
     if (disposed) return
@@ -1201,6 +1362,7 @@ export function installWorkspaceTreeStatus (options = {}) {
       if (disposed) return
       sources = null
       aggregates = new Map()
+      currentPath = new Map()
       apply()
     },
     refresh,
@@ -1239,6 +1401,7 @@ export function installWorkspaceTreeStatus (options = {}) {
       writeWorkspaceStatusMode(doc.documentElement, null)
       try {
         markWorkspaceStatusRows(doc, new Map(), null)
+        markWorkspaceCurrentRows(doc, new Map())
       } catch {
         // The document may already be torn down.
       }
