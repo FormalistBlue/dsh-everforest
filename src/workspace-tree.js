@@ -3,9 +3,10 @@
 // The request: with long-running Sessions spread over several nested
 // Workspaces, a folded Workspace row should carry the state of its Sessions
 // (waiting for confirmation, running, finished-but-unread), while the running
-// Session row itself gets a soft green surface.  The user scoped the whole
-// feature to the "Workspace Tree" grouping mode (`groupBy === 'workspace-tree'`);
-// "WorkSpace" (sibling sections) and the flat list keep their current look.
+// Session row itself gets a soft green surface.  The tree mode is
+// `groupBy === 'workspace-tree'`; the "按工作区" flat Workspace grouping
+// (`groupBy === 'workspace'`) shows the same folded-row fills and per-state
+// count tray, while the single list keeps its current look.
 //
 // Why this cannot be pure CSS: when a Workspace is folded DSH unmounts both its
 // child Workspaces and its Session rows (`ui-workspace` `deriveGroups` returns
@@ -672,9 +673,9 @@ function treeVariantScope (scheme, strength) {
 }
 
 /**
- * The flat-Workspace variant scope.  It defines only the count-tray variables:
- * the tree-only row fills and running-title overrides must not leak into the
- * flat grouping, which only gains the per-state tray.
+ * The flat-Workspace variant scope.  It defines the count-tray variables and
+ * shares the folded-row fill variables with the tree scope; the tree-only
+ * running-title overrides must not leak into the flat grouping.
  * @param {'light' | 'dark'} scheme
  * @param {'hard' | 'medium' | 'soft'} strength
  * @returns {string}
@@ -683,6 +684,29 @@ function flatVariantScope (scheme, strength) {
   return scheme === 'dark'
     ? `html[${WORKSPACE_FLAT_ATTR}="on"][${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
     : `html[${WORKSPACE_FLAT_ATTR}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
+}
+
+/**
+ * The folded-row fill variables shared by the tree and flat groupings.
+ * @param {WorkspaceTreeRoles} role
+ * @returns {Array<[string, string]>}
+ */
+function rowVariables (role) {
+  return [
+    ['--everforest-wt-warning-fill', role.warning.fill],
+    ['--everforest-wt-warning-fill-hover', role.warning.fillHover],
+    ['--everforest-wt-warning-ink', role.warning.ink],
+    ['--everforest-wt-warning-dot', role.warning.dot],
+    ['--everforest-wt-ongoing-fill', role.ongoing.fill],
+    ['--everforest-wt-ongoing-fill-hover', role.ongoing.fillHover],
+    ['--everforest-wt-ongoing-ink', role.ongoing.ink],
+    ['--everforest-wt-ongoing-dot', role.ongoing.dot],
+    ['--everforest-wt-done-fill', role.done.fill],
+    ['--everforest-wt-done-fill-hover', role.done.fillHover],
+    ['--everforest-wt-done-ink', role.done.ink],
+    ['--everforest-wt-done-dot', role.done.dot],
+    ['--everforest-wt-current-warning-ink', role.currentWarning],
+  ]
 }
 
 /**
@@ -703,12 +727,13 @@ function islandVariables (role) {
 
 /**
  * The complete workspace-tree stylesheet: six tree-scoped variant variable
- * blocks plus six flat-Workspace tray-only blocks, the status-to-row mapping,
- * the folded-row paint (fill, ink, fallback dot / spinner / count, and the
- * canvas count island that replaces them), the running Session row surface +
+ * blocks, six flat-Workspace variant blocks, the shared folded-row fill blocks,
+ * the status-to-row mapping for both groupings, the folded-row paint (fill,
+ * ink, fallback dot / spinner / count, and the canvas count island that
+ * replaces them), the running Session row surface +
  * title/spinner ink overrides, and the spinner keyframes / reduced-motion
- * opt-out.  The island rules are emitted for both the folded tree rows and the
- * flat Workspace rows (regardless of expansion).
+ * opt-out.  The fill and island rules are emitted for the folded rows of both
+ * groupings; the running-title overrides stay tree-only.
  * @returns {string}
  */
 export function workspaceTreeStyles () {
@@ -718,51 +743,53 @@ export function workspaceTreeStyles () {
     for (const strength of STRENGTHS) {
       const role = roles[`${scheme}-${strength}`]
       rules.push(cssRule(treeVariantScope(scheme, strength), [
-        ['--everforest-wt-warning-fill', role.warning.fill],
-        ['--everforest-wt-warning-fill-hover', role.warning.fillHover],
-        ['--everforest-wt-warning-ink', role.warning.ink],
-        ['--everforest-wt-warning-dot', role.warning.dot],
-        ['--everforest-wt-ongoing-fill', role.ongoing.fill],
-        ['--everforest-wt-ongoing-fill-hover', role.ongoing.fillHover],
-        ['--everforest-wt-ongoing-ink', role.ongoing.ink],
-        ['--everforest-wt-ongoing-dot', role.ongoing.dot],
-        ['--everforest-wt-done-fill', role.done.fill],
-        ['--everforest-wt-done-fill-hover', role.done.fillHover],
-        ['--everforest-wt-done-ink', role.done.ink],
-        ['--everforest-wt-done-dot', role.done.dot],
-        ['--everforest-wt-current-warning-ink', role.currentWarning],
         ...islandVariables(role),
         [RUNNING_TITLE_REST_VAR, role.runningRest],
         [RUNNING_TITLE_BAND_VAR, role.runningBand],
       ]))
       rules.push(cssRule(flatVariantScope(scheme, strength), islandVariables(role)))
+      rules.push(cssRule(
+        [treeVariantScope(scheme, strength), flatVariantScope(scheme, strength)],
+        rowVariables(role)
+      ))
     }
   }
-  const collapsedBase = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"]`
+  // Folded workspace rows of both groupings share the state fills, ink, the
+  // fallback dot / total and the current-path warning exception.  Only the
+  // running Session row surface + title overrides remain tree-only.
+  const collapsedBases = [
+    `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"]`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"]`,
+  ]
+  const collapsedRows = collapsedBases.map((base) => `${base}[${WORKSPACE_STATUS_ATTR}]`)
+  const withSuffix = (tail) => collapsedRows.map((selector) => `${selector}${tail}`).join(',\n')
+  const stateRows = (status) => collapsedBases.map((base) => `${base}[${WORKSPACE_STATUS_ATTR}="${status}"]`)
   for (const status of WORKSPACE_STATUS_STATES) {
-    rules.push(cssRule(`${collapsedBase}[${WORKSPACE_STATUS_ATTR}="${status}"]`, [
+    rules.push(cssRule(stateRows(status), [
       ['--everforest-wt-fill', `var(--everforest-wt-${status}-fill)`],
       ['--everforest-wt-fill-hover', `var(--everforest-wt-${status}-fill-hover)`],
       ['--everforest-wt-row-ink', `var(--everforest-wt-${status}-ink)`],
       ['--everforest-wt-row-dot', `var(--everforest-wt-${status}-dot)`],
     ]))
   }
-  const collapsed = `${collapsedBase}[${WORKSPACE_STATUS_ATTR}]`
-  rules.push(cssRule(collapsed, [
+  rules.push(cssRule(collapsedRows, [
     ['background-color', 'var(--everforest-wt-fill)'],
     ['color', 'var(--everforest-wt-row-ink)'],
   ]))
-  rules.push(cssRule(`${collapsed}:hover`, [
+  rules.push(cssRule(withSuffix(':hover'), [
     ['background-color', 'var(--everforest-wt-fill-hover)'],
   ]))
-  const inkSelectors = [
+  const inkSuffixes = [
     '> [class*="chevron"]',
     '[class*="rowActions"]',
     'button',
     'button:hover',
     '[class*="iconButton"]',
     '[class*="iconButton"]:hover',
-  ].map((suffix) => `${collapsed} ${suffix}`)
+  ]
+  const inkSelectors = collapsedRows.flatMap((selector) =>
+    inkSuffixes.map((suffix) => `${selector} ${suffix}`)
+  )
   rules.push(cssRule(inkSelectors, [
     ['color', 'var(--everforest-wt-row-ink)'],
   ]))
@@ -770,21 +797,21 @@ export function workspaceTreeStyles () {
   // the current Session's path keeps its own green (src/workspace-labels.js)
   // even over a status fill. The dark folded-warning amber replaces that green
   // with the guarded deep green below.
-  const plainRow = `${collapsed}:not([${WORKSPACE_CURRENT_ATTR}])`
+  const plainRow = collapsedRows.map((selector) => `${selector}:not([${WORKSPACE_CURRENT_ATTR}])`)
   rules.push(cssRule([
-    `${plainRow} > [class*="folder"]`,
-    `${plainRow} ${DSH_ANCHORS.projectText}`,
+    ...plainRow.map((selector) => `${selector} > [class*="folder"]`),
+    ...plainRow.map((selector) => `${selector} ${DSH_ANCHORS.projectText}`),
   ], [
     ['color', 'var(--everforest-wt-row-ink)'],
   ]))
-  const currentWarning = `${collapsedBase}[${WORKSPACE_STATUS_ATTR}="warning"][${WORKSPACE_CURRENT_ATTR}]`
+  const currentWarning = stateRows('warning').map((selector) => `${selector}[${WORKSPACE_CURRENT_ATTR}]`)
   rules.push(cssRule([
-    `${currentWarning} > [class*="folder"]`,
-    `${currentWarning} ${DSH_ANCHORS.projectText}`,
+    ...currentWarning.map((selector) => `${selector} > [class*="folder"]`),
+    ...currentWarning.map((selector) => `${selector} ${DSH_ANCHORS.projectText}`),
   ], [
     ['color', 'var(--everforest-wt-current-warning-ink)'],
   ]))
-  rules.push(cssRule(`${collapsed}::before`, [
+  rules.push(cssRule(withSuffix('::before'), [
     ['content', '""'],
     ['order', '1'],
     ['flex', 'none'],
@@ -795,7 +822,7 @@ export function workspaceTreeStyles () {
     ['corner-shape', 'round'],
     ['background-color', 'var(--everforest-wt-row-dot)'],
   ]))
-  rules.push(cssRule(`${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before`, [
+  rules.push(cssRule(stateRows('ongoing').map((selector) => `${selector}::before`), [
     ['width', '10px'],
     ['height', '10px'],
     ['background-color', 'transparent'],
@@ -803,7 +830,7 @@ export function workspaceTreeStyles () {
     ['border-top-color', 'var(--everforest-wt-row-dot)'],
     ['animation', `${WORKSPACE_STATUS_SPIN} 0.9s linear infinite`],
   ]))
-  rules.push(cssRule(`${collapsed}::after`, [
+  rules.push(cssRule(withSuffix('::after'), [
     ['content', `attr(${WORKSPACE_COUNT_ATTR})`],
     ['order', '2'],
     ['flex', 'none'],
@@ -821,17 +848,17 @@ export function workspaceTreeStyles () {
   // carry the state hue, so no colour combination has to survive on top of
   // another state's fill.
   rules.push(cssRule([
-    `${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::before`,
-    `${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`,
+    withSuffix(`[${WORKSPACE_BREAKDOWN_ATTR}]::before`),
+    withSuffix(`[${WORKSPACE_BREAKDOWN_ATTR}]::after`),
   ], [
     ['content', 'none'],
   ]))
-  // The tray is shown only on folded Workspace rows in both groupings.  The
-  // tree rows additionally get the coloured fill / ink / running-row paint;
-  // the flat grouping only gains the tray while a section is collapsed.
+  // The tray is shown only on folded Workspace rows in both groupings; both
+  // also get the coloured fill / ink above.  Only the running Session row
+  // surface stays tree-only.
   const traySelectors = [
-    `${collapsed} [${WORKSPACE_METRICS_ATTR}]`,
-    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+    `${collapsedBases[0]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+    `${collapsedBases[1]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
   ]
   const tray = traySelectors.join(',\n')
   const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')
@@ -918,7 +945,7 @@ export function workspaceTreeStyles () {
   to { transform: rotate(360deg); }
 }`)
   rules.push(`@media (prefers-reduced-motion: reduce) {
-  ${collapsed}[${WORKSPACE_STATUS_ATTR}="ongoing"]::before,
+  ${stateRows('ongoing').map((selector) => `${selector}::before`).join(',\n  ')},
   ${trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)} {
     animation: none;
   }

@@ -13,6 +13,10 @@
 
 **中文**
 
+### Added
+
+- 「按工作区」折叠的工作区行也显示状态底色
+
 ### Changed
 
 - 适配 DSH 0.4.1 的引用条与外链配色
@@ -22,6 +26,10 @@
 ---
 
 **English**
+
+### Added
+
+- Folded Workspace rows in the flat grouping also show state backgrounds
 
 ### Changed
 

@@ -431,22 +431,23 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(css.includes('--everforest-running-title-band'))
   assert.ok(!css.includes('!important'))
   assert.ok(!css.includes('wnFoaW'), 'no hashed CSS-module prefix')
-  // The base rule and its hover fill both live on the collapsed selector; the
-  // expanded row gets nothing from this sheet.
-  assert.ok(css.includes(`${collapsed} {\n  background-color: var(--everforest-wt-fill);`))
-  assert.ok(css.includes(`${collapsed}:hover {\n  background-color: var(--everforest-wt-fill-hover);`))
-  assert.ok(!css.includes(`${flatRow} {\n  background-color`), 'the flat grouping never paints a collapsed row fill')
-  assert.ok(!css.includes(`${flatRow} {\n  color`), 'the flat grouping never repaints the collapsed row ink')
+  // The base rule and its hover fill are shared by the folded rows of both
+  // groupings; an expanded row gets nothing from this sheet.
+  assert.ok(css.includes(`${collapsed},\n${flatRow} {\n  background-color: var(--everforest-wt-fill);`))
+  assert.ok(css.includes(`${collapsed}:hover,\n${flatRow}:hover {\n  background-color: var(--everforest-wt-fill-hover);`))
+  assert.ok(css.includes(`${flatRow}:not([${WORKSPACE_CURRENT_ATTR}]) > [class*="folder"]`), 'the flat grouping repaints the folded folder glyph ink')
+  assert.ok(css.includes(`${flatRow}:not([${WORKSPACE_CURRENT_ATTR}]) [class*="projectText"]`), 'the flat grouping repaints the folded folder name ink')
+  assert.ok(css.includes(`${flatRow}::before`) && css.includes(`${flatRow}::after`), 'the flat grouping gets the same fallback dot and total')
   assert.ok(!css.includes(`${flatRowBase} {\n  background-color`), 'the flat grouping keeps its normal row background when expanded')
   assert.ok(!css.includes(`${flatRowBase} {\n  color`), 'the flat grouping keeps its normal row ink when expanded')
-  assert.ok(!css.includes(`${flatRow}::before`) && !css.includes(`${flatRow}::after`), 'the flat grouping gets no fallback dot or total')
   // The running row surface is gated by the tree attribute too.
   assert.ok(css.includes(`${WORKSPACE_TREE_SCOPE} ${RUNNING_SESSION_ROW} {\n  background-color: var(--everforest-wt-ongoing-fill);`))
   assert.ok(!css.includes(`${WORKSPACE_FLAT_SCOPE} ${RUNNING_SESSION_ROW}`), 'the flat grouping does not paint running Session rows')
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce)') && css.includes(trayWith(` [${WORKSPACE_CHIP_ATTR}="ongoing"]::before`)))
-  // Tree variants carry the 12 row variables, 6 island variables and the two
-  // title overrides; flat variants carry only the island variables.  Row and
-  // title variables must never leak into the flat grouping.
+  // Row variables are shared by both groupings (one combined block per
+  // variant), island variables are emitted per grouping (12) and the two
+  // running-title overrides stay tree-only (6): the flat grouping never
+  // receives the tree title overrides.
   assert.equal((css.match(/--everforest-wt-warning-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-ongoing-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 12)
