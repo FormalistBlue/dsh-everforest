@@ -83,8 +83,18 @@ const ROLE_VARIABLES = Object.fromEntries(ROLE_KEYS.map((role) => [
   `--everforest-color-${role.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}`
 ]))
 
+/**
+ * Roles that colorModeRoles() computes for other consumers only: the table roles
+ * feed src/table-tools.js and the running-row fills feed the workspace tree
+ * sheet; the color-mode stylesheet itself must not declare them.
+ */
+const UNUSED_ROLE_KEYS = Object.freeze([
+  'tableHandle', 'band', 'zebra', 'tableHover', 'rowOngoing', 'rowOngoingHover'
+])
+const EMITTED_ROLE_KEYS = ROLE_KEYS.filter((role) => !UNUSED_ROLE_KEYS.includes(role))
+
 /** Every custom property the stylesheet must define. */
-const COLOR_VARIABLES = Object.values(ROLE_VARIABLES)
+const COLOR_VARIABLES = EMITTED_ROLE_KEYS.map((role) => ROLE_VARIABLES[role])
 
 const STYLE_SCOPE = `html[${COLOR_MODE_ATTRS.mode}="on"]`
 const MARKDOWN_SCOPE = `${STYLE_SCOPE} [class*="markdown"]:not([data-markdown-variant="compact"])`
@@ -608,8 +618,12 @@ test('colorModeStyles defines one complete custom-property block per variant', (
       assert.ok(block, `missing block ${selector}`)
       const declarations = declarationsOf(block.body)
       assert.deepEqual([...declarations.keys()].sort(), [...COLOR_VARIABLES].sort(), `${scheme}-${strength}: variables`)
-      for (const [role, variable] of Object.entries(ROLE_VARIABLES)) {
+      for (const role of EMITTED_ROLE_KEYS) {
+        const variable = ROLE_VARIABLES[role]
         assert.equal(declarations.get(variable), roles[`${scheme}-${strength}`][role], `${scheme}-${strength}: ${variable}`)
+      }
+      for (const role of UNUSED_ROLE_KEYS) {
+        assert.equal(declarations.has(ROLE_VARIABLES[role]), false, `${scheme}-${strength}: ${role} is consumed by another sheet, not emitted here`)
       }
     }
   }

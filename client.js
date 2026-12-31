@@ -1371,8 +1371,6 @@ const MARKDOWN_CONTAINER = '[class*="markdown"]:not([data-markdown-variant="comp
 
 const MARKDOWN_SCOPE = `${COLOR_MODE_ON} ${MARKDOWN_CONTAINER}`
 
-const CODE_COLORING_ATTR = 'data-everforest-code-coloring'
-
 const TASK_CHECKBOX = `${MARKDOWN_SCOPE} input[type="checkbox"]`
 
 function sessionRow (state) {
@@ -1458,8 +1456,20 @@ const LITERAL_RULES = [
   [`${DARK_WARN_ROW} [class*="_pinIndicator"]`, [['color', 'var(--dsw-alias-label-primary-inverted)']]]
 ]
 
+function usedColorVariables () {
+  const used = new Set()
+  for (const [, , role] of ELEMENT_RULES) used.add(cssVariable(role))
+  for (const [, declarations] of LITERAL_RULES) {
+    for (const [, value] of declarations) {
+      for (const match of String(value).matchAll(/var\((--everforest-color-[a-z0-9-]+)\)/g)) used.add(match[1])
+    }
+  }
+  return used
+}
+
 function buildColorModeStyles (roles) {
   const rules = []
+  const usedVariables = usedColorVariables()
 
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
@@ -1467,7 +1477,9 @@ function buildColorModeStyles (roles) {
       const selector = scheme === 'light'
         ? `html[${COLOR_MODE_ATTRS.mode}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
         : `html[${COLOR_MODE_ATTRS.mode}="on"][${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-      const declarations = Object.entries(record).map(([role, value]) => `  ${cssVariable(role)}: ${value};`)
+      const declarations = Object.entries(record)
+        .filter(([role]) => usedVariables.has(cssVariable(role)))
+        .map(([role, value]) => `  ${cssVariable(role)}: ${value};`)
       rules.push(`${selector} {\n${declarations.join('\n')}\n}`)
     }
   }
@@ -1488,7 +1500,7 @@ function colorModeStyles () {
   return cachedStyles
 }
 
-  return { COLOR_MODE_ATTRS, colorModeRoles, colorModeDataset, COLOR_MODE_ON, MARKDOWN_SCOPE, CODE_COLORING_ATTR, colorModeStyles }
+  return { COLOR_MODE_ATTRS, colorModeRoles, colorModeDataset, COLOR_MODE_ON, MARKDOWN_SCOPE, colorModeStyles }
 })()
 
 // ---------------------------------------------------------------- src/css-utils.js
@@ -4169,7 +4181,9 @@ function installWorkspaceTreeStatus (options = {}) {
     refresh,
     setTrayEnabled (on) {
       if (disposed) return
-      trayEnabled = on !== false
+      const next = on !== false
+      if (next === trayEnabled) return
+      trayEnabled = next
       apply()
     },
     dispose () {
@@ -6444,7 +6458,7 @@ function createThemeSpotlight({
 // ---------------------------------------------------------------- src/client-entry.js
 const __mod_35_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
-  const { CODE_COLORING_ATTR, COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_4_color_mode_js
+  const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_4_color_mode_js
   const { createColumnWidthMemory } = __mod_7_colwidth_store_js
   const { tableToolsStyles } = __mod_6_table_tools_js
   const { installColumnResize, tableResizeStyles } = __mod_8_table_resize_js
@@ -6555,8 +6569,6 @@ function apply(ctx) {
       else if (typeof root.removeAttribute === 'function') root.removeAttribute(attribute)
     }
 
-    if (state.codeColoring !== false) root.setAttribute(CODE_COLORING_ATTR, 'on')
-    else root.setAttribute(CODE_COLORING_ATTR, 'off')
   }
 
   let layerPair = null
@@ -6705,6 +6717,7 @@ function apply(ctx) {
       layerDispose?.()
       layerDispose = null
       layerPair = null
+      layerCodeColoring = null
     }
   }, 'everforest: token layer')
 
@@ -6971,6 +6984,10 @@ function apply(ctx) {
     syncFromHost()
   }
 
+  function clearPendingSyncOnFailure() {
+    if (writesInFlight === 0) syncPending = false
+  }
+
   function hostSnapshot() {
     if (form === null) return null
     try {
@@ -6984,7 +7001,7 @@ function apply(ctx) {
   function warnRefusedOnce() {
     if (refusedWarned) return
     refusedWarned = true
-    console.warn(`${LOG_PREFIX} the Host refused the strength write (another browser or a lock changed it); using the Host value`)
+    console.warn(`${LOG_PREFIX} the Host refused the configuration write (another browser or a lock changed it); using the Host value`)
   }
 
   function adoptHostState(hostState) {
@@ -7013,10 +7030,12 @@ function apply(ctx) {
         })
         .catch((error) => {
           settle()
+          clearPendingSyncOnFailure()
           console.warn(`${LOG_PREFIX} ${failureMessage}`, error)
         })
     } catch (error) {
       settle()
+      clearPendingSyncOnFailure()
       console.warn(`${LOG_PREFIX} ${failureMessage}`, error)
     }
   }
@@ -7032,10 +7051,12 @@ function apply(ctx) {
         })
         .catch((error) => {
           settle()
+          clearPendingSyncOnFailure()
           console.warn(`${LOG_PREFIX} could not migrate the saved palette choice to the Host; localStorage keeps it`, error)
         })
     } catch (error) {
       settle()
+      clearPendingSyncOnFailure()
       console.warn(`${LOG_PREFIX} could not migrate the saved palette choice to the Host; localStorage keeps it`, error)
     }
   }
@@ -7095,7 +7116,8 @@ function apply(ctx) {
     if (actions === null || snapshot.writable === false) return
     for (const action of actions) {
       if (action.kind === 'unset') {
-        if (hasUserLayer(snapshot.user) || writesInFlight > 0 || actions.length > 1) {
+
+        if (hasUserLayer(snapshot.user) || writesInFlight > 0) {
           writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
         }
         continue
@@ -7121,6 +7143,8 @@ function apply(ctx) {
       syncPending = true
       return
     }
+
+    syncPending = false
     if (hasUserLayer(snapshot.user)) {
       seedCompleted = true
       adoptHostState(stateFromHost(snapshot.value))

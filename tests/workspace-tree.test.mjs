@@ -870,6 +870,7 @@ test('installWorkspaceTreeStatus starts with the tray switch and toggles it at r
   const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
   const htmlAttributes = new Map()
   const row = fakeWorkspaceRow('root')
+  let queries = 0
   const doc = {
     documentElement: {
       lang: 'zh-CN',
@@ -877,7 +878,7 @@ test('installWorkspaceTreeStatus starts with the tray switch and toggles it at r
       setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
       removeAttribute: (name) => { htmlAttributes.delete(name) },
     },
-    querySelectorAll: () => [row],
+    querySelectorAll: () => { queries += 1; return [row] },
     createElement: (tag) => fakeElement(tag),
   }
   const windowStub = {
@@ -894,7 +895,14 @@ test('installWorkspaceTreeStatus starts with the tray switch and toggles it at r
   assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
   assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), '', 'tray: false hides the fallback dot + total')
 
+  // reconcileFeatures() calls setTrayEnabled on every state change; an
+  // unchanged switch must not rescan the sidebar.
+  const settledQueries = queries
+  controller.setTrayEnabled(false)
+  assert.equal(queries, settledQueries, 'an unchanged tray switch must not apply again')
+
   controller.setTrayEnabled(true)
+  assert.ok(queries > settledQueries, 'a real change repaints the rows')
   assert.equal(row.children.length, 1, 'setTrayEnabled(true) injects the cluster')
   assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
   assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), null)

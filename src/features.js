@@ -13,16 +13,18 @@
  * The three switches currently exposed:
  *
  *  - `workspaceStatusTray`: the per-state count tray on folded Workspace rows.
- *    Off hides only the tray; the folded-row state fills, the fallback state
- *    dot + total and the current-path highlight stay (src/workspace-tree.js).
+ *    Off hides the whole indicator — tray, fallback state dot and total — while
+ *    the folded-row state fills, the current-path highlight and the running
+ *    session-row paint stay (src/workspace-tree.js).
  *  - `tableTools`: the whole Markdown table treatment — header band / zebra /
  *    row hover fills, the table frame and column hairlines, header type step,
  *    the 10px scrollbar track with its hover animation, and the draggable
  *    column widths with their memory. Off restores DSH's native tables.
- *  - `codeColoring`: all code-related colours — the 11 Shiki tokens, the code
- *    block surfaces, diff tints (file diff and code diff), the inline-code chip
- *    and text colour, the JSON-tree syntax roles and the CodeMirror file-preview
- *    syntax sheet. Off leaves DSH's native code colours.
+ *  - `codeColoring`: code-related colours — the 11 Shiki tokens, the code block
+ *    surfaces, diff tints (file diff and code diff), the JSON-tree syntax roles
+ *    and the CodeMirror file-preview syntax sheet. Off leaves DSH's native code
+ *    colours. Inline code inside conversation prose is NOT part of the switch:
+ *    its chip and text colour always follow the theme (2026-12-31 request).
  *
  * The module is pure data + pure functions: it is imported by the Host half
  * (shipped files whitelist), the bundled Client half and plain `node --test`.

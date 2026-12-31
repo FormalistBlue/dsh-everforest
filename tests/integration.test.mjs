@@ -1645,7 +1645,7 @@ test('a choice made in another browser is adopted through the Host broadcast', a
 test('feature switches are live, cached and persisted as single-field mutations', async () => {
   const storage = createMemoryStorage()
   const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 5 })
-  const { harness, styleTags, htmlAttributes } = await mount({ harnessOptions: { form }, loadOptions: { storage } })
+  const { harness, styleTags } = await mount({ harnessOptions: { form }, loadOptions: { storage } })
   const store = storeOf(harness)
   const layersBefore = harness.recorded.tokenLayers.length
 
@@ -1654,7 +1654,6 @@ test('feature switches are live, cached and persisted as single-field mutations'
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
-  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
 
   // Table tools: unmounts the table sheet + resize sheet (and the two
   // controllers), leaves the token layer and the other sheets untouched.
@@ -1667,17 +1666,17 @@ test('feature switches are live, cached and persisted as single-field mutations'
   assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['tableTools'], value: false }])
   assert.equal(JSON.parse(storage.getItem(STORAGE_KEY)).tableTools, false, 'the first-paint cache must carry the switch')
 
-  // Code coloring: the html gate flips, the CodeMirror sheet unmounts and the
-  // token layer is rebuilt without any code-related token.
+  // Code coloring: the CodeMirror sheet unmounts and the token layer is rebuilt
+  // without any code-related token (inline code chips stay themed).
   store.setFeature('codeColoring', false)
   await flush()
-  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'off')
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 0, 'code-viewer sheet must unmount')
   assert.equal(harness.recorded.tokenLayers.length, layersBefore + 1)
   const offTokens = harness.recorded.tokenLayers.at(-1).tokens
   assert.equal(Object.prototype.hasOwnProperty.call(offTokens, '--shiki-token-keyword'), false, 'syntax tokens are stripped')
   assert.equal(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-markdown-code-block'), false, 'code-block surface is stripped')
   assert.equal(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-code-diff-added'), false, 'diff tint is stripped')
+  assert.ok(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-markdown-inline-code'), 'inline-code chip stays with the theme')
   assert.ok(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-bg-base'), 'theme tokens stay')
   assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['codeColoring'], value: false }])
 
@@ -1690,23 +1689,22 @@ test('feature switches are live, cached and persisted as single-field mutations'
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-tree').length, 1, 'workspace-tree sheet stays mounted')
   assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['workspaceStatusTray'], value: false }])
 
-  // Turning them back on restores the sheets, the gate attribute and the code tokens.
+  // Turning them back on restores the sheets and the code tokens.
   store.setFeature('tableTools', true)
   store.setFeature('codeColoring', true)
   await flush()
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
-  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
   const onTokens = harness.recorded.tokenLayers.at(-1).tokens
   assert.ok(Object.prototype.hasOwnProperty.call(onTokens, '--shiki-token-keyword'))
   assert.ok(Object.prototype.hasOwnProperty.call(onTokens, '--dsw-alias-markdown-code-block'))
+  assert.ok(Object.prototype.hasOwnProperty.call(onTokens, '--dsw-alias-markdown-inline-code'))
 
   // Restore defaults resets every switch and clears the whole Host override.
   store.reset()
   await flush()
   assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
-  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
   assert.deepEqual(form.record.mutations.at(-1).ops, [
     { op: 'unset', path: ['light'] },
     { op: 'unset', path: ['dark'] },
@@ -1716,7 +1714,7 @@ test('feature switches are live, cached and persisted as single-field mutations'
 
 test('a Host feature change is applied live and a value without switches restores the defaults', async () => {
   const form = createConfigForm({ status: 'ready', value: {}, user: {} })
-  const { harness, styleTags, htmlAttributes } = await mount({ harnessOptions: { form } })
+  const { harness, styleTags } = await mount({ harnessOptions: { form } })
   const store = storeOf(harness)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
 
@@ -1730,7 +1728,6 @@ test('a Host feature change is applied live and a value without switches restore
   assert.equal(store.getSnapshot().state.codeColoring, false)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 0)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 0)
-  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'off')
 
   // An older Host section without feature keys resolves every switch to its
   // shipped default (on) and remounts the sheets.
@@ -1740,7 +1737,6 @@ test('a Host feature change is applied live and a value without switches restore
   assert.equal(store.getSnapshot().state.codeColoring, true)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
-  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
 })
 
 test('a feature switch flipped before configForms arrives is queued and written when it binds', async () => {
@@ -1886,6 +1882,78 @@ test('a stale cache write from another window cannot revert a switch while its w
   await form.settleNext()
   await flush()
   assert.equal(store.getSnapshot().state.codeColoring, false)
+})
+
+test('restore-defaults then a switch before configForms sends no pointless unset', async () => {
+  const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 3 })
+  const { harness } = await mount({ harnessOptions: { form, deferConfigForms: true } })
+  const store = storeOf(harness)
+
+  store.reset()
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(form.record.mutations.length, 0, 'nothing can be written while the form is unbound')
+
+  harness.receiveConfigForms()
+  await flush()
+  assert.equal(form.record.mutations.length, 1, 'the reset is a no-op without a Host user layer')
+  assert.deepEqual(form.record.mutations[0].ops, [{ op: 'set', path: ['tableTools'], value: false }])
+  assert.equal(store.getSnapshot().state.tableTools, false)
+})
+
+test('a failed Host write does not leave a deferred adoption behind', async () => {
+  const warnings = []
+  const shipped = fullState({ light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark })
+  const formState = { status: 'ready', value: { ...shipped }, base: { ...shipped }, user: {}, revision: 1, writable: true }
+  const listeners = new Set()
+  const pending = []
+  const notify = () => { for (const listener of [...listeners]) listener() }
+  const form = {
+    getSnapshot: () => ({ ...formState }),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    mutate: (ops) => new Promise((resolve, reject) => { pending.push({ ops, resolve, reject }) }),
+  }
+  const storage = createMemoryStorage()
+  const { harness } = await mount({
+    harnessOptions: { form },
+    loadOptions: { storage, console: { warn: (...args) => warnings.push(args.join(' ')) } },
+  })
+  const store = storeOf(harness)
+
+  store.setFeature('workspaceStatusTray', false)
+  store.setFeature('codeColoring', false)
+  await flush()
+  assert.equal(pending.length, 2)
+
+  // The first write commits: its broadcast reaches the client while the second
+  // write is still queued, so adoption of the snapshot is deferred.
+  formState.value = { ...formState.value, workspaceStatusTray: false }
+  formState.user = { ...formState.user, workspaceStatusTray: false }
+  formState.revision += 1
+  notify()
+  pending.shift().resolve(true)
+  await flush()
+  assert.equal(store.getSnapshot().state.workspaceStatusTray, false)
+  assert.equal(store.getSnapshot().state.codeColoring, false)
+
+  // The second write fails on the wire: the local choice stays for this session.
+  pending.shift().reject(new Error('wire failure'))
+  await flush()
+  assert.ok(warnings.some((line) => line.includes('feature switch')), 'the failure is warned about')
+  assert.equal(store.getSnapshot().state.codeColoring, false)
+
+  // A later successful write whose answer publishes no new snapshot must not
+  // adopt the old document only because a request was left pending.
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(pending.length, 1)
+  pending.shift().resolve(true)
+  await flush()
+  assert.equal(store.getSnapshot().state.tableTools, false)
+  assert.equal(store.getSnapshot().state.codeColoring, false, 'the rejected switch is not flipped back later')
 })
 
 test('unload removes the Host form subscription', async () => {

@@ -1436,7 +1436,9 @@ export function installWorkspaceTreeStatus (options = {}) {
     refresh,
     setTrayEnabled (on) {
       if (disposed) return
-      trayEnabled = on !== false
+      const next = on !== false
+      if (next === trayEnabled) return
+      trayEnabled = next
       apply()
     },
     dispose () {

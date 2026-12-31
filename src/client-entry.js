@@ -78,7 +78,7 @@
  */
 
 import { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } from './palette.js'
-import { CODE_COLORING_ATTR, COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } from './color-mode.js'
+import { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } from './color-mode.js'
 import { createColumnWidthMemory } from './colwidth-store.js'
 import { tableToolsStyles } from './table-tools.js'
 import { installColumnResize, tableResizeStyles } from './table-resize.js'
@@ -237,12 +237,9 @@ export function apply(ctx) {
       if (typeof value === 'string') root.setAttribute(attribute, value)
       else if (typeof root.removeAttribute === 'function') root.removeAttribute(attribute)
     }
-    // The `codeColoring` switch is mirrored as a state marker; inline code in
-    // conversation prose always keeps the theme chip / ink, so no stylesheet
-    // rule is gated by this attribute (the token layer and CodeMirror sheet
-    // follow the switch directly).
-    if (state.codeColoring !== false) root.setAttribute(CODE_COLORING_ATTR, 'on')
-    else root.setAttribute(CODE_COLORING_ATTR, 'off')
+    // `codeColoring` needs no html marker: the token layer and the CodeMirror
+    // sheet follow the switch directly, and inline code in conversation prose
+    // always keeps the theme chip / ink.
   }
 
   /** The strength pair currently stacked onto ThemeRuntime (`null` before mount). */
@@ -489,6 +486,7 @@ export function apply(ctx) {
       layerDispose?.()
       layerDispose = null
       layerPair = null
+      layerCodeColoring = null
     }
   }, 'everforest: token layer')
 
@@ -643,9 +641,10 @@ export function apply(ctx) {
   // Settings page exposes are managed here; every other sheet/controller stays
   // always-on as before. Each switch owns a reversible mount: the table switch
   // mounts the table stylesheet + column resize + scrollbar controller, the
-  // code-colouring switch mounts the CodeMirror syntax sheet (its token half and
-  // inline-code rule follow the same state), and workspaceStatusTray is a
-  // parameter of the always-on workspace controller. `reconcileFeatures()` diffs
+  // code-colouring switch strips its tokens and mounts the CodeMirror syntax
+  // sheet (inline code in conversation prose stays themed either way), and
+  // workspaceStatusTray is a parameter of the always-on workspace controller.
+  // `reconcileFeatures()` diffs
   // the current state against what is mounted, so toggling is live and a plugin
   // unload disposes everything.
   const featureMounts = {
@@ -838,6 +837,11 @@ export function apply(ctx) {
     syncFromHost()
   }
 
+  /** A failed write leaves no adoption work behind once nothing is in flight. */
+  function clearPendingSyncOnFailure() {
+    if (writesInFlight === 0) syncPending = false
+  }
+
   /** The form's current snapshot, or null while unbound/throwing. */
   function hostSnapshot() {
     if (form === null) return null
@@ -852,7 +856,7 @@ export function apply(ctx) {
   function warnRefusedOnce() {
     if (refusedWarned) return
     refusedWarned = true
-    console.warn(`${LOG_PREFIX} the Host refused the strength write (another browser or a lock changed it); using the Host value`)
+    console.warn(`${LOG_PREFIX} the Host refused the configuration write (another browser or a lock changed it); using the Host value`)
   }
 
   /**
@@ -898,10 +902,12 @@ export function apply(ctx) {
         })
         .catch((error) => {
           settle()
+          clearPendingSyncOnFailure()
           console.warn(`${LOG_PREFIX} ${failureMessage}`, error)
         })
     } catch (error) {
       settle()
+      clearPendingSyncOnFailure()
       console.warn(`${LOG_PREFIX} ${failureMessage}`, error)
     }
   }
@@ -918,10 +924,12 @@ export function apply(ctx) {
         })
         .catch((error) => {
           settle()
+          clearPendingSyncOnFailure()
           console.warn(`${LOG_PREFIX} could not migrate the saved palette choice to the Host; localStorage keeps it`, error)
         })
     } catch (error) {
       settle()
+      clearPendingSyncOnFailure()
       console.warn(`${LOG_PREFIX} could not migrate the saved palette choice to the Host; localStorage keeps it`, error)
     }
   }
@@ -997,7 +1005,10 @@ export function apply(ctx) {
     if (actions === null || snapshot.writable === false) return
     for (const action of actions) {
       if (action.kind === 'unset') {
-        if (hasUserLayer(snapshot.user) || writesInFlight > 0 || actions.length > 1) {
+        // `unset` is always queued first (a reset supersedes earlier actions),
+        // so the only remaining reasons to send it are an existing Host user
+        // layer or a write already in flight that will create one.
+        if (hasUserLayer(snapshot.user) || writesInFlight > 0) {
           writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
         }
         continue
@@ -1037,6 +1048,8 @@ export function apply(ctx) {
       syncPending = true
       return
     }
+    // This snapshot is safe to adopt; any earlier deferred request is fulfilled.
+    syncPending = false
     if (hasUserLayer(snapshot.user)) {
       seedCompleted = true
       adoptHostState(stateFromHost(snapshot.value))

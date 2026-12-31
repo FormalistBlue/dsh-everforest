@@ -725,16 +725,6 @@ const MARKDOWN_CONTAINER = '[class*="markdown"]:not([data-markdown-variant="comp
 export const MARKDOWN_SCOPE = `${COLOR_MODE_ON} ${MARKDOWN_CONTAINER}`
 
 /**
- * `html` attribute the Client mirrors the `codeColoring` switch onto
- * (src/features.js). It is a state marker only: the switch's colour changes
- * live in the token layer (`tokensFor()` strips the code tokens) and the
- * CodeMirror syntax sheet (mounted/unmounted by the Client entry). Inline code
- * inside conversation prose keeps the theme chip and ink regardless of the
- * switch (2026-12-31 user request), so no stylesheet rule is gated by it.
- */
-export const CODE_COLORING_ATTR = 'data-everforest-code-coloring'
-
-/**
  * The table treatment (header band / zebra / row hover, frame, column rules,
  * header type step, scrollbar track) used to live in this sheet. It now ships
  * as its own `src/table-tools.js` stylesheet behind the `tableTools` feature, so
@@ -893,12 +883,34 @@ const LITERAL_RULES = [
 ]
 
 /**
+ * The role variables this stylesheet actually consumes. `colorModeRoles()` also
+ * computes roles that only other sheets / the contrast gate read: the table
+ * roles (`band` / `zebra` / `tableHover` / `tableHandle`, used by
+ * `src/table-tools.js`) and the running session-row fills (`rowOngoing` /
+ * `rowOngoingHover`, used by `src/workspace-tree.js`). Emitting those here would
+ * be dead CSS, so the variant blocks only declare what ELEMENT_RULES and
+ * LITERAL_RULES reference.
+ * @returns {Set<string>} CSS custom property names.
+ */
+function usedColorVariables () {
+  const used = new Set()
+  for (const [, , role] of ELEMENT_RULES) used.add(cssVariable(role))
+  for (const [, declarations] of LITERAL_RULES) {
+    for (const [, value] of declarations) {
+      for (const match of String(value).matchAll(/var\((--everforest-color-[a-z0-9-]+)\)/g)) used.add(match[1])
+    }
+  }
+  return used
+}
+
+/**
  * Build the full stylesheet from the role records.
  * @param {Record<string, ColorModeRoles>} roles
  * @returns {string}
  */
 function buildColorModeStyles (roles) {
   const rules = []
+  const usedVariables = usedColorVariables()
   // Light blocks first, then dark (each scheme owns one `body` attribute).
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
@@ -906,7 +918,9 @@ function buildColorModeStyles (roles) {
       const selector = scheme === 'light'
         ? `html[${COLOR_MODE_ATTRS.mode}="on"][${COLOR_MODE_ATTRS.light}="${strength}"] body:not([data-ds-dark-theme])`
         : `html[${COLOR_MODE_ATTRS.mode}="on"][${COLOR_MODE_ATTRS.dark}="${strength}"] body[data-ds-dark-theme]`
-      const declarations = Object.entries(record).map(([role, value]) => `  ${cssVariable(role)}: ${value};`)
+      const declarations = Object.entries(record)
+        .filter(([role]) => usedVariables.has(cssVariable(role)))
+        .map(([role, value]) => `  ${cssVariable(role)}: ${value};`)
       rules.push(`${selector} {\n${declarations.join('\n')}\n}`)
     }
   }
