@@ -79,7 +79,7 @@
 // the row ink swallow it, and swaps that green for a guarded deep green on the
 // dark folded-warning amber where the light text green measures only 1.3:1.
 
-import { DEFAULT_STATE, SCHEMES, STRENGTHS } from './palette.js'
+import { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } from './palette.js'
 import { COLOR_MODE_ATTRS, colorModeRoles } from './color-mode.js'
 import { DSH_ANCHORS, buildVariantRoles, cssRule } from './css-utils.js'
 import { contrastRatio, mix } from './color.js'
@@ -155,14 +155,23 @@ export const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'err
 export const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
 /**
+ * Light-mode count-island warning mark floor (2026-12-31 follow-up request:
+ * the gold warning still read earthy on the cream sidebar). The bright palette
+ * yellow only reaches 2.2:1 on the canvas; the mark is a 6.5px dot beside the
+ * named state, and the global status jump bar reuses this accent. Every other
+ * island mark keeps the 3:1 gate.
+ */
+export const WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST = 2.2
+
+/**
  * Names used by the cluster's `aria-label` (the visible chips only show the
  * numbers).  Keyed by `document.documentElement.lang`, not the optional host
  * locale service: this controller also runs in profiles where `locale` never
  * arrives, and the counts should still be announced in the UI language.
  */
 const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读', separator: '，' }),
-  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread', separator: ', ' }),
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成', separator: '，' }),
+  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed', separator: ', ' }),
 })
 
 /** Every Workspace row in the DSH sidebar tree. */
@@ -757,6 +766,7 @@ export function workspaceTreeRoles () {
     const state = { ...DEFAULT_STATE, [scheme]: strength }
     const overlay = tokensFor(state)
     const pick = (name) => overlay[name][scheme]
+    const palette = resolvePalette(state)[scheme]
     const base = colorModeRoles()[variant]
     const title = runningTitleRoles()[variant]
     const ink = pick('--dsw-alias-label-primary')
@@ -791,11 +801,22 @@ export function workspaceTreeRoles () {
     // numbers reuse label-primary (the surface gate below); its marks start
     // from the status dots that were already guarded on the canvas/sidebar and
     // the running title's green, lifting only the light ongoing circle until it
-    // clears 3:1 on the tray.  The tray border is the canvas mixed 14% toward
-    // the ink, so the rim stays in the same hue family in all six variants.
+    // clears 3:1 on the tray.  The warning mark is the one exception: it speaks
+    // in the palette's yellow rather than the orange dot, because the orange
+    // read too close to the failed red (2026-12-31 request). Light strengths
+    // hold the bright yellow at the documented 2.2:1 mark floor instead of
+    // darkening it into ochre; the global status jump bar reuses this accent,
+    // so both warning marks change together.  The tray border is the canvas
+    // mixed 14% toward the ink, so the rim stays in the same hue family in all
+    // six variants.
     const islandSurface = pick('--dsw-alias-bg-base')
     const islandInk = ink
-    const islandWarning = mixToMeet(base.dotWarn, [islandSurface], 3, toward)
+    const islandWarning = mixToMeet(
+      palette.fg.yellow,
+      [islandSurface],
+      scheme === 'light' ? WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST : 3,
+      toward
+    )
     const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
     const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
     const islandError = mixToMeet(base.dotError, [islandSurface], 3, toward)

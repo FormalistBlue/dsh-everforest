@@ -3223,7 +3223,7 @@ function runningSpinnerStyles () {
 
 // ---------------------------------------------------------------- src/workspace-tree.js
 const __mod_17_workspace_tree_js = (() => {
-  const { DEFAULT_STATE, SCHEMES, STRENGTHS } = __mod_0_palette_js
+  const { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } = __mod_0_palette_js
   const { COLOR_MODE_ATTRS, colorModeRoles } = __mod_4_color_mode_js
   const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_5_css_utils_js
   const { contrastRatio, mix } = __mod_1_color_js
@@ -3261,9 +3261,11 @@ const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'error', 'd
 
 const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
+const WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST = 2.2
+
 const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读', separator: '，' }),
-  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread', separator: ', ' }),
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成', separator: '，' }),
+  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed', separator: ', ' }),
 })
 
 const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
@@ -3665,6 +3667,7 @@ function workspaceTreeRoles () {
     const state = { ...DEFAULT_STATE, [scheme]: strength }
     const overlay = tokensFor(state)
     const pick = (name) => overlay[name][scheme]
+    const palette = resolvePalette(state)[scheme]
     const base = colorModeRoles()[variant]
     const title = runningTitleRoles()[variant]
     const ink = pick('--dsw-alias-label-primary')
@@ -3694,7 +3697,12 @@ function workspaceTreeRoles () {
 
     const islandSurface = pick('--dsw-alias-bg-base')
     const islandInk = ink
-    const islandWarning = mixToMeet(base.dotWarn, [islandSurface], 3, toward)
+    const islandWarning = mixToMeet(
+      palette.fg.yellow,
+      [islandSurface],
+      scheme === 'light' ? WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST : 3,
+      toward
+    )
     const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
     const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
     const islandError = mixToMeet(base.dotError, [islandSurface], 3, toward)
@@ -4408,13 +4416,15 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentRowSessionId, currentWorkspacePath, listedSession, aggregateWorkspaceStatuses, orderedListedSessionIds, workspacePreviewItems, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentRowSessionId, currentWorkspacePath, listedSession, aggregateWorkspaceStatuses, orderedListedSessionIds, workspacePreviewItems, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
 })()
 
 // ---------------------------------------------------------------- src/session-triage.js
 const __mod_18_session_triage_js = (() => {
-  const { SCHEMES, STRENGTHS } = __mod_0_palette_js
+  const { DEFAULT_STATE, SCHEMES, STRENGTHS } = __mod_0_palette_js
+  const { alpha, contrastRatio, mix } = __mod_1_color_js
   const { cssRule, variantScope } = __mod_5_css_utils_js
+  const { tokensFor } = __mod_3_tokens_js
   const { currentRowSessionId, orderedListedSessionIds, parentWorkspaceMap, sessionPrimaryState, workspaceStatusMode, workspaceTreeRoles } = __mod_17_workspace_tree_js
 
 const TRIAGE_ATTR = 'data-everforest-triage'
@@ -4425,7 +4435,26 @@ const TRIAGE_STATUSES = Object.freeze(['warning', 'ongoing', 'unread', 'failed']
 
 const TRIAGE_SHORTCUT_ORDER = Object.freeze(['warning', 'failed', 'unread', 'ongoing'])
 
-const TRIAGE_SPIN = 'everforest-triage-spin'
+const TRIAGE_TEXT_CONTRAST = 4.5
+
+const TRIAGE_LIGHT_WARNING_INK_CONTRAST = 3
+
+const TRIAGE_STATUS_VARS = Object.freeze({
+  warning: 'warning',
+  ongoing: 'ongoing',
+  unread: 'done',
+  failed: 'error',
+})
+
+const TRIAGE_COLOR_KEYS = Object.freeze(['warning', 'ongoing', 'done', 'error'])
+
+const TRIAGE_LIGHT_INK_TOWARD = '#272E33'
+const TRIAGE_DARK_INK_TOWARD = '#ffffff'
+
+const TRIAGE_INK_ALPHA = Object.freeze({
+  light: Object.freeze({ idleLabel: 0.50, idleCount: 0.42, hover: 0.09 }),
+  dark: Object.freeze({ idleLabel: 0.46, idleCount: 0.38, hover: 0.10 }),
+})
 
 const EMPTY_TRIAGE = Object.freeze({
   counts: Object.freeze({ warning: 0, ongoing: 0, unread: 0, failed: 0 }),
@@ -4436,15 +4465,15 @@ function triageCopy (chinese) {
   return chinese
     ? {
         groupLabel: '会话状态跳转（Alt+] 跳到下一条）',
-        chip: { warning: '待确认', ongoing: '运行', unread: '未读', failed: '失败' },
-        ariaName: { warning: '待确认', ongoing: '运行中', unread: '未读', failed: '失败' },
+        chip: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
+        ariaName: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
         jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
         jumpEmpty: (name) => `暂无${name}会话`,
       }
     : {
         groupLabel: 'Session status jumps (Alt+] for the next one)',
-        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Unread', failed: 'Failed' },
-        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'unread', failed: 'failed' },
+        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Completed', failed: 'Failed' },
+        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' },
         jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
         jumpEmpty: (name) => `No ${name} sessions`,
       }
@@ -4494,6 +4523,61 @@ function documentIsChinese (doc) {
   }
 }
 
+function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST) {
+  if (contrastRatio(color, surface) >= target) return color
+  for (let step = 1; step <= 100; step += 1) {
+    const value = mix(color, toward, step / 100)
+    if (contrastRatio(value, surface) >= target) return value
+  }
+  return mix(color, toward, 1)
+}
+
+function sessionTriageRoles () {
+  const treeRoles = workspaceTreeRoles()
+  const roles = {}
+  for (const scheme of SCHEMES) {
+    for (const strength of STRENGTHS) {
+      const variant = `${scheme}-${strength}`
+      const state = { ...DEFAULT_STATE, [scheme]: strength }
+      const overlay = tokensFor(state)
+      const surface = overlay['--dsw-specific-sidebar-fill'][scheme]
+      const borderBase = `#${overlay['--dsw-alias-border-l2'][scheme].slice(1, 7)}`
+      const island = treeRoles[variant].island
+      const toward = scheme === 'light' ? TRIAGE_LIGHT_INK_TOWARD : TRIAGE_DARK_INK_TOWARD
+      const weights = TRIAGE_INK_ALPHA[scheme]
+      const accent = {}
+      const ink = {}
+      const idleLabel = {}
+      const idleCount = {}
+      const hover = {}
+      for (const key of TRIAGE_COLOR_KEYS) {
+        const accentColor = island[key]
+        accent[key] = accentColor
+        const warningLight = key === 'warning' && scheme === 'light'
+        ink[key] = guardedStatusInk(
+          accentColor,
+          surface,
+          warningLight ? '#000000' : toward,
+          warningLight ? TRIAGE_LIGHT_WARNING_INK_CONTRAST : TRIAGE_TEXT_CONTRAST
+        )
+        idleLabel[key] = alpha(ink[key], weights.idleLabel)
+        idleCount[key] = alpha(ink[key], weights.idleCount)
+        hover[key] = alpha(accentColor, weights.hover)
+      }
+      roles[variant] = Object.freeze({
+        surface,
+        accent: Object.freeze(accent),
+        ink: Object.freeze(ink),
+        idleLabel: Object.freeze(idleLabel),
+        idleCount: Object.freeze(idleCount),
+        hover: Object.freeze(hover),
+        line: alpha(borderBase, scheme === 'light' ? 0.42 : 0.28),
+      })
+    }
+  }
+  return Object.freeze(roles)
+}
+
 function closestWithAttr (node, attr, boundary) {
   let current = node
   while (current !== null && current !== undefined) {
@@ -4505,16 +4589,23 @@ function closestWithAttr (node, attr, boundary) {
 }
 
 function sessionTriageStyles () {
-  const treeRoles = workspaceTreeRoles()
+  const roles = sessionTriageRoles()
   const rules = []
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
-      const island = treeRoles[`${scheme}-${strength}`].island
+      const role = roles[`${scheme}-${strength}`]
       rules.push(cssRule(variantScope(scheme, strength), [
-        ['--everforest-triage-warning', island.warning],
-        ['--everforest-triage-ongoing', island.ongoing],
-        ['--everforest-triage-error', island.error],
-        ['--everforest-triage-done', island.done],
+        ['--everforest-triage-warning', role.accent.warning],
+        ['--everforest-triage-ongoing', role.accent.ongoing],
+        ['--everforest-triage-error', role.accent.error],
+        ['--everforest-triage-done', role.accent.done],
+        ...TRIAGE_COLOR_KEYS.flatMap((key) => [
+          [`--everforest-triage-ink-${key}`, role.ink[key]],
+          [`--everforest-triage-idle-${key}`, role.idleLabel[key]],
+          [`--everforest-triage-idle-count-${key}`, role.idleCount[key]],
+          [`--everforest-triage-hover-${key}`, role.hover[key]],
+        ]),
+        ['--everforest-triage-line', role.line],
       ]))
     }
   }
@@ -4534,86 +4625,85 @@ function sessionTriageStyles () {
   rules.push(cssRule('.ef-triage-bar', [
     ['display', 'flex'],
     ['align-items', 'center'],
-    ['gap', '0'],
+    ['gap', '2px'],
     ['min-width', '0'],
     ['box-sizing', 'border-box'],
-    ['padding', '3px'],
-    ['border', '1px solid var(--dsw-alias-border-l2)'],
-    ['border-radius', '12px'],
-    ['background-color', 'var(--dsw-alias-bg-base)'],
+    ['padding', '0 2px'],
+    ['border-bottom', '1px solid var(--everforest-triage-line)'],
     ['color', 'var(--dsw-alias-label-primary)'],
-    ['box-shadow', '0 1px 2px rgba(0, 0, 0, 0.06)'],
   ]))
   rules.push(cssRule('.ef-triage-chip', [
+    ['position', 'relative'],
     ['appearance', 'none'],
     ['border', 'none'],
     ['background', 'transparent'],
     ['color', 'var(--dsw-alias-label-primary)'],
     ['cursor', 'pointer'],
     ['font', 'inherit'],
-    ['font-size', '11px'],
-    ['font-weight', '600'],
+    ['font-size', '11.5px'],
     ['line-height', '1'],
-    ['padding', '4px 2px'],
-    ['border-radius', '8px'],
+    ['padding', '5px 3px 7.5px'],
+    ['border-radius', '6px 6px 0 0'],
     ['display', 'inline-flex'],
     ['align-items', 'center'],
     ['justify-content', 'center'],
-    ['gap', '3px'],
+    ['gap', '4.5px'],
     ['flex', '1 1 auto'],
     ['min-width', '0'],
     ['white-space', 'nowrap'],
-    ['transition', 'background-color 0.12s ease'],
+    ['transition', 'background-color 0.14s ease'],
   ]))
+  rules.push(cssRule('.ef-triage-bar-4 .ef-triage-chip', [['gap', '3.5px']]))
+  for (const [status, key] of Object.entries(TRIAGE_STATUS_VARS)) {
+    rules.push(cssRule(`.ef-triage-chip[${TRIAGE_JUMP_ATTR}="${status}"]`, [
+      ['--ef-triage-accent', `var(--everforest-triage-${key})`],
+      ['--ef-triage-ink', `var(--everforest-triage-ink-${key})`],
+      ['--ef-triage-idle', `var(--everforest-triage-idle-${key})`],
+      ['--ef-triage-idle-count', `var(--everforest-triage-idle-count-${key})`],
+      ['--ef-triage-hover', `var(--everforest-triage-hover-${key})`],
+    ]))
+  }
   rules.push(cssRule('.ef-triage-chip:hover:not(:disabled)', [
-    ['background-color', 'var(--dsw-alias-interactive-bg-hover)'],
+    ['background-color', 'var(--ef-triage-hover)'],
   ]))
   rules.push(cssRule('.ef-triage-chip:focus-visible', [
     ['outline', '2px solid var(--dsw-alias-brand-primary)'],
     ['outline-offset', '-2px'],
   ]))
   rules.push(cssRule('.ef-triage-chip:disabled', [
-    ['opacity', '0.45'],
     ['cursor', 'default'],
   ]))
-  rules.push(cssRule('.ef-triage-mark', [
-    ['display', 'inline-block'],
-    ['flex', 'none'],
-    ['width', '6.5px'],
-    ['height', '6.5px'],
+  rules.push(cssRule('.ef-triage-label', [
+    ['min-width', '0'],
+    ['overflow', 'hidden'],
+    ['text-overflow', 'ellipsis'],
+    ['color', 'var(--ef-triage-idle)'],
+    ['font-weight', '500'],
+  ]))
+  rules.push(cssRule('.ef-triage-count', [
+    ['font-variant-numeric', 'tabular-nums'],
+    ['font-weight', '500'],
+    ['color', 'var(--ef-triage-idle-count)'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip-active .ef-triage-label', [
+    ['color', 'var(--ef-triage-ink)'],
+    ['font-weight', '600'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip-active .ef-triage-count', [
+    ['color', 'var(--ef-triage-ink)'],
+    ['font-weight', '700'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip-active::after', [
+    ['content', '""'],
+    ['position', 'absolute'],
+    ['bottom', '-1px'],
+    ['left', '16%'],
+    ['right', '16%'],
+    ['height', '2px'],
     ['border-radius', '9999px'],
-    ['box-sizing', 'border-box'],
+    ['background-color', 'var(--ef-triage-accent)'],
+    ['pointer-events', 'none'],
   ]))
-  rules.push(cssRule('.ef-triage-mark-warning', [['background-color', 'var(--everforest-triage-warning)']]))
-  rules.push(cssRule('.ef-triage-mark-done', [['background-color', 'var(--everforest-triage-done)']]))
-  rules.push(cssRule('.ef-triage-mark-error', [['background-color', 'var(--everforest-triage-error)']]))
-
-  rules.push(cssRule('.ef-triage-mark-ongoing-idle', [['background-color', 'var(--everforest-triage-ongoing)']]))
-  rules.push(cssRule('.ef-triage-mark-ongoing', [
-    ['width', '10px'],
-    ['height', '10px'],
-    ['background-color', 'transparent'],
-    ['border', '1.75px solid color-mix(in srgb, var(--everforest-triage-ongoing) 28%, transparent)'],
-    ['border-top-color', 'var(--everforest-triage-ongoing)'],
-    ['animation', `${TRIAGE_SPIN} 0.9s linear infinite`],
-  ]))
-  rules.push(cssRule('.ef-triage-label', [['min-width', '0'], ['overflow', 'hidden'], ['text-overflow', 'ellipsis']]))
-  rules.push(cssRule('.ef-triage-count', [['font-variant-numeric', 'tabular-nums'], ['font-weight', '700']]))
-  rules.push(cssRule('.ef-triage-sep', [
-    ['width', '1px'],
-    ['height', '14px'],
-    ['flex', 'none'],
-    ['margin', '0'],
-    ['background-color', 'var(--dsw-alias-border-l2)'],
-  ]))
-  rules.push(`@keyframes ${TRIAGE_SPIN} {
-  to { transform: rotate(360deg); }
-}`)
-  rules.push(`@media (prefers-reduced-motion: reduce) {
-  .ef-triage-mark-ongoing {
-    animation: none !important;
-  }
-}`)
   return rules.join('\n\n')
 }
 
@@ -4876,43 +4966,28 @@ function installSessionTriage (options = {}) {
     const inner = doc.createElement('div')
     inner.className = 'ef-triage-bar'
     const visibleStatuses = TRIAGE_STATUSES.filter((status) => status !== 'failed' || (counts.failed ?? 0) > 0)
-    visibleStatuses.forEach((status, index) => {
-      if (index > 0) {
-        const sep = doc.createElement('span')
-        sep.className = 'ef-triage-sep'
-        sep.setAttribute('aria-hidden', 'true')
-        inner.appendChild(sep)
-      }
+    if (visibleStatuses.length === 4) inner.classList.add('ef-triage-bar-4')
+    visibleStatuses.forEach((status) => {
       const count = counts[status] ?? 0
+      const active = count > 0
       const name = copy.ariaName[status]
-      const label = count > 0 ? copy.jumpTitle(name, count) : copy.jumpEmpty(name)
+      const label = active ? copy.jumpTitle(name, count) : copy.jumpEmpty(name)
       const button = doc.createElement('button')
       button.type = 'button'
-      button.className = 'ef-triage-chip'
+      button.className = active ? 'ef-triage-chip ef-triage-chip-active' : 'ef-triage-chip'
       button.setAttribute(TRIAGE_JUMP_ATTR, status)
       button.setAttribute('aria-label', label)
       button.title = label
-      if (count === 0) {
+      if (!active) {
         button.disabled = true
         button.setAttribute('aria-disabled', 'true')
       }
-      const mark = doc.createElement('span')
-      const markKind = status === 'unread'
-        ? 'done'
-        : status === 'failed'
-          ? 'error'
-          : status === 'ongoing' && count === 0
-            ? 'ongoing-idle'
-            : status
-      mark.className = `ef-triage-mark ef-triage-mark-${markKind}`
-      mark.setAttribute('aria-hidden', 'true')
       const text = doc.createElement('span')
       text.className = 'ef-triage-label'
       text.textContent = copy.chip[status]
       const counter = doc.createElement('span')
       counter.className = 'ef-triage-count'
       counter.textContent = String(count)
-      button.appendChild(mark)
       button.appendChild(text)
       button.appendChild(counter)
       inner.appendChild(button)
@@ -5010,7 +5085,7 @@ function installSessionTriage (options = {}) {
   }
 }
 
-  return { TRIAGE_ATTR, TRIAGE_JUMP_ATTR, TRIAGE_STATUSES, TRIAGE_SHORTCUT_ORDER, TRIAGE_SPIN, collectSessionTriage, nextTriageTarget, sessionTriageStyles, createSessionRevealer, installSessionTriage }
+  return { TRIAGE_ATTR, TRIAGE_JUMP_ATTR, TRIAGE_STATUSES, TRIAGE_SHORTCUT_ORDER, collectSessionTriage, nextTriageTarget, sessionTriageRoles, sessionTriageStyles, createSessionRevealer, installSessionTriage }
 })()
 
 // ---------------------------------------------------------------- src/workspace-preview.js
@@ -5038,13 +5113,13 @@ function previewCopy (chinese) {
         label: '折叠工作区预览',
         jump: '跳转 →',
         count: (n) => `${n} 个会话`,
-        states: { warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读' },
+        states: { warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成' },
       }
     : {
         label: 'Folded workspace preview',
         jump: 'Open →',
         count: (n) => `${n} sessions`,
-        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread' },
+        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
       }
 }
 

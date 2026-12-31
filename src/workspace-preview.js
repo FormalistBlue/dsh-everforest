@@ -60,13 +60,13 @@ function previewCopy (chinese) {
         label: '折叠工作区预览',
         jump: '跳转 →',
         count: (n) => `${n} 个会话`,
-        states: { warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读' },
+        states: { warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成' },
       }
     : {
         label: 'Folded workspace preview',
         jump: 'Open →',
         count: (n) => `${n} sessions`,
-        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread' },
+        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
       }
 }
 

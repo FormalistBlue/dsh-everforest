@@ -29,6 +29,7 @@ import {
   WORKSPACE_TREE_SCOPE,
   WORKSPACE_TREE_STORAGE_PREFIX,
   WORKSPACE_CURRENT_WARNING_CONTRAST,
+  WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST,
   aggregateWorkspaceStatuses,
   currentWorkspacePath,
   installWorkspaceTreeStatus,
@@ -284,9 +285,9 @@ test('aggregateWorkspaceStatuses counts only own Sessions in the flat Workspace 
 })
 
 test('workspaceStatusSummary names only the non-zero states in the UI language', () => {
-  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，失败 2，已完成未读 3')
+  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，已失败 2，已完成 3')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 2, done: 0 }, true), '运行中 2')
-  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, error: 1, done: 2 }, false), 'Waiting 1, Failed 1, Unread 2')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, error: 1, done: 2 }, false), 'Waiting 1, Failed 1, Completed 2')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 0, done: 0 }, true), '')
   assert.equal(workspaceStatusSummary(undefined, false), '')
 })
@@ -294,6 +295,7 @@ test('workspaceStatusSummary names only the non-zero states in the UI language',
 test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks legible', () => {
   const roles = workspaceTreeRoles()
   const base = colorModeRoles()
+  assert.equal(WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST, 2.2)
   assert.deepEqual(Object.keys(roles).sort(), [...VARIANT_NAMES].sort())
   for (const variant of VARIANT_NAMES) {
     const [scheme, strength] = variant.split('-')
@@ -341,9 +343,10 @@ test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks leg
     assert.ok(contrastRatio(island.ink, island.surface) >= 4.5, `${variant}: island numbers on the canvas = ${contrastRatio(island.ink, island.surface).toFixed(2)}`)
     assert.match(island.border, /^#[0-9a-f]{6}$/i)
     for (const state of ['warning', 'ongoing', 'error', 'done']) {
+      const floor = state === 'warning' && scheme === 'light' ? WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST : 3
       assert.ok(
-        contrastRatio(island[state], island.surface) >= 3,
-        `${variant}: island ${state} mark on the canvas = ${contrastRatio(island[state], island.surface).toFixed(2)}`
+        contrastRatio(island[state], island.surface) >= floor,
+        `${variant}: island ${state} mark on the canvas = ${contrastRatio(island[state], island.surface).toFixed(2)} < ${floor}`
       )
     }
   }
@@ -501,7 +504,7 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(first.getAttribute(WORKSPACE_METRICS_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(first.getAttribute('role'), 'img')
-  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，失败 1，已完成未读 1')
+  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，已失败 1，已完成 1')
   assert.deepEqual(
     first.children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent, chip.getAttribute('aria-hidden')]),
     [['warning', '1', 'true'], ['ongoing', '3', 'true'], ['error', '1', 'true'], ['done', '1', 'true']],
@@ -531,11 +534,11 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
     root.children[0].children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent]),
     [['ongoing', '2'], ['done', '1']],
   )
-  assert.equal(root.children[0].getAttribute('aria-label'), '运行中 2，已完成未读 1')
+  assert.equal(root.children[0].getAttribute('aria-label'), '运行中 2，已完成 1')
 
   doc.documentElement.lang = 'en-US'
   markWorkspaceStatusRows(doc, updated, 'tree')
-  assert.equal(root.children[0].getAttribute('aria-label'), 'Running 2, Unread 1', 'the label follows the document language')
+  assert.equal(root.children[0].getAttribute('aria-label'), 'Running 2, Completed 1', 'the label follows the document language')
 
   markWorkspaceStatusRows(doc, updated, null)
   for (const row of [root, web, other]) {
@@ -559,7 +562,7 @@ test('markWorkspaceStatusRows marks flat Workspace rows with their own-Session c
   assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '1')
   assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'done:1')
   assert.deepEqual(root.children[0].children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent]), [['done', '1']])
-  assert.equal(root.children[0].getAttribute('aria-label'), '已完成未读 1')
+  assert.equal(root.children[0].getAttribute('aria-label'), '已完成 1')
   assert.equal(api.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(api.getAttribute(WORKSPACE_COUNT_ATTR), '3')
   assert.equal(api.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:2')

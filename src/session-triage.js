@@ -10,6 +10,13 @@
 // The stylesheet hides the bar in the collapsed rail (no
 // `[data-sidebar-scrollport]` ancestor).
 //
+// 2026-12-31 proposal 2 ("Editorial Colored-Ink Strip"): the dots, pipes and
+// outer pill are gone.  Active statuses speak in guarded state-coloured ink
+// with a 2px same-hue underline resting on one hairline across the bar; zero
+// statuses fall back to a faint ink.  The running chip is a still ink like the
+// other statuses (2026-12-31 request: no breathing effect).  Layout, counts,
+// click targets and `Alt+]` did not change.
+//
 // Data comes from the same public snapshots the workspace-tree status module
 // already receives: `workspaces.list`, `sessions.list`, `uiSession.sessionStatus`
 // and the archive set.  `orderedListedSessionIds()` keeps the sidebar order,
@@ -25,8 +32,10 @@
 // back to clicking the Session row, which opens it through the same path as a
 // pointer click.
 
-import { SCHEMES, STRENGTHS } from './palette.js'
+import { DEFAULT_STATE, SCHEMES, STRENGTHS } from './palette.js'
+import { alpha, contrastRatio, mix } from './color.js'
 import { cssRule, variantScope } from './css-utils.js'
+import { tokensFor } from './tokens.js'
 import {
   currentRowSessionId,
   orderedListedSessionIds,
@@ -53,8 +62,39 @@ export const TRIAGE_STATUSES = Object.freeze(['warning', 'ongoing', 'unread', 'f
 /** The bar's status order used by the `Alt+]` shortcut (failure outranks unread). */
 export const TRIAGE_SHORTCUT_ORDER = Object.freeze(['warning', 'failed', 'unread', 'ongoing'])
 
-/** Spinner keyframes for the running chip. */
-export const TRIAGE_SPIN = 'everforest-triage-spin'
+/** Minimum contrast for the status ink on the sidebar. */
+const TRIAGE_TEXT_CONTRAST = 4.5
+
+/**
+ * Light-mode warning ink floor. The bright yellow warning loses its clean hue
+ * once guarded to 4.5:1 on the cream sidebar, so it uses the theme's existing
+ * 3:1 accent-text floor (the same floor color-mode gives h5/h6, emphasis and
+ * links); every other status ink keeps 4.5:1.
+ */
+const TRIAGE_LIGHT_WARNING_INK_CONTRAST = 3
+
+/** Status key -> the workspace-tree / token colour key it reuses. */
+const TRIAGE_STATUS_VARS = Object.freeze({
+  warning: 'warning',
+  ongoing: 'ongoing',
+  unread: 'done',
+  failed: 'error',
+})
+
+/** Colour keys under `--everforest-triage-*`. */
+const TRIAGE_COLOR_KEYS = Object.freeze(['warning', 'ongoing', 'done', 'error'])
+
+// Light inks blend toward the palette's deepest slate so the status hue stays
+// warm and muted while clearing AA on the cream sidebar; dark inks lift toward
+// white.  This is the guard the proposal-2 prototype was drawn with.
+const TRIAGE_LIGHT_INK_TOWARD = '#272E33'
+const TRIAGE_DARK_INK_TOWARD = '#ffffff'
+
+/** Faint ink weights of a zero-count status, per scheme (proposal 2). */
+const TRIAGE_INK_ALPHA = Object.freeze({
+  light: Object.freeze({ idleLabel: 0.50, idleCount: 0.42, hover: 0.09 }),
+  dark: Object.freeze({ idleLabel: 0.46, idleCount: 0.38, hover: 0.10 }),
+})
 
 const EMPTY_TRIAGE = Object.freeze({
   counts: Object.freeze({ warning: 0, ongoing: 0, unread: 0, failed: 0 }),
@@ -66,15 +106,15 @@ function triageCopy (chinese) {
   return chinese
     ? {
         groupLabel: '会话状态跳转（Alt+] 跳到下一条）',
-        chip: { warning: '待确认', ongoing: '运行', unread: '未读', failed: '失败' },
-        ariaName: { warning: '待确认', ongoing: '运行中', unread: '未读', failed: '失败' },
+        chip: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
+        ariaName: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
         jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
         jumpEmpty: (name) => `暂无${name}会话`,
       }
     : {
         groupLabel: 'Session status jumps (Alt+] for the next one)',
-        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Unread', failed: 'Failed' },
-        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'unread', failed: 'failed' },
+        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Completed', failed: 'Failed' },
+        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' },
         jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
         jumpEmpty: (name) => `No ${name} sessions`,
       }
@@ -142,6 +182,76 @@ function documentIsChinese (doc) {
   }
 }
 
+/**
+ * Blend `color` toward `toward` until it clears `target` on `surface`.
+ * @param {string} color
+ * @param {string} surface
+ * @param {string} toward
+ * @param {number} [target]
+ * @returns {string}
+ */
+function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST) {
+  if (contrastRatio(color, surface) >= target) return color
+  for (let step = 1; step <= 100; step += 1) {
+    const value = mix(color, toward, step / 100)
+    if (contrastRatio(value, surface) >= target) return value
+  }
+  return mix(color, toward, 1)
+}
+
+/**
+ * The proposal-2 triage colours of the six variants: the state accents (the
+ * workspace count-island marks, with the warning yellow), the guarded text
+ * inks (AA 4.5, except the light warning's 3:1 accent-text floor), their faint
+ * zero-count weights, the hover wash and the bar's hairline.
+ * @returns {Record<string, { surface: string, accent: Record<string, string>, ink: Record<string, string>, idleLabel: Record<string, string>, idleCount: Record<string, string>, hover: Record<string, string>, line: string }>}
+ */
+export function sessionTriageRoles () {
+  const treeRoles = workspaceTreeRoles()
+  const roles = {}
+  for (const scheme of SCHEMES) {
+    for (const strength of STRENGTHS) {
+      const variant = `${scheme}-${strength}`
+      const state = { ...DEFAULT_STATE, [scheme]: strength }
+      const overlay = tokensFor(state)
+      const surface = overlay['--dsw-specific-sidebar-fill'][scheme]
+      const borderBase = `#${overlay['--dsw-alias-border-l2'][scheme].slice(1, 7)}`
+      const island = treeRoles[variant].island
+      const toward = scheme === 'light' ? TRIAGE_LIGHT_INK_TOWARD : TRIAGE_DARK_INK_TOWARD
+      const weights = TRIAGE_INK_ALPHA[scheme]
+      const accent = {}
+      const ink = {}
+      const idleLabel = {}
+      const idleCount = {}
+      const hover = {}
+      for (const key of TRIAGE_COLOR_KEYS) {
+        const accentColor = island[key]
+        accent[key] = accentColor
+        const warningLight = key === 'warning' && scheme === 'light'
+        ink[key] = guardedStatusInk(
+          accentColor,
+          surface,
+          warningLight ? '#000000' : toward,
+          warningLight ? TRIAGE_LIGHT_WARNING_INK_CONTRAST : TRIAGE_TEXT_CONTRAST
+        )
+        idleLabel[key] = alpha(ink[key], weights.idleLabel)
+        idleCount[key] = alpha(ink[key], weights.idleCount)
+        hover[key] = alpha(accentColor, weights.hover)
+      }
+      roles[variant] = Object.freeze({
+        surface,
+        accent: Object.freeze(accent),
+        ink: Object.freeze(ink),
+        idleLabel: Object.freeze(idleLabel),
+        idleCount: Object.freeze(idleCount),
+        hover: Object.freeze(hover),
+        line: alpha(borderBase, scheme === 'light' ? 0.42 : 0.28),
+      })
+    }
+  }
+  return Object.freeze(roles)
+}
+
 /** Find the nearest ancestor (including the node itself) carrying `attr`. */
 function closestWithAttr (node, attr, boundary) {
   let current = node
@@ -153,18 +263,25 @@ function closestWithAttr (node, attr, boundary) {
   return null
 }
 
-/** The A1 stylesheet: six variant blocks of guarded status colours plus chrome. */
+/** The A1 stylesheet: six variant blocks of guarded status inks plus the strip chrome. */
 export function sessionTriageStyles () {
-  const treeRoles = workspaceTreeRoles()
+  const roles = sessionTriageRoles()
   const rules = []
   for (const scheme of SCHEMES) {
     for (const strength of STRENGTHS) {
-      const island = treeRoles[`${scheme}-${strength}`].island
+      const role = roles[`${scheme}-${strength}`]
       rules.push(cssRule(variantScope(scheme, strength), [
-        ['--everforest-triage-warning', island.warning],
-        ['--everforest-triage-ongoing', island.ongoing],
-        ['--everforest-triage-error', island.error],
-        ['--everforest-triage-done', island.done],
+        ['--everforest-triage-warning', role.accent.warning],
+        ['--everforest-triage-ongoing', role.accent.ongoing],
+        ['--everforest-triage-error', role.accent.error],
+        ['--everforest-triage-done', role.accent.done],
+        ...TRIAGE_COLOR_KEYS.flatMap((key) => [
+          [`--everforest-triage-ink-${key}`, role.ink[key]],
+          [`--everforest-triage-idle-${key}`, role.idleLabel[key]],
+          [`--everforest-triage-idle-count-${key}`, role.idleCount[key]],
+          [`--everforest-triage-hover-${key}`, role.hover[key]],
+        ]),
+        ['--everforest-triage-line', role.line],
       ]))
     }
   }
@@ -184,87 +301,85 @@ export function sessionTriageStyles () {
   rules.push(cssRule('.ef-triage-bar', [
     ['display', 'flex'],
     ['align-items', 'center'],
-    ['gap', '0'],
+    ['gap', '2px'],
     ['min-width', '0'],
     ['box-sizing', 'border-box'],
-    ['padding', '3px'],
-    ['border', '1px solid var(--dsw-alias-border-l2)'],
-    ['border-radius', '12px'],
-    ['background-color', 'var(--dsw-alias-bg-base)'],
+    ['padding', '0 2px'],
+    ['border-bottom', '1px solid var(--everforest-triage-line)'],
     ['color', 'var(--dsw-alias-label-primary)'],
-    ['box-shadow', '0 1px 2px rgba(0, 0, 0, 0.06)'],
   ]))
   rules.push(cssRule('.ef-triage-chip', [
+    ['position', 'relative'],
     ['appearance', 'none'],
     ['border', 'none'],
     ['background', 'transparent'],
     ['color', 'var(--dsw-alias-label-primary)'],
     ['cursor', 'pointer'],
     ['font', 'inherit'],
-    ['font-size', '11px'],
-    ['font-weight', '600'],
+    ['font-size', '11.5px'],
     ['line-height', '1'],
-    ['padding', '4px 2px'],
-    ['border-radius', '8px'],
+    ['padding', '5px 3px 7.5px'],
+    ['border-radius', '6px 6px 0 0'],
     ['display', 'inline-flex'],
     ['align-items', 'center'],
     ['justify-content', 'center'],
-    ['gap', '3px'],
+    ['gap', '4.5px'],
     ['flex', '1 1 auto'],
     ['min-width', '0'],
     ['white-space', 'nowrap'],
-    ['transition', 'background-color 0.12s ease'],
+    ['transition', 'background-color 0.14s ease'],
   ]))
+  rules.push(cssRule('.ef-triage-bar-4 .ef-triage-chip', [['gap', '3.5px']]))
+  for (const [status, key] of Object.entries(TRIAGE_STATUS_VARS)) {
+    rules.push(cssRule(`.ef-triage-chip[${TRIAGE_JUMP_ATTR}="${status}"]`, [
+      ['--ef-triage-accent', `var(--everforest-triage-${key})`],
+      ['--ef-triage-ink', `var(--everforest-triage-ink-${key})`],
+      ['--ef-triage-idle', `var(--everforest-triage-idle-${key})`],
+      ['--ef-triage-idle-count', `var(--everforest-triage-idle-count-${key})`],
+      ['--ef-triage-hover', `var(--everforest-triage-hover-${key})`],
+    ]))
+  }
   rules.push(cssRule('.ef-triage-chip:hover:not(:disabled)', [
-    ['background-color', 'var(--dsw-alias-interactive-bg-hover)'],
+    ['background-color', 'var(--ef-triage-hover)'],
   ]))
   rules.push(cssRule('.ef-triage-chip:focus-visible', [
     ['outline', '2px solid var(--dsw-alias-brand-primary)'],
     ['outline-offset', '-2px'],
   ]))
   rules.push(cssRule('.ef-triage-chip:disabled', [
-    ['opacity', '0.45'],
     ['cursor', 'default'],
   ]))
-  rules.push(cssRule('.ef-triage-mark', [
-    ['display', 'inline-block'],
-    ['flex', 'none'],
-    ['width', '6.5px'],
-    ['height', '6.5px'],
+  rules.push(cssRule('.ef-triage-label', [
+    ['min-width', '0'],
+    ['overflow', 'hidden'],
+    ['text-overflow', 'ellipsis'],
+    ['color', 'var(--ef-triage-idle)'],
+    ['font-weight', '500'],
+  ]))
+  rules.push(cssRule('.ef-triage-count', [
+    ['font-variant-numeric', 'tabular-nums'],
+    ['font-weight', '500'],
+    ['color', 'var(--ef-triage-idle-count)'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip-active .ef-triage-label', [
+    ['color', 'var(--ef-triage-ink)'],
+    ['font-weight', '600'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip-active .ef-triage-count', [
+    ['color', 'var(--ef-triage-ink)'],
+    ['font-weight', '700'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip-active::after', [
+    ['content', '""'],
+    ['position', 'absolute'],
+    ['bottom', '-1px'],
+    ['left', '16%'],
+    ['right', '16%'],
+    ['height', '2px'],
     ['border-radius', '9999px'],
-    ['box-sizing', 'border-box'],
+    ['background-color', 'var(--ef-triage-accent)'],
+    ['pointer-events', 'none'],
   ]))
-  rules.push(cssRule('.ef-triage-mark-warning', [['background-color', 'var(--everforest-triage-warning)']]))
-  rules.push(cssRule('.ef-triage-mark-done', [['background-color', 'var(--everforest-triage-done)']]))
-  rules.push(cssRule('.ef-triage-mark-error', [['background-color', 'var(--everforest-triage-error)']]))
-  // The running chip only spins while its count is non-zero; at zero it keeps
-  // the same green as a static dot so an idle bar has no pointless motion.
-  rules.push(cssRule('.ef-triage-mark-ongoing-idle', [['background-color', 'var(--everforest-triage-ongoing)']]))
-  rules.push(cssRule('.ef-triage-mark-ongoing', [
-    ['width', '10px'],
-    ['height', '10px'],
-    ['background-color', 'transparent'],
-    ['border', '1.75px solid color-mix(in srgb, var(--everforest-triage-ongoing) 28%, transparent)'],
-    ['border-top-color', 'var(--everforest-triage-ongoing)'],
-    ['animation', `${TRIAGE_SPIN} 0.9s linear infinite`],
-  ]))
-  rules.push(cssRule('.ef-triage-label', [['min-width', '0'], ['overflow', 'hidden'], ['text-overflow', 'ellipsis']]))
-  rules.push(cssRule('.ef-triage-count', [['font-variant-numeric', 'tabular-nums'], ['font-weight', '700']]))
-  rules.push(cssRule('.ef-triage-sep', [
-    ['width', '1px'],
-    ['height', '14px'],
-    ['flex', 'none'],
-    ['margin', '0'],
-    ['background-color', 'var(--dsw-alias-border-l2)'],
-  ]))
-  rules.push(`@keyframes ${TRIAGE_SPIN} {
-  to { transform: rotate(360deg); }
-}`)
-  rules.push(`@media (prefers-reduced-motion: reduce) {
-  .ef-triage-mark-ongoing {
-    animation: none !important;
-  }
-}`)
   return rules.join('\n\n')
 }
 
@@ -541,43 +656,28 @@ export function installSessionTriage (options = {}) {
     const inner = doc.createElement('div')
     inner.className = 'ef-triage-bar'
     const visibleStatuses = TRIAGE_STATUSES.filter((status) => status !== 'failed' || (counts.failed ?? 0) > 0)
-    visibleStatuses.forEach((status, index) => {
-      if (index > 0) {
-        const sep = doc.createElement('span')
-        sep.className = 'ef-triage-sep'
-        sep.setAttribute('aria-hidden', 'true')
-        inner.appendChild(sep)
-      }
+    if (visibleStatuses.length === 4) inner.classList.add('ef-triage-bar-4')
+    visibleStatuses.forEach((status) => {
       const count = counts[status] ?? 0
+      const active = count > 0
       const name = copy.ariaName[status]
-      const label = count > 0 ? copy.jumpTitle(name, count) : copy.jumpEmpty(name)
+      const label = active ? copy.jumpTitle(name, count) : copy.jumpEmpty(name)
       const button = doc.createElement('button')
       button.type = 'button'
-      button.className = 'ef-triage-chip'
+      button.className = active ? 'ef-triage-chip ef-triage-chip-active' : 'ef-triage-chip'
       button.setAttribute(TRIAGE_JUMP_ATTR, status)
       button.setAttribute('aria-label', label)
       button.title = label
-      if (count === 0) {
+      if (!active) {
         button.disabled = true
         button.setAttribute('aria-disabled', 'true')
       }
-      const mark = doc.createElement('span')
-      const markKind = status === 'unread'
-        ? 'done'
-        : status === 'failed'
-          ? 'error'
-          : status === 'ongoing' && count === 0
-            ? 'ongoing-idle'
-            : status
-      mark.className = `ef-triage-mark ef-triage-mark-${markKind}`
-      mark.setAttribute('aria-hidden', 'true')
       const text = doc.createElement('span')
       text.className = 'ef-triage-label'
       text.textContent = copy.chip[status]
       const counter = doc.createElement('span')
       counter.className = 'ef-triage-count'
       counter.textContent = String(count)
-      button.appendChild(mark)
       button.appendChild(text)
       button.appendChild(counter)
       inner.appendChild(button)
@@ -594,7 +694,7 @@ export function installSessionTriage (options = {}) {
     el.setAttribute('aria-label', copy.groupLabel)
     // The bar stays mounted and visible even when every count is zero (the
     // user asked for it on 2026-12-31): an empty state still reads as
-    // 待确认 0 / 运行 0 / 未读 0, with the failed chip omitted.
+    // 待确认 0 / 运行中 0 / 已完成 0, with the failed chip omitted.
     if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
     if (key === lastKey) return
     lastKey = key

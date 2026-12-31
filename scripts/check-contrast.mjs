@@ -255,7 +255,11 @@ import { fileURLToPath } from 'node:url'
 import { tokensFor, TOKEN_COVERAGE } from '../src/tokens.js'
 import { colorModeRoles } from '../src/color-mode.js'
 import { activeSessionRoles } from '../src/active-session.js'
-import { WORKSPACE_CURRENT_WARNING_CONTRAST, workspaceTreeRoles } from '../src/workspace-tree.js'
+import {
+  WORKSPACE_CURRENT_WARNING_CONTRAST,
+  WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST,
+  workspaceTreeRoles,
+} from '../src/workspace-tree.js'
 import {
   workspaceLabelRoles,
   WORKSPACE_LABEL_DARK_HOVER_CONTRAST,
@@ -1836,7 +1840,8 @@ for (const variant of states) {
  *     (4.5:1, light·soft's documented 4.1 / 4.2 pair);
  *   - the trailing status dot clears 3:1 on its own fill and hover fill;
  *   - the count island (bg-base tray) keeps its label-primary numbers at 4.5:1
- *     and its four state marks at 3:1 on the tray surface;
+ *     and its four state marks at 3:1 on the tray surface (the light-mode
+ *     warning yellow is the documented 2.2:1 bright-mark exception);
  *   - the running Session row surface reuses the G24 / G25 floors for the
  *     running title and spinner: light 2.3 resting / 4.1 band, dark 4.5 / 7.0.
  */
@@ -1904,12 +1909,18 @@ for (const variant of states) {
   if (!islandInkOk) {
     recordFailure(`g30:${variant.variant}:island-ink`, `${variant.variant}: count island numbers on the canvas = ${islandInkRatio.toFixed(2)} < 4.5`)
   }
-  const islandMarkMin = Math.min(
-    ...['warning', 'ongoing', 'error', 'done'].map((state) => contrastRatio(role.island[state], role.island.surface))
-  )
-  const islandMarkOk = islandMarkMin >= 3
-  if (!islandMarkOk) {
-    recordFailure(`g30:${variant.variant}:island-mark`, `${variant.variant}: count island state mark on the canvas = ${islandMarkMin.toFixed(2)} < 3`)
+  let islandMarkMin = Infinity
+  let islandMarkFloorMin = Infinity
+  let islandMarkOk = true
+  for (const state of ['warning', 'ongoing', 'error', 'done']) {
+    const ratio = contrastRatio(role.island[state], role.island.surface)
+    const floor = state === 'warning' && light ? WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST : 3
+    islandMarkMin = Math.min(islandMarkMin, ratio)
+    islandMarkFloorMin = Math.min(islandMarkFloorMin, floor)
+    if (ratio < floor) {
+      islandMarkOk = false
+      recordFailure(`g30:${variant.variant}:island-mark:${state}`, `${variant.variant}: count island ${state} mark on the canvas = ${ratio.toFixed(2)} < ${floor}`)
+    }
   }
   // The current Session's path keeps its green over the folded warning fill:
   // light schemes keep the palette text green (the same documented light
@@ -1947,6 +1958,7 @@ for (const variant of states) {
     dotMin,
     islandInkMin: islandInkRatio,
     islandMarkMin,
+    islandMarkFloorMin,
     restMin: Math.min(restFill, restHover),
     bandMin: Math.min(bandFill, bandHover),
     spinnerMin: Math.min(spinnerFill, spinnerHover),
@@ -2654,7 +2666,7 @@ function renderMarkdown () {
     '颜色沿用 `colorModeRoles()` 的 warn / done 行底色并新增 `rowOngoing`（`bg_green`，light·soft 为白色锚 `fg.green` 淡染，4.2 / 4.1 记录取舍）与 `rowError`（`bg_red`，light·soft 为白色锚 `fg.red` 淡染，4.2 / 4.1 记录取舍）；普通折叠行文字与计数改用 `label-primary`（深色待确认行用 inverted），状态点在各自底色上守卫到 3:1；运行会话行的标题扫光与行首 spinner 在 `rowOngoing` / hover 底色上按 G24 / G25 的 2.3 / 4.1（浅）与 4.5 / 7.0（深）重新守卫，浅色 hard / medium 保留原调色板绿。' +
       '当前会话路径行的目录名与文件夹图标不吃折叠行墨，仍用 `workspace-labels` 的文字绿 + 700 字重；深色待确认行改用向黑混到对 warning 静止 / hover 底均 ≥4.5:1 的深绿（`currentWarning`），浅色保持调色板文字绿（对 warning 底最弱 2.15:1，沿用 G18 浅色 2.1 已记录下限）。',
     '',
-    '折叠行右侧的四态计数采用「彩色行底 + 统一画布小托盘」：行底仍取主状态，待确认 / 运行中 / 报错 / 已完成未读四个计数（为 0 不显示）统一画在 `--dsw-alias-bg-base` 的圆角托盘上，数字统一用 `label-primary`（六档 4.66–8.15:1），不再在彩色行底上叠彩色胶囊。状态色只用于数字前的圆点 / 转圈：待确认、已完成与报错沿用画布 / 侧栏上已守卫的 `dotWarn` / `dotDone` / `dotError`，运行中从运行标题绿向黑 / 白混到画布上 ≥3:1（浅色三档因此比标题绿略深，深色三档不变）；托盘描边是画布向墨色混 14%，只作装饰。',
+    '折叠行右侧的四态计数采用「彩色行底 + 统一画布小托盘」：行底仍取主状态，待确认 / 运行中 / 报错 / 已完成未读四个计数（为 0 不显示）统一画在 `--dsw-alias-bg-base` 的圆角托盘上，数字统一用 `label-primary`（六档 4.66–8.15:1），不再在彩色行底上叠彩色胶囊。状态色只用于数字前的圆点 / 转圈：待确认改用调色板黄色（2026-12-31 后续：浅色三档向黑守卫到画布 2.2:1 的亮黄特例以免偏土黄，深色三档取原色；全局状态跳转条复用该黄色），已完成与报错沿用画布 / 侧栏上已守卫的 `dotDone` / `dotError`，运行中从运行标题绿向黑 / 白混到画布上 ≥3:1（浅色三档因此比标题绿略深，深色三档不变）；托盘描边是画布向墨色混 14%，只作装饰。',
     '',
     '「按工作区」的平铺分组（`html[data-everforest-workspace-flat="on"]`）与树模式共用折叠行规则：只在工作区收起（`aria-expanded="false"`）时，铺最高优先级状态的整行底色、改行墨，并在标题行右侧显示同一只托盘；展开时二者都隐藏，标题行保持原样。运行中会话行的底色与标题扫光仍只在树模式生效，所以上表的运行标题两列只覆盖树模式；折叠行墨、状态点、当前路径与托盘各列同时覆盖两种分组。当前路径目录名的绿 + 700 由 `workspace-labels` 的当前路径规则同样作用于平铺模式（只标记所属工作区自身，不标记上级），深色待确认底上的深绿例外同样适用于平铺模式。平铺时每个工作区段只列自己的会话，计数也只统计直接属于该工作区的会话（不向上汇总），避免与子工作区的计数重复。「单列表」分组没有工作区行，保持原样。',
     '',
@@ -2662,7 +2674,8 @@ function renderMarkdown () {
     '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|'
   )
   for (const row of workspaceTreeRows) {
-    push(`| ${row.variant} | ${format(row.inkMin)} | ${format(row.dotMin)} | ${format(row.currentWarningMin)} | ${format(row.islandInkMin)} | ${format(row.islandMarkMin)} | ${format(row.restMin)} | ${format(row.bandMin)} | 墨 ${row.inkFloorMin}；点 3；当前路径 ${row.currentWarningFloor}；托盘墨 4.5；托盘标记 3；静止 ${row.restFloor}；光带 ${row.bandFloor} | ${pass(row.ok)} |`)
+    const islandFloorText = row.islandMarkFloorMin === 3 ? '3' : `警 ${row.islandMarkFloorMin} / 其余 3`
+    push(`| ${row.variant} | ${format(row.inkMin)} | ${format(row.dotMin)} | ${format(row.currentWarningMin)} | ${format(row.islandInkMin)} | ${format(row.islandMarkMin)} | ${format(row.restMin)} | ${format(row.bandMin)} | 墨 ${row.inkFloorMin}；点 3；当前路径 ${row.currentWarningFloor}；托盘墨 4.5；托盘标记 ${islandFloorText}；静止 ${row.restFloor}；光带 ${row.bandFloor} | ${pass(row.ok)} |`)
   }
   push(
     '',
