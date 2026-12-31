@@ -1141,6 +1141,8 @@ const ROW_ERROR_TINT_START = 0.3
 
 const DARK_ERROR_ROW_LIFT = 0.07
 
+const DARK_ERROR_RESTING_HEADROOM = 0.2
+
 function liftRowFill (color, sidebar, ink, accent, target) {
   const distance = (fill) => Math.abs(labLightness(fill) - labLightness(sidebar))
   if (distance(color) >= target) return color
@@ -1313,7 +1315,7 @@ function buildColorModeRoles () {
       if (!hovered) {
 
         return state === 'error' && scheme === 'dark'
-          ? safeTint(fill, fg.red, DARK_ERROR_ROW_LIFT, labelPrimary)
+          ? safeTint(fill, fg.red, DARK_ERROR_ROW_LIFT, labelPrimary, SURFACE_CONTRAST + DARK_ERROR_RESTING_HEADROOM)
           : fill
       }
       const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
@@ -5111,7 +5113,7 @@ function installSessionTriage (options = {}) {
 
 // ---------------------------------------------------------------- src/workspace-preview.js
 const __mod_19_workspace_preview_js = (() => {
-  const { WORKSPACE_METRICS_ATTR, WORKSPACE_PREVIEW_ATTR, workspacePreviewItems, workspaceStatusMode } = __mod_17_workspace_tree_js
+  const { WORKSPACE_METRICS_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_TRAY_ATTR, workspacePreviewItems, workspaceStatusMode } = __mod_17_workspace_tree_js
   const { createSessionRevealer } = __mod_18_session_triage_js
 
 const PREVIEW_ATTR = 'data-everforest-workspace-preview'
@@ -5382,13 +5384,6 @@ function installWorkspacePreview (options = {}) {
   try {
     doc.documentElement.setAttribute(WORKSPACE_PREVIEW_ATTR, 'on')
   } catch {  }
-  const revealer = createSessionRevealer({
-    document: doc,
-    window: win,
-    openSession: options.openSession,
-    getSources: () => sources,
-    getMode: () => mode === undefined ? null : mode,
-  })
   const syncMode = () => {
     let next = null
     try { next = workspaceStatusMode(storage) } catch { next = null }
@@ -5396,6 +5391,16 @@ function installWorkspacePreview (options = {}) {
     mode = next
     return true
   }
+  const revealer = createSessionRevealer({
+    document: doc,
+    window: win,
+    openSession: options.openSession,
+    getSources: () => sources,
+    getMode: () => {
+      syncMode()
+      return mode === undefined ? null : mode
+    },
+  })
   const itemsFor = (workspaceId) => {
     try {
       if (sources === null) return []
@@ -5413,6 +5418,10 @@ function installWorkspacePreview (options = {}) {
     if (typeof workspace.path === 'string' && workspace.path !== '') return workspace.path
     return workspaceId
   }
+  const isTrayShown = (row) =>
+    row !== null && row !== undefined &&
+    typeof row.getAttribute === 'function' &&
+    row.getAttribute(WORKSPACE_TRAY_ATTR) !== null
   const anchorFor = (workspaceId) => {
     if (typeof doc.querySelectorAll !== 'function') return null
     let islands
@@ -5421,12 +5430,12 @@ function installWorkspacePreview (options = {}) {
     for (const island of islands) {
       const row = workspaceRowFor(island)
       if (row === null) continue
+      if (!isTrayShown(row)) continue
       const key = row.getAttribute('data-row-key') ?? ''
       if (key === `workspace:${workspaceId}`) return island
     }
     return null
   }
-  const isFoldedRow = (row) => row !== null && row !== undefined && row.getAttribute('aria-expanded') === 'false'
   const renderContent = (workspaceId, items, chinese) => {
     const copy = previewCopy(chinese)
     popover.setAttribute('aria-label', copy.label)
@@ -5540,6 +5549,7 @@ function installWorkspacePreview (options = {}) {
   }
   const openFor = (workspaceId, anchor) => {
     if (disposed) return
+    syncMode()
     const items = itemsFor(workspaceId)
     if (items.length === 0) {
       close()
@@ -5565,6 +5575,7 @@ function installWorkspacePreview (options = {}) {
   }
   const refresh = () => {
     if (disposed || activeWsId === null) return
+    syncMode()
     const anchor = anchorFor(activeWsId)
     if (anchor === null) {
       close()
@@ -5591,7 +5602,7 @@ function installWorkspacePreview (options = {}) {
     const island = closestWithAttr(target, WORKSPACE_METRICS_ATTR)
     if (island !== null) {
       const row = workspaceRowFor(island)
-      if (isFoldedRow(row)) {
+      if (isTrayShown(row)) {
         const key = row.getAttribute('data-row-key') ?? ''
         const workspaceId = key.slice('workspace:'.length)
         if (typeof event.preventDefault === 'function') event.preventDefault()
@@ -5613,7 +5624,7 @@ function installWorkspacePreview (options = {}) {
     const island = closestWithAttr(target, WORKSPACE_METRICS_ATTR)
     if (island === null) return
     const row = workspaceRowFor(island)
-    if (!isFoldedRow(row)) return
+    if (!isTrayShown(row)) return
     const key = row.getAttribute('data-row-key') ?? ''
     const workspaceId = key.slice('workspace:'.length)
     if (typeof event.stopPropagation === 'function') event.stopPropagation()
@@ -8536,8 +8547,14 @@ function createSettingsComponent(dependencies) {
       if (typeof setColumns !== 'function') return
       setColumns((previous) => {
         const next = { ...previous }
-        if (index === 0) next.first = Math.round(Math.max(18, Math.min(44, start + delta)))
-        else next.second = Math.round(Math.max(20, Math.min(46, start + delta)))
+        if (index === 0) {
+
+          const maxFirst = Math.min(44, 100 - 19 - 14 - previous.second)
+          next.first = Math.round(Math.max(18, Math.min(maxFirst, start + delta)))
+        } else {
+          const maxSecond = Math.min(46, 100 - 19 - 14 - previous.first)
+          next.second = Math.round(Math.max(20, Math.min(maxSecond, start + delta)))
+        }
         return next
       })
     }
@@ -8567,9 +8584,11 @@ function createSettingsComponent(dependencies) {
     const rowLine = '0.5px solid ' + colors.borderL1
     const headBg = enabled ? table.band : 'transparent'
     const headWeight = enabled ? 700 : 500
-    const first = columns && typeof columns.first === 'number' ? columns.first : DEFAULT_TABLE_COLUMNS.first
-    const second = columns && typeof columns.second === 'number' ? columns.second : DEFAULT_TABLE_COLUMNS.second
-    const widths = [first + '%', second + '%', '19%', Math.max(14, 100 - first - second - 19) + '%']
+    const rawFirst = columns && typeof columns.first === 'number' ? columns.first : DEFAULT_TABLE_COLUMNS.first
+    const rawSecond = columns && typeof columns.second === 'number' ? columns.second : DEFAULT_TABLE_COLUMNS.second
+    const first = Math.min(44, Math.max(18, rawFirst))
+    const second = Math.min(Math.min(46, 100 - 19 - 14 - first), Math.max(20, rawSecond))
+    const widths = [first + '%', second + '%', '19%', (100 - first - second - 19) + '%']
     const headCells = headers.map((header, index) => {
       const resizer = enabled && index < 2
         ? el('span', {
@@ -9228,6 +9247,7 @@ function apply(ctx) {
 
         afterApply: () => {
           if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
+          if (previewController !== null && typeof previewController.refresh === 'function') previewController.refresh()
         },
       })
     } catch (error) {

@@ -16,6 +16,7 @@ import {
 import {
   WORKSPACE_METRICS_ATTR,
   WORKSPACE_PREVIEW_ATTR,
+  WORKSPACE_TRAY_ATTR,
   workspacePreviewItems,
 } from '../src/workspace-tree.js'
 
@@ -145,6 +146,7 @@ function createPreviewDom ({ groupBy = 'workspace-tree', expanded = false } = {}
   const tree = document.createElement('div')
   document.body.appendChild(tree)
   const rootRow = dom.appendWorkspaceRow(tree, { workspaceId: 'root', expanded })
+  rootRow.setAttribute(WORKSPACE_TRAY_ATTR, '')
   const island = document.createElement('span')
   island.setAttribute(WORKSPACE_METRICS_ATTR, 'warning:1')
   island.rect = { left: 200, top: 100, right: 240, bottom: 120, width: 40, height: 20 }
@@ -154,15 +156,16 @@ function createPreviewDom ({ groupBy = 'workspace-tree', expanded = false } = {}
     state.rowClicks += 1
     rootRow.setAttribute('aria-expanded', 'true')
   })
+  const storage = fakeStorage(groupBy)
   const controller = installWorkspacePreview({
     document,
     window,
-    storage: fakeStorage(groupBy),
+    storage,
     openSession: (sessionId) => { state.opened.push(sessionId); return true },
   })
   controller.update(fixture())
   const popover = document.body.children.find((child) => child.getAttribute(PREVIEW_ATTR) !== null)
-  return { dom, document, window, rootRow, island, popover, controller, state }
+  return { dom, document, window, rootRow, island, popover, controller, state, storage }
 }
 
 test('hovering or clicking the tray opens the preview and navigates to a Session', () => {
@@ -262,6 +265,73 @@ test('the preview closes when its statuses disappear and flat mode lists own Ses
   dom.island.dispatchEvent(dom.dom.makeEvent('pointerover', { relatedTarget: dom.document.body }))
   assert.equal(dom.popover.classList.contains('ef-preview-open'), false)
   dom.controller.dispose()
+})
+
+test('expanded leaf and flat trays preview without collapsing their row', () => {
+  const expanded = createPreviewDom({ expanded: true })
+  expanded.island.dispatchEvent(expanded.dom.makeEvent('pointerover', { relatedTarget: expanded.document.body }))
+  assert.equal(expanded.popover.classList.contains('ef-preview-open'), true)
+  expanded.island.click()
+  assert.equal(expanded.state.rowClicks, 0, 'clicking the tray never reaches the row toggle')
+  assert.equal(expanded.rootRow.getAttribute('aria-expanded'), 'true')
+  expanded.controller.dispose()
+
+  const flat = createPreviewDom({ groupBy: 'workspace', expanded: true })
+  flat.island.dispatchEvent(flat.dom.makeEvent('pointerover', { relatedTarget: flat.document.body }))
+  assert.equal(flat.popover.classList.contains('ef-preview-open'), true)
+  flat.island.click()
+  assert.equal(flat.state.rowClicks, 0)
+  flat.controller.dispose()
+})
+
+test('the preview closes when its tray is hidden while the metrics node stays in the DOM', () => {
+  const { dom, document, rootRow, island, popover, controller } = createPreviewDom()
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  rootRow.removeAttribute(WORKSPACE_TRAY_ATTR)
+  controller.refresh()
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  // The hidden metrics node is inert: no hover card, and the click falls
+  // through to the row toggle.
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  island.click()
+  assert.equal(rootRow.getAttribute('aria-expanded'), 'true')
+  controller.dispose()
+})
+
+test('grouping switches take effect on the next hover without a service update', () => {
+  const flat = createPreviewDom({ groupBy: 'workspace' })
+  flat.storage.setItem('dsh.workspace.view.v5', JSON.stringify({ groupBy: 'workspace-tree' }))
+  flat.island.dispatchEvent(flat.dom.makeEvent('pointerover', { relatedTarget: flat.document.body }))
+  assert.equal(flat.popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`).length, 6)
+  flat.controller.dispose()
+
+  const tree = createPreviewDom({ groupBy: 'workspace-tree' })
+  tree.island.dispatchEvent(tree.dom.makeEvent('pointerover', { relatedTarget: tree.document.body }))
+  assert.equal(tree.popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`).length, 6)
+  tree.storage.setItem('dsh.workspace.view.v5', JSON.stringify({ groupBy: 'workspace' }))
+  tree.controller.refresh()
+  assert.deepEqual(
+    tree.popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`).map((item) => item.getAttribute(PREVIEW_ITEM_ATTR)),
+    ['root-done'],
+  )
+  tree.controller.dispose()
+})
+
+test('a grouping switch also updates the revealer before jumping', () => {
+  const flat = createPreviewDom({ groupBy: 'workspace' })
+  flat.storage.setItem('dsh.workspace.view.v5', JSON.stringify({ groupBy: 'workspace-tree' }))
+  flat.island.dispatchEvent(flat.dom.makeEvent('pointerover', { relatedTarget: flat.document.body }))
+  const item = flat.popover
+    .querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`)
+    .find((node) => node.getAttribute(PREVIEW_ITEM_ATTR) === 'a-warn')
+  assert.ok(item)
+  item.click()
+  flat.dom.flushFrames(8)
+  assert.equal(flat.state.rowClicks, 1, 'tree mode expands the folded Workspace ancestor')
+  assert.deepEqual(flat.state.opened, ['a-warn'])
+  flat.controller.dispose()
 })
 
 test('disposing the preview removes its card, marker and listeners', () => {

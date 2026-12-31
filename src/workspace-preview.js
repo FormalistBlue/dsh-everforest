@@ -22,6 +22,7 @@
 import {
   WORKSPACE_METRICS_ATTR,
   WORKSPACE_PREVIEW_ATTR,
+  WORKSPACE_TRAY_ATTR,
   workspacePreviewItems,
   workspaceStatusMode,
 } from './workspace-tree.js'
@@ -318,13 +319,6 @@ export function installWorkspacePreview (options = {}) {
   try {
     doc.documentElement.setAttribute(WORKSPACE_PREVIEW_ATTR, 'on')
   } catch { /* marker is optional */ }
-  const revealer = createSessionRevealer({
-    document: doc,
-    window: win,
-    openSession: options.openSession,
-    getSources: () => sources,
-    getMode: () => mode === undefined ? null : mode,
-  })
   const syncMode = () => {
     let next = null
     try { next = workspaceStatusMode(storage) } catch { next = null }
@@ -332,6 +326,16 @@ export function installWorkspacePreview (options = {}) {
     mode = next
     return true
   }
+  const revealer = createSessionRevealer({
+    document: doc,
+    window: win,
+    openSession: options.openSession,
+    getSources: () => sources,
+    getMode: () => {
+      syncMode()
+      return mode === undefined ? null : mode
+    },
+  })
   const itemsFor = (workspaceId) => {
     try {
       if (sources === null) return []
@@ -349,6 +353,10 @@ export function installWorkspacePreview (options = {}) {
     if (typeof workspace.path === 'string' && workspace.path !== '') return workspace.path
     return workspaceId
   }
+  const isTrayShown = (row) =>
+    row !== null && row !== undefined &&
+    typeof row.getAttribute === 'function' &&
+    row.getAttribute(WORKSPACE_TRAY_ATTR) !== null
   const anchorFor = (workspaceId) => {
     if (typeof doc.querySelectorAll !== 'function') return null
     let islands
@@ -357,12 +365,12 @@ export function installWorkspacePreview (options = {}) {
     for (const island of islands) {
       const row = workspaceRowFor(island)
       if (row === null) continue
+      if (!isTrayShown(row)) continue
       const key = row.getAttribute('data-row-key') ?? ''
       if (key === `workspace:${workspaceId}`) return island
     }
     return null
   }
-  const isFoldedRow = (row) => row !== null && row !== undefined && row.getAttribute('aria-expanded') === 'false'
   const renderContent = (workspaceId, items, chinese) => {
     const copy = previewCopy(chinese)
     popover.setAttribute('aria-label', copy.label)
@@ -476,6 +484,7 @@ export function installWorkspacePreview (options = {}) {
   }
   const openFor = (workspaceId, anchor) => {
     if (disposed) return
+    syncMode()
     const items = itemsFor(workspaceId)
     if (items.length === 0) {
       close()
@@ -501,6 +510,7 @@ export function installWorkspacePreview (options = {}) {
   }
   const refresh = () => {
     if (disposed || activeWsId === null) return
+    syncMode()
     const anchor = anchorFor(activeWsId)
     if (anchor === null) {
       close()
@@ -527,7 +537,7 @@ export function installWorkspacePreview (options = {}) {
     const island = closestWithAttr(target, WORKSPACE_METRICS_ATTR)
     if (island !== null) {
       const row = workspaceRowFor(island)
-      if (isFoldedRow(row)) {
+      if (isTrayShown(row)) {
         const key = row.getAttribute('data-row-key') ?? ''
         const workspaceId = key.slice('workspace:'.length)
         if (typeof event.preventDefault === 'function') event.preventDefault()
@@ -549,7 +559,7 @@ export function installWorkspacePreview (options = {}) {
     const island = closestWithAttr(target, WORKSPACE_METRICS_ATTR)
     if (island === null) return
     const row = workspaceRowFor(island)
-    if (!isFoldedRow(row)) return
+    if (!isTrayShown(row)) return
     const key = row.getAttribute('data-row-key') ?? ''
     const workspaceId = key.slice('workspace:'.length)
     if (typeof event.stopPropagation === 'function') event.stopPropagation()

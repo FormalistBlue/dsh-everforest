@@ -365,6 +365,14 @@ const ROW_ERROR_TINT_START = 0.3
 const DARK_ERROR_ROW_LIFT = 0.07
 
 /**
+ * Contrast headroom the dark failed row's resting fill keeps above the 4.5:1
+ * label gate.  Hover mixes toward the red accent and is re-guarded to the gate,
+ * so without this reserve dark·soft (whose 7% lift already lands at 4.55:1) had
+ * no room left and hovered a hair darker instead of one step stronger.
+ */
+const DARK_ERROR_RESTING_HEADROOM = 0.2
+
+/**
  * Deepen a row fill toward its accent until it is `target` L* away from the
  * sidebar, keeping the last step that still passes the text gate.
  * @param {string} color - guarded palette fill.
@@ -697,9 +705,11 @@ function buildColorModeRoles () {
       )
       if (!hovered) {
         // Dark failed rows get one gentle step toward the red accent (2026-12-31
-        // request); the guard backs it off if the label gate would break.
+        // request); the guard backs it off if the label gate would break, and the
+        // resting lift keeps enough headroom above the gate for the hover step to
+        // stay visible in every dark strength.
         return state === 'error' && scheme === 'dark'
-          ? safeTint(fill, fg.red, DARK_ERROR_ROW_LIFT, labelPrimary)
+          ? safeTint(fill, fg.red, DARK_ERROR_ROW_LIFT, labelPrimary, SURFACE_CONTRAST + DARK_ERROR_RESTING_HEADROOM)
           : fill
       }
       const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)

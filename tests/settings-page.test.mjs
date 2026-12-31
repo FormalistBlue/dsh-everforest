@@ -986,11 +986,12 @@ test('table header dividers resize the first two preview columns', () => {
 
     listeners.get('pointermove')({ clientX: 150 })
     let cols = findAll(host.getTree(), (node) => node.type === 'col')
-    assert.deepEqual(cols.map((col) => col.props.style.width), ['38%', '34%', '19%', '14%'])
+    // first + second may not exceed 67% (19% duration + 14% status stay intact).
+    assert.deepEqual(cols.map((col) => col.props.style.width), ['33%', '34%', '19%', '14%'])
 
     listeners.get('pointermove')({ clientX: 1100 })
     cols = findAll(host.getTree(), (node) => node.type === 'col')
-    assert.equal(cols[0].props.style.width, '44%')
+    assert.equal(cols[0].props.style.width, '33%')
 
     listeners.get('pointerup')({})
     assert.equal(listeners.has('pointermove'), false)
@@ -1001,9 +1002,23 @@ test('table header dividers resize the first two preview columns', () => {
     resizers[1].props.onPointerDown({ clientX: 200, currentTarget: handle, preventDefault() {} })
     listeners.get('pointermove')({ clientX: 150 })
     cols = findAll(host.getTree(), (node) => node.type === 'col')
-    assert.deepEqual(cols.map((col) => col.props.style.width), ['44%', '24%', '19%', '14%'])
-    listeners.get('pointercancel')({})
+    assert.deepEqual(cols.map((col) => col.props.style.width), ['33%', '24%', '19%', '24%'])
+    listeners.get('pointermove')({ clientX: 0 })
+    cols = findAll(host.getTree(), (node) => node.type === 'col')
+    assert.deepEqual(cols.map((col) => col.props.style.width), ['33%', '20%', '19%', '28%'])
+    listeners.get('pointerup')({})
     assert.equal(listeners.has('pointermove'), false)
+
+    // With the second column at its floor the first reaches its 44% cap and
+    // the four widths still sum to 100%.
+    listeners.clear()
+    resizers[0].props.onPointerDown({ clientX: 100, currentTarget: handle, preventDefault() {} })
+    listeners.get('pointermove')({ clientX: 1100 })
+    cols = findAll(host.getTree(), (node) => node.type === 'col')
+    assert.deepEqual(cols.map((col) => col.props.style.width), ['44%', '20%', '19%', '17%'])
+    const total = cols.reduce((sum, col) => sum + Number.parseFloat(col.props.style.width), 0)
+    assert.equal(total, 100)
+    listeners.get('pointerup')({})
   } finally {
     if (hadWindow) globalThis.window = savedWindow
     else delete globalThis.window

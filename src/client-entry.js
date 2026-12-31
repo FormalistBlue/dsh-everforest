@@ -550,6 +550,7 @@ export function apply(ctx) {
         // the bar and its counts.
         afterApply: () => {
           if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
+          if (previewController !== null && typeof previewController.refresh === 'function') previewController.refresh()
         },
       })
     } catch (error) {

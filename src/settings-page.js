@@ -1454,8 +1454,14 @@ export function createSettingsComponent(dependencies) {
       if (typeof setColumns !== 'function') return
       setColumns((previous) => {
         const next = { ...previous }
-        if (index === 0) next.first = Math.round(Math.max(18, Math.min(44, start + delta)))
-        else next.second = Math.round(Math.max(20, Math.min(46, start + delta)))
+        if (index === 0) {
+          // Keep 19% (duration) + 14% (status) intact so all four columns sum to 100%.
+          const maxFirst = Math.min(44, 100 - 19 - 14 - previous.second)
+          next.first = Math.round(Math.max(18, Math.min(maxFirst, start + delta)))
+        } else {
+          const maxSecond = Math.min(46, 100 - 19 - 14 - previous.first)
+          next.second = Math.round(Math.max(20, Math.min(maxSecond, start + delta)))
+        }
         return next
       })
     }
@@ -1486,9 +1492,11 @@ export function createSettingsComponent(dependencies) {
     const rowLine = '0.5px solid ' + colors.borderL1
     const headBg = enabled ? table.band : 'transparent'
     const headWeight = enabled ? 700 : 500
-    const first = columns && typeof columns.first === 'number' ? columns.first : DEFAULT_TABLE_COLUMNS.first
-    const second = columns && typeof columns.second === 'number' ? columns.second : DEFAULT_TABLE_COLUMNS.second
-    const widths = [first + '%', second + '%', '19%', Math.max(14, 100 - first - second - 19) + '%']
+    const rawFirst = columns && typeof columns.first === 'number' ? columns.first : DEFAULT_TABLE_COLUMNS.first
+    const rawSecond = columns && typeof columns.second === 'number' ? columns.second : DEFAULT_TABLE_COLUMNS.second
+    const first = Math.min(44, Math.max(18, rawFirst))
+    const second = Math.min(Math.min(46, 100 - 19 - 14 - first), Math.max(20, rawSecond))
+    const widths = [first + '%', second + '%', '19%', (100 - first - second - 19) + '%']
     const headCells = headers.map((header, index) => {
       const resizer = enabled && index < 2
         ? el('span', {

@@ -20,8 +20,9 @@
 // already receives: `workspaces.list`, `sessions.list`, `uiSession.sessionStatus`
 // and the archive set.  `orderedListedSessionIds()` keeps the sidebar order,
 // skipping archived, subagent, side and blank Sessions.  An unread completion
-// that ended in an execution error still counts as unread in this bar (it is
-// listed under `error` in the Workspace Tree tray).
+// that ended in an execution error counts in its own `failed` bucket instead
+// of `unread` (listed under `error` in the Workspace Tree tray; its chip is
+// only rendered while the count is non-zero).
 //
 // Navigation uses the public `ctx.uiWorkspace.openSession(sessionId)`; DSH
 // folds Workspaces with an explicit `groupExpansion[id] = false` entry, which

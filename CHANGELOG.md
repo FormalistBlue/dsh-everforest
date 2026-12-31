@@ -20,7 +20,7 @@
 - 关闭工作区状态胶囊隐藏整个状态指示（含数字）
 - 关闭表格样式优化恢复原生表格
 - 新增全局状态跳转条
-- 折叠工作区计数胶囊可悬停预览并直达会话
+- 工作区计数胶囊可悬停预览并直达会话
 
 ### Changed
 
@@ -41,7 +41,7 @@
 - Turning off workspace status pills hides the whole indicator, count included
 - Turning off table enhancements restores native tables
 - Add a global status jump bar
-- Hovering a folded workspace's count pill previews its sessions and opens one
+- Hovering a workspace's count pill previews its sessions and opens one
 
 ### Changed
 
