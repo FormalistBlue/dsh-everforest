@@ -17,8 +17,7 @@
  *    the folded-row state fills, the current-path highlight and the running
  *    session-row paint stay (src/workspace-tree.js).
  *  - `statusTriage`: the global status jump bar above the sidebar's Workspace
- *    browser (A1, src/session-triage.js). Off removes the bar and its Alt+]
- *    shortcut.
+ *    browser (A1, src/session-triage.js). Off removes the bar.
  *  - `tableTools`: the whole Markdown table treatment — header band / zebra /
  *    row hover fills, the table frame and column hairlines, header type step,
  *    the 10px scrollbar track with its hover animation, and the draggable

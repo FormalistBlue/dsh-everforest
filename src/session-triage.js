@@ -3,8 +3,7 @@
 // The 2026-12-31 evaluation prototype (Desktop test.html, feature A1) adds a
 // compact bar above the Workspace browser's list: three status chips (waiting
 // for confirmation / running / unread) with their global counts.  Clicking a
-// chip opens the next Session in that state; `Alt+]` jumps through the
-// highest-priority non-empty state (waiting > failed > unread > running).  The
+// chip opens the next Session in that state.  The
 // bar stays visible with zero counts (2026-12-31 request); only the `failed`
 // chip is conditional and appears while at least one failed Session exists.
 // The stylesheet hides the bar in the collapsed rail (no
@@ -15,7 +14,7 @@
 // with a 2px same-hue underline resting on one hairline across the bar; zero
 // statuses fall back to a faint ink.  The running chip is a still ink like the
 // other statuses (2026-12-31 request: no breathing effect).  Layout, counts,
-// click targets and `Alt+]` did not change.
+// click targets did not change.
 //
 // Data comes from the same public snapshots the workspace-tree status module
 // already receives: `workspaces.list`, `sessions.list`, `uiSession.sessionStatus`
@@ -59,7 +58,7 @@ export const TRIAGE_JUMP_ATTR = 'data-everforest-triage-jump'
  */
 export const TRIAGE_STATUSES = Object.freeze(['warning', 'ongoing', 'unread', 'failed'])
 
-/** The bar's status order used by the `Alt+]` shortcut (failure outranks unread). */
+/** The bar's status order used by `jumpPrimary` (failure outranks unread). */
 export const TRIAGE_SHORTCUT_ORDER = Object.freeze(['warning', 'failed', 'unread', 'ongoing'])
 
 /** Minimum contrast for the status ink on the sidebar. */
@@ -107,14 +106,14 @@ const EMPTY_TRIAGE = Object.freeze({
 function triageCopy (chinese) {
   return chinese
     ? {
-        groupLabel: '会话状态跳转（Alt+] 跳到下一条）',
+        groupLabel: '会话状态跳转',
         chip: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
         ariaName: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
         jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
         jumpEmpty: (name) => `暂无${name}会话`,
       }
     : {
-        groupLabel: 'Session status jumps (Alt+] for the next one)',
+        groupLabel: 'Session status jumps',
         chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Completed', failed: 'Failed' },
         ariaName: { warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' },
         jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
@@ -584,8 +583,6 @@ export function installSessionTriage (options = {}) {
   let lastKey = ''
   let disposed = false
   const lastJump = { warning: null, ongoing: null, unread: null, failed: null }
-  const addListener = win !== null && win !== undefined && typeof win.addEventListener === 'function' ? win.addEventListener.bind(win) : null
-  const removeListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function' ? win.removeEventListener.bind(win) : null
   const revealer = createSessionRevealer({
     document: doc,
     window: win,
@@ -641,7 +638,6 @@ export function installSessionTriage (options = {}) {
         bar.setAttribute(TRIAGE_ATTR, '')
         bar.className = 'ef-triage'
         bar.setAttribute('role', 'group')
-        bar.setAttribute('aria-keyshortcuts', 'Alt+]')
         bar.addEventListener('click', onClick)
       } catch {
         bar = null
@@ -725,21 +721,6 @@ export function installSessionTriage (options = {}) {
     }
     return false
   }
-  function onKeyDown (event) {
-    if (disposed || event === null || event === undefined) return
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const key = event.key
-    const code = event.code
-    if (key !== ']' && code !== 'BracketRight') return
-    if (typeof event.defaultPrevented === 'boolean' && event.defaultPrevented) return
-    if (event.repeat === true) return
-    if (!jumpPrimary()) return
-    if (typeof event.preventDefault === 'function') event.preventDefault()
-    if (typeof event.stopPropagation === 'function') event.stopPropagation()
-  }
-  if (addListener !== null) {
-    try { addListener('keydown', onKeyDown, true) } catch { /* keyboard shortcut is optional */ }
-  }
   return {
     update (next) {
       if (disposed) return
@@ -765,9 +746,6 @@ export function installSessionTriage (options = {}) {
       if (disposed) return
       disposed = true
       revealer.dispose()
-      if (removeListener !== null) {
-        try { removeListener('keydown', onKeyDown, true) } catch { /* already unloading */ }
-      }
       if (bar !== null) {
         try {
           if (bar.parentNode !== null && bar.parentNode !== undefined && typeof bar.parentNode.removeChild === 'function') bar.parentNode.removeChild(bar)

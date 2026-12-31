@@ -4,11 +4,9 @@
  *
  * The page is a pure `createElement` component: the client entry injects React
  * and the palette module, so here a tiny mock React (no renderer, no DOM) calls
- * the component directly and the returned element tree is inspected. This keeps
- * the component's contract — six cards, `aria-pressed`, the Appearance control,
- * current row, click → `store.select` / `store.setPreference`, reset →
- * `store.reset` — testable in plain Node. Color mode has no control on the page
- * any more (a shipped default since 2026-10-24), so the tests pin its absence.
+ * the component directly and the returned element tree is inspected. The tests
+ * pin the finalized Theme & appearance module and Variant 2A feature cards
+ * (one standalone card per feature, controls above an inset preview).
  */
 
 import { test } from 'node:test'
@@ -20,11 +18,14 @@ import { fileURLToPath } from 'node:url'
 import * as palette from '../src/palette.js'
 import { EN, NS, ZH } from '../src/locale.js'
 import { SETTINGS_STYLES, createSettingsComponent } from '../src/settings-page.js'
+import { workspaceTreeRoles } from '../src/workspace-tree.js'
+import { sessionTriageRoles } from '../src/session-triage.js'
+import { tableToolsRoles } from '../src/table-tools.js'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (relative) => readFileSync(join(ROOT, relative), 'utf8')
 
-/** Minimal `React.createElement` stand-in: builds a plain tree of nodes. */
+/** Minimal React.createElement stand-in: builds a plain tree of nodes. */
 function createElement(type, props, ...children) {
   const merged = { ...(props && typeof props === 'object' ? props : {}) }
   if (children.length === 1) merged.children = children[0]
@@ -35,7 +36,7 @@ function createElement(type, props, ...children) {
 /**
  * Mock React namespace.
  * @param {{ withUseSyncExternalStore?: boolean }} [options] - omit
- *   `useSyncExternalStore` to exercise the `useState` + `useEffect` fallback.
+ *   useSyncExternalStore to exercise the useState + useEffect fallback.
  */
 function createMockReact(options = {}) {
   const withUseSyncExternalStore = options.withUseSyncExternalStore !== false
@@ -52,6 +53,49 @@ function createMockReact(options = {}) {
     React.useSyncExternalStore = (subscribe, getSnapshot) => getSnapshot()
   }
   return React
+}
+
+/** Stateful mock React for exercising hook-driven interactions in plain Node. */
+function createStatefulReact() {
+  const hooks = []
+  let cursor = 0
+  let currentComponent = null
+  let currentProps = null
+  let root = null
+  const React = {
+    createElement,
+    useState(initial) {
+      const index = cursor
+      cursor += 1
+      if (!(index in hooks)) hooks[index] = typeof initial === 'function' ? initial() : initial
+      return [hooks[index], (next) => {
+        hooks[index] = typeof next === 'function' ? next(hooks[index]) : next
+        if (currentComponent) {
+          cursor = 0
+          root = currentComponent(currentProps)
+        }
+      }]
+    },
+    useEffect(effect) {
+      if (typeof effect === 'function') effect()
+    },
+    useSyncExternalStore(subscribe, getSnapshot) {
+      return getSnapshot()
+    },
+  }
+  return {
+    React,
+    mount(Component, props) {
+      currentComponent = Component
+      currentProps = props
+      cursor = 0
+      root = Component(props)
+      return root
+    },
+    getTree() {
+      return root
+    },
+  }
 }
 
 /** Observable store double with the same contract as the client entry's store. */
@@ -113,13 +157,10 @@ function createMockStore(options = {}) {
       snapshot = { state: snapshot.state, theme: { preference, active: { colorScheme } } }
       notify()
     },
-    setAppearance(preference, colorScheme) {
-      snapshot = { state: snapshot.state, theme: { preference, active: { colorScheme } } }
-    },
   }
 }
 
-/** English translator from the real dictionary, with `{name}` expansion. */
+/** English translator from the real dictionary, with placeholder expansion. */
 function translateEN(key, params) {
   const text = EN[key] ?? key
   if (!params) return text
@@ -201,6 +242,13 @@ const isAppearanceOption = (node) => Boolean(
   && node.props
   && typeof node.props['data-preference'] === 'string',
 )
+const isSwitch = (node) => Boolean(node && node.props && node.props.role === 'switch')
+const isFeatureCard = (node) => Boolean(
+  node
+  && node.type === 'article'
+  && node.props
+  && typeof node.props['data-feature-card'] === 'string',
+)
 const byClass = (name) => (node) => Boolean(
   node
   && node.props
@@ -226,63 +274,76 @@ test('source module never imports React or a Harness client package', () => {
 
 test('SETTINGS_STYLES uses only design tokens for interface colors', () => {
   assert.equal(typeof SETTINGS_STYLES, 'string')
-  assert.ok(SETTINGS_STYLES.length > 500, 'stylesheet looks too short')
+  assert.ok(SETTINGS_STYLES.length > 2000, 'stylesheet looks too short')
 
-  // No hard-coded colors: every interface color must come from a --dsw-* token
-  // (Everforest palette colors are inline data in the DOM, not CSS).
+  // No hard-coded colors: interface colors come from --dsw-* tokens; palette
+  // and role colors are inline data (artwork) in the DOM.
   assert.doesNotMatch(SETTINGS_STYLES, /#[0-9a-f]{3,8}\b/i)
   assert.doesNotMatch(SETTINGS_STYLES, /\b(rgba?|hsla?)\s*\(/i)
-  assert.doesNotMatch(SETTINGS_STYLES, /\btransparent\b/i)
 
   for (const marker of [
     '--dsw-alias-brand-primary',
     '--dsw-alias-settings-card-fill',
     '--dsw-alias-settings-card-stroke',
     '--dsw-alias-label-primary',
+    '--dsw-alias-label-secondary',
+    '--dsw-alias-label-tertiary',
     '--dsw-alias-border-l1',
+    '--dsw-alias-border-l2',
+    '--dsw-alias-border-l3',
     '--dsw-alias-border-l4',
-    '--dsw-alias-bg-module-platform',
+    '--dsw-alias-bg-base',
+    '--dsw-alias-bg-layer-2',
     '--dsw-alias-interactive-bg-hover',
     '--dsw-focus-ring-color',
-    '--dsw-radius-md',
-    '--dsw-radius-xl',
+    '--dsw-font-family',
   ]) {
-    assert.ok(SETTINGS_STYLES.includes(marker), `stylesheet does not use ${marker}`)
+    assert.ok(SETTINGS_STYLES.includes(marker), 'stylesheet does not use ' + marker)
   }
 
   for (const marker of [
     '.everforest-page',
-    '.everforest-card',
-    '.everforest-card:hover',
-    '.everforest-card[aria-pressed=\'true\']',
-    '.everforest-card:focus-visible',
-    '.everforest-swatch',
-    '.everforest-appearance-cubes',
-    '.everforest-appearance-cube',
-    '.everforest-appearance-cube:hover:not([aria-pressed=\'true\'])',
-    '.everforest-appearance-cube[aria-pressed=\'true\']',
-    '.everforest-appearance-cube:focus-visible',
-    '.everforest-appearance-icon',
+    '.everforest-header',
     '.everforest-reset',
-    '.everforest-feature-list',
-    '.everforest-feature',
-    '.everforest-feature:hover',
-    '.everforest-feature:focus-visible',
-    '.everforest-switch',
+    '.everforest-theme-module',
+    '.everforest-appearance-row',
+    '.everforest-appearance-control',
+    '.everforest-appearance-option',
+    '.everforest-theme-body',
+    '.everforest-theme-group',
+    '.everforest-theme-cards',
+    '.everforest-theme-card',
+    '.everforest-mini-preview',
+    '.everforest-check',
+    '.everforest-radio',
+    '.everforest-live-badge',
+    '.everforest-default-badge',
+    '.everforest-theme-footer',
+    '.everforest-features',
+    '.everforest-feature-card',
+    '.everforest-feature-head',
+    '.everforest-feature-preview',
+    '.everforest-switch-control',
     '.everforest-switch-thumb',
-    '.everforest-feature[aria-checked=\'true\'] .everforest-switch',
+    '.everforest-preview-rows',
+    '.everforest-preview-row',
+    '.everforest-preview-island',
+    '.everforest-preview-triage',
+    '.everforest-preview-off',
+    '.everforest-preview-table',
+    '.everforest-table-resizer',
   ]) {
-    assert.ok(SETTINGS_STYLES.includes(marker), `stylesheet is missing ${marker}`)
+    assert.ok(SETTINGS_STYLES.includes(marker), 'stylesheet is missing ' + marker)
   }
 
-  // Color mode has no control on this page since 2026-10-24: none of the 0.4.x
-  // mode / swatch styles may survive. The `.everforest-switch*` classes now
-  // style the three feature switches of 2026-12-31, not the retired mode.
+  // Retired controls must stay gone (0.4.x color mode, old swatch cards).
   for (const gone of [
     '.everforest-color-mode',
     '.everforest-color-mode-swatch',
+    '.everforest-swatch',
+    '.everforest-appearance-cubes',
   ]) {
-    assert.equal(SETTINGS_STYLES.includes(gone), false, `stylesheet still styles ${gone}`)
+    assert.equal(SETTINGS_STYLES.includes(gone), false, 'stylesheet still styles ' + gone)
   }
 })
 
@@ -292,26 +353,36 @@ test('settings-page stylesheet does not reference Harness internals', () => {
   // Class names stay namespaced.
   const classes = SETTINGS_STYLES.match(/\.[a-zA-Z][a-zA-Z0-9_-]*/g) ?? []
   const foreign = classes.filter((name) => !name.startsWith('.everforest-'))
-  assert.deepEqual(foreign, [], `unexpected class names: ${foreign.join(', ')}`)
+  assert.deepEqual(foreign, [], 'unexpected class names: ' + foreign.join(', '))
 })
 
-test('every settings-page border uses the same hairline width', () => {
-  // 2026-10-24 user report: the strength cards' selected ring (1px border plus a
-  // 1px inset box-shadow) read as 2px next to the 1px appearance cubes. One
-  // width for the whole page, and selection may only change the border colour.
-  const solidBorders = SETTINGS_STYLES.match(/border(?:-(?:top|bottom|left|right))?:\s*[^;}]*solid/g) ?? []
-  assert.ok(solidBorders.length >= 6, `expected the page borders, found ${solidBorders.length}`)
-  for (const declaration of solidBorders) {
-    assert.match(declaration, /var\(--everforest-border-width\)/, `border without the shared width: ${declaration}`)
-  }
+test('every settings-page chrome border uses the shared hairline width', () => {
   const widthDeclarations = SETTINGS_STYLES.match(/--everforest-border-width:\s*[^;]+;/g) ?? []
   assert.deepEqual(
     widthDeclarations.map((value) => value.replace(/\s+/g, ' ').trim()),
     ['--everforest-border-width: .5px;'],
-    'the page must declare exactly one border width'
+    'the page must declare exactly one border width',
   )
-  assert.doesNotMatch(SETTINGS_STYLES, /box-shadow:/, 'selection must not thicken the outline')
-  assert.equal((SETTINGS_STYLES.match(/corner-shape: round;/g) ?? []).length, 3, 'the card mark and the switch track / thumb opt out of the global superellipse')
+  const solidBorders = (SETTINGS_STYLES.match(/border(?:-(?:top|bottom|left|right))?:\s*[^;}]+/g) ?? [])
+    .filter((declaration) => declaration.includes('solid'))
+  assert.ok(solidBorders.length >= 8, 'expected the page borders, found ' + solidBorders.length)
+  for (const declaration of solidBorders) {
+    assert.ok(
+      declaration.includes('var(--everforest-border-width)') || declaration.includes('1px solid var(--dsw-alias-border-l3)'),
+      'border without the shared width: ' + declaration,
+    )
+  }
+})
+
+test('preview interaction and stable-height styles are present', () => {
+  // The restore-defaults action sits beside the page title, not at the far right.
+  assert.match(SETTINGS_STYLES, /\.everforest-header\s*\{[^}]*justify-content:\s*flex-start;/)
+  // The workspace rows must keep the same height with and without the island tray.
+  assert.match(SETTINGS_STYLES, /\.everforest-preview-row\s*\{[^}]*min-height:\s*33px;/)
+  assert.match(SETTINGS_STYLES, /\.everforest-preview-row-end\s*\{[^}]*min-height:\s*20px;/)
+  // Triage preview tabs show the hand cursor; table header dividers show col-resize.
+  assert.match(SETTINGS_STYLES, /\.everforest-preview-triage-tab\s*\{[^}]*cursor:\s*pointer;/)
+  assert.match(SETTINGS_STYLES, /\.everforest-table-resizer\s*\{[^}]*cursor:\s*col-resize;/)
 })
 
 test('locale dictionaries are complete and mirrored', () => {
@@ -327,6 +398,9 @@ test('locale dictionaries are complete and mirrored', () => {
     'appearance.system',
     'appearance.dark',
     'appearance.light',
+    'appearance.live',
+    'appearance.default',
+    'appearance.actual',
     'group.dark',
     'group.light',
     'strength.hard',
@@ -334,49 +408,67 @@ test('locale dictionaries are complete and mirrored', () => {
     'strength.soft',
     'current.label',
     'current.summary',
-    'current.active',
     'current.system',
     'reset',
     'features.title',
     'features.label',
     'feature.workspaceStatusTray',
+    'feature.workspaceStatusTray.desc',
     'feature.statusTriage',
+    'feature.statusTriage.desc',
+    'feature.statusTriage.off',
     'feature.tableTools',
+    'feature.tableTools.desc',
+    'status.warning',
+    'status.ongoing',
+    'status.unread',
+    'status.failed',
+    'preview.table.service',
+    'preview.table.description',
+    'preview.table.duration',
+    'preview.table.status',
+    'preview.table.auth',
+    'preview.table.search',
+    'preview.table.sync',
+    'preview.table.ok',
+    'preview.table.syncing',
+    'preview.table.resize',
     'aria.card',
     'aria.group',
   ]
   for (const key of required) {
-    assert.ok(enKeys.includes(key), `EN is missing key ${key}`)
-    assert.ok(zhKeys.includes(key), `ZH is missing key ${key}`)
+    assert.ok(enKeys.includes(key), 'EN is missing key ' + key)
+    assert.ok(zhKeys.includes(key), 'ZH is missing key ' + key)
   }
-  // The 0.4.x color-mode control is gone, so its five keys are gone too. The
-  // three feature switches (workspace status tray, status jump bar, table
-  // enhancements) add three keys: exactly 23 keys.
   assert.equal(enKeys.length, required.length)
-  assert.equal(enKeys.length, 23)
 
   for (const dictionary of [EN, ZH]) {
     for (const [key, value] of Object.entries(dictionary)) {
-      assert.equal(typeof value, 'string', `${key} must be a string`)
-      assert.ok(value.trim().length > 0, `${key} must not be empty`)
+      assert.equal(typeof value, 'string', key + ' must be a string')
+      assert.ok(value.trim().length > 0, key + ' must not be empty')
     }
   }
 
   // Placeholder names must match between the two languages.
   const placeholders = (text) => (text.match(/\{\w+\}/g) ?? []).sort().join(',')
   for (const key of enKeys) {
-    assert.equal(placeholders(ZH[key]), placeholders(EN[key]), `placeholders differ for ${key}`)
+    assert.equal(placeholders(ZH[key]), placeholders(EN[key]), 'placeholders differ for ' + key)
   }
 
-  // Chinese copy is actually Simplified Chinese where it matters.
-  assert.match(ZH['group.dark'], /深色/)
-  assert.match(ZH['group.light'], /浅色/)
-  assert.match(ZH['appearance.system'], /跟随系统/)
+  assert.match(ZH['appearance.title'], /主题与外观/)
+  assert.match(ZH['appearance.actual'], /实际界面/)
+  assert.match(ZH['current.summary'], /当前配对/)
   assert.match(ZH['reset'], /恢复默认/)
-  // Removed UI copy must stay removed (2026-10-23 screenshot review removed the
-  // explanatory paragraphs; 2026-10-24 removed the color-mode control itself).
+  assert.match(ZH['feature.workspaceStatusTray.desc'], /折叠工作区/)
+  assert.match(ZH['feature.statusTriage.off'], /不显示跳转条/)
+  assert.match(ZH['feature.tableTools.desc'], /边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化/)
+  assert.match(EN['appearance.title'], /Theme & appearance/)
+
+  // Removed UI copy must stay removed.
   for (const removed of [
     'intro',
+    'current.active',
+    'features.enabled',
     'appearance.systemActive',
     'appearance.fixed',
     'colorMode.title',
@@ -388,8 +480,8 @@ test('locale dictionaries are complete and mirrored', () => {
     'hint.scheme',
     'hint.storage',
   ]) {
-    assert.equal(EN[removed], undefined, `EN still has removed key ${removed}`)
-    assert.equal(ZH[removed], undefined, `ZH still has removed key ${removed}`)
+    assert.equal(EN[removed], undefined, 'EN still has removed key ' + removed)
+    assert.equal(ZH[removed], undefined, 'ZH still has removed key ' + removed)
   }
 })
 
@@ -398,14 +490,14 @@ test('locale JSON metadata exists for the plugin manager', () => {
   const zh = JSON.parse(read('locale/zh.json'))
   assert.deepEqual(Object.keys(zh), Object.keys(en))
   for (const [id, metadata] of [['en', en], ['zh', zh]]) {
-    assert.equal(metadata.meta.title, 'Everforest', `${id} meta.title`)
-    assert.equal(typeof metadata.meta.description, 'string', `${id} meta.description`)
-    assert.ok(metadata.meta.description.length > 30, `${id} meta.description is too short`)
+    assert.equal(metadata.meta.title, 'Everforest', id + ' meta.title')
+    assert.equal(typeof metadata.meta.description, 'string', id + ' meta.description')
+    assert.ok(metadata.meta.description.length > 30, id + ' meta.description is too short')
     assert.match(metadata.meta.description, /Everforest/)
   }
 })
 
-test('page renders the appearance control, two groups of three cards, then the current row', () => {
+test('page renders the finalized theme module, then the 2A features section', () => {
   const { tree } = renderPage()
   const cards = findAll(tree, isCard)
   assert.equal(cards.length, 6)
@@ -422,42 +514,85 @@ test('page renders the appearance control, two groups of three cards, then the c
   )
 
   const sections = findAll(tree, (node) => node.type === 'section')
-  assert.equal(sections.length, 4)
-  assert.equal(textContent(findOne(sections[0], byClass('everforest-group-title'))), 'Appearance')
-  assert.equal(textContent(findOne(sections[1], byClass('everforest-group-title'))), 'Dark')
-  assert.equal(textContent(findOne(sections[2], byClass('everforest-group-title'))), 'Light')
-  assert.equal(textContent(findOne(sections[3], byClass('everforest-group-title'))), 'Features')
-  for (const section of sections) assert.ok(section.props['aria-labelledby'])
+  assert.equal(sections.length, 2)
+  assert.ok(byClass('everforest-theme-module')(sections[0]))
+  assert.ok(byClass('everforest-features')(sections[1]))
+  assert.equal(sections[0].props['aria-label'], 'Theme & appearance')
+  assert.ok(sections[1].props['aria-labelledby'])
 
-  // The features group sits between the light group and the current-choice row;
-  // there is no color-mode block on the page any more.
-  const order = []
-  walk(tree, (node) => order.push(node))
-  const currentIndex = order.indexOf(findOne(tree, byClass('everforest-current')))
-  assert.ok(currentIndex > order.indexOf(sections[3]), 'the current row must follow the features group')
-  assert.equal(findOne(tree, byClass('everforest-color-mode')), undefined)
+  // Appearance row lives at the top of the module and the footer at its end.
+  const themeModule = sections[0]
+  const themeChildren = themeModule.props.children
+  assert.equal(themeChildren.length, 3)
+  assert.ok(byClass('everforest-appearance-row')(themeChildren[0]))
+  assert.ok(byClass('everforest-theme-body')(themeChildren[1]))
+  assert.ok(byClass('everforest-theme-footer')(themeChildren[2]))
 
-  const cardGroups = findAll(tree, (node) => (
-    node.props
-    && node.props.role === 'group'
-    && typeof node.props.className === 'string'
-    && node.props.className.split(/\s+/).includes('everforest-cards')
-  ))
-  assert.equal(cardGroups.length, 2)
-  assert.equal(cardGroups[0].props['aria-label'], 'Dark palettes')
-  assert.equal(cardGroups[1].props['aria-label'], 'Light palettes')
+  const groups = findAll(tree, byClass('everforest-theme-group'))
+  assert.equal(groups.length, 2)
+  assert.deepEqual(groups.map((group) => textContent(findOne(group, byClass('everforest-theme-group-title')))), ['Dark', 'Light'])
+  assert.equal(findAll(tree, byClass('everforest-live-badge')).length, 1)
 
-  // `aria-label` only reaches the accessibility tree on elements whose role
-  // supports naming; a bare <div> with just a label is silently ignored.
+  const footer = findOne(tree, byClass('everforest-theme-footer'))
+  assert.equal(footer.props.role, 'group')
+  assert.equal(footer.props['aria-label'], 'Current pairing')
+  assert.equal(
+    textContent(findOne(footer, byClass('everforest-theme-footer-text'))),
+    'Current pairing: Dark Soft · Light Hard',
+  )
+  assert.equal(findAll(footer, byClass('everforest-theme-footer-dot')).length, 7)
+
+  // Header carries the title and the restore-defaults action, not the footer.
+  const header = findOne(tree, byClass('everforest-header'))
+  assert.ok(header)
+  assert.ok(findOne(header, byClass('everforest-title')))
+  assert.ok(findOne(header, byClass('everforest-reset')))
+  assert.equal(findOne(footer, byClass('everforest-reset')), undefined)
+
+  // Feature cards: one standalone card per feature, controls above preview.
+  assert.equal(textContent(findOne(sections[1], byClass('everforest-features-title'))), 'Features')
+  assert.equal(findOne(sections[1], byClass('everforest-features-count')), undefined)
+  assert.equal(textContent(findOne(sections[1], byClass('everforest-features-head'))), 'Features')
+  const featureCards = findAll(tree, isFeatureCard)
+  assert.equal(featureCards.length, 3)
+  assert.deepEqual(
+    featureCards.map((card) => card.props['data-feature-card']),
+    ['workspaceStatusTray', 'statusTriage', 'tableTools'],
+  )
+  for (const card of featureCards) {
+    const children = card.props.children
+    assert.equal(children.length, 2, '2A card must be header + preview only')
+    assert.ok(byClass('everforest-feature-head')(children[0]))
+    assert.ok(byClass('everforest-feature-preview')(children[1]))
+    assert.equal(children[1].props['aria-hidden'], 'true')
+    assert.ok(findOne(children[0], byClass('everforest-feature-title')))
+    assert.ok(findOne(children[0], byClass('everforest-feature-desc')))
+    assert.ok(findOne(children[0], isSwitch))
+  }
+
+  // aria-labelledby targets exist and aria-label only lands on naming roles.
+  const ids = new Set()
+  const refs = []
+  walk(tree, (node) => {
+    if (!node.props) return
+    if (typeof node.props.id === 'string') ids.add(node.props.id)
+    if (typeof node.props['aria-labelledby'] === 'string') refs.push(node.props['aria-labelledby'])
+  })
+  for (const ref of refs) assert.ok(ids.has(ref), 'dangling aria-labelledby: ' + ref)
   const labelled = findAll(tree, (node) => node.props && typeof node.props['aria-label'] === 'string')
   assert.ok(labelled.length > 0)
   for (const node of labelled) {
-    const role = node.props.role ?? (node.type === 'button' ? 'button' : undefined)
-    assert.ok(role, `${node.type}.${node.props.className ?? ''}: aria-label without a naming role`)
+    const role = node.props.role ?? (node.type === 'button' ? 'button' : node.type === 'section' ? 'region' : undefined)
+    assert.ok(role, node.type + '.' + (node.props.className ?? '') + ': aria-label without a naming role')
   }
+
+  const order = []
+  walk(tree, (node) => order.push(node))
+  assert.ok(order.indexOf(header) < order.indexOf(themeModule))
+  assert.ok(order.indexOf(themeModule) < order.indexOf(sections[1]))
 })
 
-test('default pairing selects dark soft and light hard via aria-pressed', () => {
+test('default pairing selects dark soft and light hard, with default and live badges', () => {
   const { tree } = renderPage()
   const cards = findAll(tree, isCard)
   const pressed = cards
@@ -467,112 +602,98 @@ test('default pairing selects dark soft and light hard via aria-pressed', () => 
   for (const card of cards) {
     assert.equal(card.props.type, 'button')
     const selected = card.props['aria-pressed'] === 'true'
-    assert.equal(selected, card.props.className.includes('everforest-card-selected'))
+    assert.equal(selected, card.props.className.includes('everforest-selected'))
     if (selected) {
-      const mark = findOne(card, byClass('everforest-card-mark'))
-      assert.ok(mark, 'selected card needs a visible mark')
-      assert.equal(mark.props['aria-hidden'], 'true')
+      const check = findOne(card, byClass('everforest-check'))
+      assert.ok(check, 'selected card needs a visible mark')
+      assert.equal(check.props['aria-hidden'], 'true')
+      assert.equal(findOne(card, byClass('everforest-radio')), undefined)
+    } else {
+      assert.ok(findOne(card, byClass('everforest-radio')))
     }
   }
+  // The default mock's active scheme is light, so only light cards are live.
+  assert.deepEqual(
+    cards.filter((card) => card.props.className.includes('everforest-is-live')).map((card) => card.props['data-scheme']),
+    ['light', 'light', 'light'],
+  )
+  const defaultBadges = findAll(tree, byClass('everforest-default-badge'))
+  assert.equal(defaultBadges.length, 2)
+  const defaultCardIds = cards
+    .filter((card) => Boolean(findOne(card, byClass('everforest-default-badge'))))
+    .map((card) => card.props['data-scheme'] + '-' + card.props['data-strength'])
+  assert.deepEqual(defaultCardIds.sort(), ['dark-soft', 'light-hard'])
 
-  // Cards are labelled with both scheme and strength, not just color.
   const darkHard = cards[0]
   assert.equal(darkHard.props['aria-label'], 'Dark Hard palette')
   const lightSoft = cards[5]
   assert.equal(lightSoft.props['aria-label'], 'Light Soft palette')
 })
 
-test('each card previews the five signature palette colors', () => {
+test('each strength card draws its mini workspace from its own palette', () => {
   const { tree } = renderPage()
   const cards = findAll(tree, isCard)
-  const expected = {
-    'dark-hard': [
-      palette.RAMPS.dark.hard.bg0,
-      palette.RAMPS.dark.hard.bg1,
-      palette.RAMPS.dark.hard.bg2,
-      palette.FOREGROUNDS.dark.fg,
-      palette.FOREGROUNDS.dark.green,
-    ],
-    'dark-medium': [
-      palette.RAMPS.dark.medium.bg0,
-      palette.RAMPS.dark.medium.bg1,
-      palette.RAMPS.dark.medium.bg2,
-      palette.FOREGROUNDS.dark.fg,
-      palette.FOREGROUNDS.dark.green,
-    ],
-    'dark-soft': [
-      palette.RAMPS.dark.soft.bg0,
-      palette.RAMPS.dark.soft.bg1,
-      palette.RAMPS.dark.soft.bg2,
-      palette.FOREGROUNDS.dark.fg,
-      palette.FOREGROUNDS.dark.green,
-    ],
-    'light-hard': [
-      palette.RAMPS.light.hard.bg0,
-      palette.RAMPS.light.hard.bg1,
-      palette.RAMPS.light.hard.bg2,
-      palette.FOREGROUNDS.light.fg,
-      palette.FOREGROUNDS.light.green,
-    ],
-    'light-medium': [
-      palette.RAMPS.light.medium.bg0,
-      palette.RAMPS.light.medium.bg1,
-      palette.RAMPS.light.medium.bg2,
-      palette.FOREGROUNDS.light.fg,
-      palette.FOREGROUNDS.light.green,
-    ],
-    'light-soft': [
-      palette.RAMPS.light.soft.bg0,
-      palette.RAMPS.light.soft.bg1,
-      palette.RAMPS.light.soft.bg2,
-      palette.FOREGROUNDS.light.fg,
-      palette.FOREGROUNDS.light.green,
-    ],
-  }
   for (const card of cards) {
-    const id = card.props['data-scheme'] + '-' + card.props['data-strength']
-    const swatch = findOne(card, byClass('everforest-swatch'))
-    assert.ok(swatch, `${id} has no swatch`)
-    assert.equal(swatch.props['aria-hidden'], 'true')
-    const segments = findOne(card, byClass('everforest-swatch'))
-      ? findAll(swatch, byClass('everforest-swatch-segment'))
-      : []
-    assert.equal(segments.length, 5, `${id} should have five swatch segments`)
-    const colors = segments.map((segment) => segment.props.style.backgroundColor)
-    assert.deepEqual(colors, expected[id], `${id} preview colors`)
-    for (const color of colors) assert.match(color, /^#[0-9a-f]{6}$/i)
+    const scheme = card.props['data-scheme']
+    const strength = card.props['data-strength']
+    const ramp = palette.RAMPS[scheme][strength]
+    const preview = findOne(card, byClass('everforest-mini-preview'))
+    assert.ok(preview, scheme + '-' + strength + ' has no preview')
+    assert.equal(preview.props.style.backgroundColor, ramp.bg0)
+    const side = findOne(preview, byClass('everforest-mini-side'))
+    assert.equal(side.props.style.backgroundColor, ramp.bg1)
+    const code = findOne(preview, byClass('everforest-mini-code'))
+    assert.equal(code.props.style.backgroundColor, ramp.bgDim)
+    const bubble = findOne(preview, byClass('everforest-mini-bubble'))
+    assert.equal(bubble.props.style.backgroundColor, scheme === 'light' ? ramp.bgGreen : ramp.bg2)
+    // Palette foregrounds actually paint the mini artwork.
+    const fg = palette.FOREGROUNDS[scheme]
+    const status = findOne(preview, byClass('everforest-mini-status'))
+    assert.equal(status.props.style.backgroundColor, fg.statusline1)
+    const tokens = findAll(preview, byClass('everforest-mini-token'))
+    const tokenColors = tokens.map((token) => token.props.style.backgroundColor)
+    assert.ok(tokenColors.includes(fg.blue))
+    assert.ok(tokenColors.includes(fg.yellow))
+    assert.ok(tokenColors.includes(fg.aqua))
+    assert.ok(tokenColors.includes(fg.purple))
   }
 })
 
-test('current row shows the pairing, active appearance, and system note', () => {
-  const { tree } = renderPage({ store: createMockStore({ colorScheme: 'light', preference: 'system' }) })
-  const current = findOne(tree, byClass('everforest-current'))
-  assert.ok(current)
-  assert.equal(current.props.role, 'group', 'aria-label needs a naming role to be exposed')
-  assert.equal(current.props['aria-label'], 'Current choice')
-  assert.equal(
-    textContent(findOne(current, byClass('everforest-current-main'))),
-    'Current: Dark Soft · Light Hard',
-  )
-  assert.equal(
-    textContent(findOne(current, byClass('everforest-current-meta'))),
-    'Active appearance: Light · following system',
+test('theme footer accent dots follow the active scheme foregrounds', () => {
+  const { tree } = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark' }) })
+  const dots = findAll(tree, byClass('everforest-theme-footer-dot'))
+  const fg = palette.FOREGROUNDS.dark
+  assert.deepEqual(
+    dots.map((dot) => dot.props.style.backgroundColor),
+    [fg.red, fg.orange, fg.yellow, fg.green, fg.aqua, fg.blue, fg.purple],
   )
 })
 
-test('current row reflects a fixed Appearance preference', () => {
+test('current footer shows the pairing and the appearance row shows the resolved scheme', () => {
+  const { tree } = renderPage({ store: createMockStore({ colorScheme: 'light', preference: 'system' }) })
+  assert.equal(
+    textContent(findOne(tree, byClass('everforest-theme-footer-text'))),
+    'Current pairing: Dark Soft · Light Hard',
+  )
+  assert.equal(
+    textContent(findOne(tree, byClass('everforest-appearance-actual'))),
+    'Active: Light · following system',
+  )
+  const liveGroup = findAll(tree, byClass('everforest-theme-group'))
+    .find((group) => Boolean(findOne(group, byClass('everforest-live-badge'))))
+  assert.equal(textContent(findOne(liveGroup, byClass('everforest-theme-group-title'))), 'Light')
+})
+
+test('current footer and actual appearance reflect a fixed preference', () => {
   for (const [preference, colorScheme] of [['dark', 'dark'], ['light', 'light']]) {
     const { tree } = renderPage({ store: createMockStore({ preference, colorScheme }) })
-    const meta = textContent(findOne(tree, byClass('everforest-current-meta')))
-    assert.equal(meta, `Active appearance: ${preference === 'dark' ? 'Dark' : 'Light'}`)
-    assert.doesNotMatch(meta, /following system/)
+    const actual = textContent(findOne(tree, byClass('everforest-appearance-actual')))
+    assert.equal(actual, 'Active: ' + (preference === 'dark' ? 'Dark' : 'Light'))
+    assert.doesNotMatch(actual, /following system/)
   }
-  // A fixed preference wins over a stale active scheme for the label.
-  const { tree } = renderPage({ store: createMockStore({ preference: 'light', colorScheme: 'light' }) })
-  assert.match(textContent(findOne(tree, byClass('everforest-current-meta'))), /Light/)
 })
 
-test('appearance control uses DSH cube order (light, dark, system) and marks the preference', () => {
+test('appearance control uses Light, Dark, Follow system order and marks the preference', () => {
   const { tree } = renderPage({ store: createMockStore({ preference: 'system', colorScheme: 'light' }) })
   const options = findAll(tree, isAppearanceOption)
   assert.deepEqual(
@@ -588,32 +709,30 @@ test('appearance control uses DSH cube order (light, dark, system) and marks the
     node.props && node.props.role === 'group' && node.props['aria-label'] === 'Appearance preference'
   ))
   assert.ok(group)
-  assert.equal(group.props.className, 'everforest-appearance-cubes')
+  assert.equal(group.props.className, 'everforest-appearance-control')
   for (const option of options) {
     assert.equal(option.props.type, 'button')
     assert.equal(typeof option.props.onClick, 'function')
-    assert.equal(option.props.className, 'everforest-appearance-cube')
+    assert.equal(option.props.className, 'everforest-appearance-option')
   }
-  // DSH's own Appearance row shows no explanatory note; neither does this page.
-  assert.equal(findOne(tree, byClass('everforest-appearance-note')), undefined)
 })
 
-test('each appearance cube carries the DSH icon for its preference', () => {
+test('each appearance option carries its icon', () => {
   const { tree } = renderPage()
   const options = findAll(tree, isAppearanceOption)
-  const expectedPathCounts = { light: 9, dark: 1, system: 2 }
+  const expectedShapes = { light: { paths: 1, circles: 1 }, dark: { paths: 1, circles: 0 }, system: { paths: 1, circles: 0, rects: 1 } }
   for (const option of options) {
     const preference = option.props['data-preference']
-    const icon = findOne(option, byClass('everforest-appearance-icon'))
-    assert.ok(icon, `${preference}: missing icon wrapper`)
-    assert.equal(icon.props['aria-hidden'], 'true')
+    const icon = findOne(option, byClass('everforest-appearance-option-icon'))
+    assert.ok(icon, preference + ': missing icon wrapper')
     const svg = findOne(icon, (node) => node.type === 'svg')
-    assert.ok(svg, `${preference}: missing svg`)
+    assert.ok(svg, preference + ': missing svg')
     assert.equal(svg.props.viewBox, '0 0 16 16')
-    assert.equal(svg.props.strokeWidth, 1.3)
-    const paths = findAll(svg, (node) => node.type === 'path')
-    assert.equal(paths.length, expectedPathCounts[preference], `${preference}: path count`)
-    for (const path of paths) assert.equal(typeof path.props.d, 'string')
+    assert.equal(svg.props['aria-hidden'], 'true')
+    const shape = expectedShapes[preference]
+    assert.equal(findAll(svg, (node) => node.type === 'path').length, shape.paths, preference + ': path count')
+    assert.equal(findAll(svg, (node) => node.type === 'circle').length, shape.circles, preference + ': circle count')
+    assert.equal(findAll(svg, (node) => node.type === 'rect').length, shape.rects ?? 0, preference + ': rect count')
   }
 })
 
@@ -625,11 +744,8 @@ test('clicking an appearance option calls store.setPreference and re-renders', (
     options.filter((option) => option.props['aria-pressed'] === 'true').map((option) => option.props['data-preference']),
     ['dark'],
   )
-
-  const system = options.find((option) => option.props['data-preference'] === 'system')
-  system.props.onClick()
-  const light = options.find((option) => option.props['data-preference'] === 'light')
-  light.props.onClick()
+  options.find((option) => option.props['data-preference'] === 'system').props.onClick()
+  options.find((option) => option.props['data-preference'] === 'light').props.onClick()
   assert.deepEqual(store.calls.preference, ['system', 'light'])
 
   const { tree: updated } = renderPage({ store })
@@ -639,55 +755,306 @@ test('clicking an appearance option calls store.setPreference and re-renders', (
   assert.deepEqual(pressed, ['light'])
 })
 
-test('the removed explanatory copy is gone from the page', () => {
+test('clicking a strength card calls store.select with its scheme and strength', () => {
+  const store = createMockStore()
+  const { tree } = renderPage({ store })
+  const cards = findAll(tree, isCard)
+  cards[5].props.onClick()
+  assert.deepEqual(store.calls.select, [['light', 'soft']])
+  const darkMedium = cards.find((card) => (
+    card.props['data-scheme'] === 'dark' && card.props['data-strength'] === 'medium'
+  ))
+  darkMedium.props.onClick()
+  assert.deepEqual(store.calls.select, [['light', 'soft'], ['dark', 'medium']])
+
+  const { tree: updated } = renderPage({ store })
+  const pressed = findAll(updated, isCard)
+    .filter((card) => card.props['aria-pressed'] === 'true')
+    .map((card) => card.props['data-scheme'] + '-' + card.props['data-strength'])
+  assert.deepEqual(pressed, ['dark-medium', 'light-soft'])
+})
+
+test('restore-defaults button resets strengths and features', () => {
+  const store = createMockStore({ light: 'soft', dark: 'medium', tableTools: false })
+  const { tree } = renderPage({ store })
+  const reset = findOne(tree, byClass('everforest-reset'))
+  assert.ok(reset)
+  assert.equal(reset.type, 'button')
+  assert.equal(reset.props.type, 'button')
+  assert.equal(reset.props['data-default'], 'false')
+  assert.equal(textContent(reset), 'Restore defaults')
+
+  reset.props.onClick()
+  assert.equal(store.calls.reset, 1)
+  assert.deepEqual(store.getSnapshot().state, {
+    light: 'hard',
+    dark: 'soft',
+    workspaceStatusTray: true,
+    statusTriage: true,
+    tableTools: true,
+  })
+  const { tree: updated } = renderPage({ store })
+  const pressed = findAll(updated, isCard)
+    .filter((card) => card.props['aria-pressed'] === 'true')
+    .map((card) => card.props['data-scheme'] + '-' + card.props['data-strength'])
+  assert.deepEqual(pressed, ['dark-soft', 'light-hard'])
+  assert.equal(findOne(updated, byClass('everforest-reset')).props['data-default'], 'true')
+})
+
+test('embedded settings page keeps the reset action but omits its own heading', () => {
+  const { tree } = renderPage({ props: { embedded: true } })
+  const header = findOne(tree, byClass('everforest-header'))
+  assert.ok(header)
+  assert.equal(findOne(header, byClass('everforest-title')), undefined)
+  assert.equal(findAll(header, (node) => node.type === 'h2').length, 0)
+  assert.ok(findOne(header, byClass('everforest-reset')))
+  assert.equal(findAll(tree, isCard).length, 6)
+  assert.equal(findAll(tree, isAppearanceOption).length, 3)
+  assert.equal(findAll(tree, isFeatureCard).length, 3)
+
+  const { tree: standalone } = renderPage()
+  assert.ok(findOne(standalone, byClass('everforest-header')))
+  assert.ok(findOne(standalone, byClass('everforest-title')))
+})
+
+test('retired copy and color-mode controls are gone from the page', () => {
   const { tree } = renderPage()
   for (const gone of [
     'everforest-intro',
     'everforest-appearance-note',
     'everforest-color-mode-experimental',
     'everforest-hint',
+    'everforest-swatch',
+    'everforest-appearance-cubes',
   ]) {
-    assert.equal(findOne(tree, byClass(gone)), undefined, `${gone} still rendered`)
+    assert.equal(findOne(tree, byClass(gone)), undefined, gone + ' still rendered')
   }
-  // The header keeps only its title.
   const header = findOne(tree, byClass('everforest-header'))
   assert.equal(findAll(header, (node) => node.type === 'h2').length, 1)
   assert.equal(findAll(header, (node) => node.type === 'p').length, 0)
+  assert.doesNotMatch(textContent(tree), /color mode|色彩模式/i)
+  assert.equal(findAll(tree, isSwitch).length, 3, 'only the three feature switches use role=switch')
 })
 
-test('the embedded settings page omits its own heading for the plugin detail page', () => {
-  const { tree } = renderPage({ props: { embedded: true } })
-  // The plugin detail hero already draws the package title; a second
-  // "Everforest" h2 immediately below it would duplicate that heading.
-  assert.equal(findOne(tree, byClass('everforest-header')), undefined)
-  assert.equal(findOne(tree, byClass('everforest-title')), undefined)
-  assert.equal(findAll(tree, isCard).length, 6)
-  assert.equal(findAll(tree, isAppearanceOption).length, 3)
+test('feature switches are role=switch buttons and call store.setFeature', () => {
+  const store = createMockStore()
+  const { tree } = renderPage({ store })
+  const switches = findAll(tree, isSwitch)
+  assert.equal(switches.length, 3)
+  assert.deepEqual(switches.map((node) => node.props['data-feature']), ['workspaceStatusTray', 'statusTriage', 'tableTools'])
+  for (const node of switches) {
+    assert.equal(node.type, 'button')
+    assert.equal(node.props.type, 'button')
+    assert.equal(node.props['aria-checked'], 'true')
+    assert.equal(node.props['aria-hidden'], undefined)
+    assert.equal(typeof node.props['aria-labelledby'], 'string')
+    assert.equal(typeof node.props.onClick, 'function')
+    assert.ok(node.props['aria-labelledby'].length > 0)
+  }
+  // Labels live in the card title; the switch is named by that title.
+  const titles = findAll(tree, byClass('everforest-feature-title'))
+  assert.deepEqual(titles.map(textContent), ['Workspace status pills', 'Status jump bar', 'Table enhancements'])
+  assert.deepEqual(switches.map((node) => node.props['aria-labelledby']), titles.map((title) => title.props.id))
 
-  // The Settings-section page keeps its heading: that shell has no hero title.
-  const { tree: standalone } = renderPage()
-  assert.ok(findOne(standalone, byClass('everforest-header')))
-  assert.ok(findOne(standalone, byClass('everforest-title')))
+  switches[2].props.onClick()
+  assert.deepEqual(store.calls.feature, [['tableTools', false]])
+  const { tree: updated } = renderPage({ store })
+  const after = findAll(updated, isSwitch)
+  assert.deepEqual(after.map((node) => node.props['aria-checked']), ['true', 'true', 'false'])
+
+  const off = renderPage({ store: createMockStore({ tableTools: false }) }).tree
+  assert.deepEqual(findAll(off, isSwitch).map((node) => node.props['aria-checked']), ['true', 'true', 'false'])
+
+  const hostileStore = {
+    getSnapshot: () => ({ state: { light: 'hard', dark: 'soft', tableTools: 'no' }, theme: { preference: 'system', active: { colorScheme: 'light' } } }),
+    subscribe: () => () => {},
+    select: () => {},
+    reset: () => {},
+  }
+  const hostile = renderPage({ store: hostileStore }).tree
+  assert.deepEqual(findAll(hostile, isSwitch).map((node) => node.props['aria-checked']), ['true', 'true', 'true'])
 })
 
-test('color mode has no control on the page any more (shipped default since 2026-10-24)', () => {
-  const { tree } = renderPage()
-  // No section, heading, chip preview or copy for the mode. The only switches
-  // on the page are the three feature toggles.
-  assert.equal(findOne(tree, byClass('everforest-color-mode')), undefined)
-  assert.equal(findOne(tree, byClass('everforest-color-mode-swatch')), undefined)
-  const switches = findAll(tree, (node) => node.props && node.props.role === 'switch')
-  assert.equal(switches.length, 3, 'only the three feature switches use role=switch')
-  assert.deepEqual(
-    switches.map((node) => node.props['data-feature']),
-    ['workspaceStatusTray', 'statusTriage', 'tableTools'],
+test('turning a feature off shows its off state in the 2A preview', () => {
+  // Workspace status pills: rows keep their fills, the island tray disappears.
+  const workspaceOn = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark' }) }).tree
+  const onArticle = findOne(workspaceOn, (node) => node.props && node.props['data-feature-card'] === 'workspaceStatusTray')
+  assert.ok(findOne(onArticle, byClass('everforest-preview-island')))
+  const workspaceOff = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark', workspaceStatusTray: false }) }).tree
+  const offArticle = findOne(workspaceOff, (node) => node.props && node.props['data-feature-card'] === 'workspaceStatusTray')
+  assert.equal(findOne(offArticle, byClass('everforest-preview-island')), undefined)
+  const rows = findAll(offArticle, byClass('everforest-preview-row'))
+  assert.equal(rows.length, 2)
+  const treeRoles = workspaceTreeRoles()['dark-soft']
+  assert.equal(rows[0].props.style.backgroundColor, treeRoles.ongoing.fill)
+  assert.equal(rows[1].props.style.backgroundColor, treeRoles.warning.fill)
+
+  // Status jump bar: on shows four tabs, off shows the explanation.
+  const triageOn = findOne(workspaceOn, (node) => node.props && node.props['data-feature-card'] === 'statusTriage')
+  const tabs = findAll(triageOn, byClass('everforest-preview-triage-tab'))
+  assert.equal(tabs.length, 4)
+  assert.deepEqual(tabs.map(textContent), ['Waiting1', 'Running2', 'Completed3', 'Failed0'])
+  assert.equal(findAll(triageOn, byClass('everforest-preview-triage-line')).length, 3)
+  const triageRole = sessionTriageRoles()['dark-soft']
+  assert.equal(tabs[0].props.style.backgroundColor, undefined)
+  assert.ok(findOne(tabs[0], (node) => node.props && node.props.style && node.props.style.color === triageRole.ink.warning))
+  const triageOff = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark', statusTriage: false }) }).tree
+  const triageOffCard = findOne(triageOff, (node) => node.props && node.props['data-feature-card'] === 'statusTriage')
+  assert.equal(findOne(triageOffCard, byClass('everforest-preview-triage')), undefined)
+  assert.equal(
+    textContent(findOne(triageOffCard, byClass('everforest-preview-off-text'))),
+    'Off: the sidebar shows the workspace list directly, without the jump bar',
   )
-  const text = textContent(tree)
-  assert.doesNotMatch(text, /color mode/i)
-  assert.doesNotMatch(text, /色彩模式/)
 
-  // Even a store snapshot that still carries the retired 0.4.x flag changes
-  // nothing: there is no control to render and the page stays valid.
+  // Table enhancements: on gets the band + zebra + rounded frame, off is plain.
+  const tableOn = findOne(workspaceOn, (node) => node.props && node.props['data-feature-card'] === 'tableTools')
+  const tableRole = tableToolsRoles()['dark-soft']
+  const onTable = findOne(tableOn, (node) => node.type === 'table')
+  assert.ok(onTable.props.className.includes('everforest-table-enhanced'))
+  const onThs = findAll(onTable, (node) => node.type === 'th')
+  assert.equal(onThs.length, 4)
+  assert.equal(onThs[0].props.style.backgroundColor, tableRole.band)
+  assert.equal(onThs[0].props.style.fontWeight, 700)
+  const onTds = findAll(onTable, (node) => node.type === 'td')
+  assert.equal(onTds[4].props.style.backgroundColor, tableRole.zebra)
+  assert.equal(onTds[onTds.length - 1].props.style.borderBottom, 'none')
+  const onWrap = findOne(tableOn, byClass('everforest-preview-table-wrap'))
+  assert.equal(onWrap.props.style.borderRadius, '6px')
+  assert.equal(findAll(onTable, byClass('everforest-table-resizer')).length, 2)
+
+  const tableOff = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark', tableTools: false }) }).tree
+  const tableOffCard = findOne(tableOff, (node) => node.props && node.props['data-feature-card'] === 'tableTools')
+  const offTable = findOne(tableOffCard, (node) => node.type === 'table')
+  assert.equal(offTable.props.className.includes('everforest-table-enhanced'), false)
+  const offThs = findAll(offTable, (node) => node.type === 'th')
+  assert.equal(offThs[0].props.style.backgroundColor, 'transparent')
+  assert.equal(offThs[0].props.style.fontWeight, 500)
+  assert.equal(offThs[0].props.style.borderRight, 'none')
+  const offTds = findAll(offTable, (node) => node.type === 'td')
+  assert.equal(offTds[4].props.style.backgroundColor, 'transparent')
+  assert.notEqual(offTds[offTds.length - 1].props.style.borderBottom, 'none')
+  const offWrap = findOne(tableOffCard, byClass('everforest-preview-table-wrap'))
+  assert.equal(offWrap.props.style.borderRadius, '0px')
+  assert.equal(findAll(offTable, byClass('everforest-table-resizer')).length, 0)
+})
+
+test('table header dividers resize the first two preview columns', () => {
+  const host = createStatefulReact()
+  const Component = createSettingsComponent({ React: host.React, h: host.React.createElement, palette })
+  const store = createMockStore()
+  const tree = host.mount(Component, { t: translateEN, store })
+  const table = findOne(tree, (node) => node.type === 'table')
+  const resizers = findAll(table, byClass('everforest-table-resizer'))
+  assert.equal(resizers.length, 2)
+  assert.equal(resizers[0].props['data-resizer'], '0')
+  assert.equal(resizers[1].props['data-resizer'], '1')
+  assert.equal(resizers[0].props.title, 'Drag the header divider to resize columns')
+  assert.deepEqual(
+    findAll(table, (node) => node.type === 'col').map((col) => col.props.style.width),
+    ['28%', '34%', '19%', '19%'],
+  )
+
+  const listeners = new Map()
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window')
+  const savedWindow = globalThis.window
+  globalThis.window = {
+    addEventListener(type, handler) { listeners.set(type, handler) },
+    removeEventListener(type, handler) {
+      if (listeners.get(type) === handler) listeners.delete(type)
+    },
+  }
+  try {
+    const classes = new Set()
+    const handle = {
+      classList: {
+        add(name) { classes.add(name) },
+        remove(name) { classes.delete(name) },
+      },
+      closest(selector) {
+        return selector === 'table' ? { getBoundingClientRect: () => ({ width: 500 }) } : null
+      },
+    }
+    const down = {
+      clientX: 100,
+      currentTarget: handle,
+      preventDefault() { this.defaultPrevented = true },
+    }
+    resizers[0].props.onPointerDown(down)
+    assert.equal(down.defaultPrevented, true)
+    assert.ok(classes.has('everforest-is-dragging'))
+    assert.equal(typeof listeners.get('pointermove'), 'function')
+
+    listeners.get('pointermove')({ clientX: 150 })
+    let cols = findAll(host.getTree(), (node) => node.type === 'col')
+    assert.deepEqual(cols.map((col) => col.props.style.width), ['38%', '34%', '19%', '14%'])
+
+    listeners.get('pointermove')({ clientX: 1100 })
+    cols = findAll(host.getTree(), (node) => node.type === 'col')
+    assert.equal(cols[0].props.style.width, '44%')
+
+    listeners.get('pointerup')({})
+    assert.equal(listeners.has('pointermove'), false)
+    assert.equal(classes.has('everforest-is-dragging'), false)
+
+    // The second divider drives the second column independently.
+    listeners.clear()
+    resizers[1].props.onPointerDown({ clientX: 200, currentTarget: handle, preventDefault() {} })
+    listeners.get('pointermove')({ clientX: 150 })
+    cols = findAll(host.getTree(), (node) => node.type === 'col')
+    assert.deepEqual(cols.map((col) => col.props.style.width), ['44%', '24%', '19%', '14%'])
+    listeners.get('pointercancel')({})
+    assert.equal(listeners.has('pointermove'), false)
+  } finally {
+    if (hadWindow) globalThis.window = savedWindow
+    else delete globalThis.window
+  }
+})
+
+test('feature previews use the live roles of the active palette variant', () => {
+  const { tree } = renderPage({ store: createMockStore({ colorScheme: 'light' }) })
+  const treeRole = workspaceTreeRoles()['light-hard']
+  const triageRole = sessionTriageRoles()['light-hard']
+  const tableRole = tableToolsRoles()['light-hard']
+
+  const workspaceCard = findOne(tree, (node) => node.props && node.props['data-feature-card'] === 'workspaceStatusTray')
+  const rows = findAll(workspaceCard, byClass('everforest-preview-row'))
+  assert.equal(rows[0].props.style.backgroundColor, treeRole.ongoing.fill)
+  assert.equal(rows[0].props.style.color, treeRole.ongoing.ink)
+  const island = findOne(workspaceCard, byClass('everforest-preview-island'))
+  assert.equal(island.props.style.backgroundColor, treeRole.island.surface)
+  assert.equal(island.props.style.border, '1px solid ' + treeRole.island.border)
+
+  const triageCard = findOne(tree, (node) => node.props && node.props['data-feature-card'] === 'statusTriage')
+  const tabs = findAll(triageCard, byClass('everforest-preview-triage-tab'))
+  assert.equal(tabs[0].props.style['--everforest-triage-hover'], triageRole.hover.warning)
+  const labels = findAll(tabs[0], (node) => node.type === 'span' && typeof textContent(node) === 'string')
+  assert.ok(labels.some((node) => node.props.style && node.props.style.color === triageRole.ink.warning))
+  const triage = findOne(triageCard, byClass('everforest-preview-triage'))
+  assert.equal(triage.props.style.borderBottomColor, triageRole.line)
+
+  const tableCard = findOne(tree, (node) => node.props && node.props['data-feature-card'] === 'tableTools')
+  const table = findOne(tableCard, (node) => node.type === 'table')
+  assert.equal(table.props.style['--everforest-table-hover'], tableRole.hover)
+  assert.equal(table.props.style['--everforest-table-handle'], tableRole.handle)
+  const th = findOne(table, (node) => node.type === 'th')
+  assert.equal(th.props.style.backgroundColor, tableRole.band)
+  const wrap = findOne(tableCard, byClass('everforest-preview-table-wrap'))
+  assert.equal(wrap.props.style.backgroundColor, palette.RAMPS.light.hard.bg0)
+  const preview = findOne(tableCard, byClass('everforest-feature-preview'))
+  assert.equal(preview.props.style.backgroundColor, palette.RAMPS.light.hard.bg0)
+})
+
+test('feature previews repaint when the active scheme changes', () => {
+  const light = renderPage({ store: createMockStore({ colorScheme: 'light' }) }).tree
+  const dark = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark' }) }).tree
+  const lightTh = findOne(findOne(light, (node) => node.props && node.props['data-feature-card'] === 'tableTools'), (node) => node.type === 'th')
+  const darkTh = findOne(findOne(dark, (node) => node.props && node.props['data-feature-card'] === 'tableTools'), (node) => node.type === 'th')
+  assert.equal(lightTh.props.style.backgroundColor, tableToolsRoles()['light-hard'].band)
+  assert.equal(darkTh.props.style.backgroundColor, tableToolsRoles()['dark-soft'].band)
+  assert.notEqual(lightTh.props.style.backgroundColor, darkTh.props.style.backgroundColor)
+})
+
+test('legacy colorMode values never reach the page or switches', () => {
   for (const colorMode of [true, false, 'on', null]) {
     const { tree: legacy } = renderPage({
       store: {
@@ -701,149 +1068,60 @@ test('color mode has no control on the page any more (shipped default since 2026
       },
     })
     assert.equal(findAll(legacy, isCard).length, 6)
-    // The feature switches render from their shipped defaults; the retired
-    // colorMode value never reaches the page.
-    const legacySwitches = findAll(legacy, (node) => node.props && node.props.role === 'switch')
+    const legacySwitches = findAll(legacy, isSwitch)
     assert.equal(legacySwitches.length, 3)
     for (const node of legacySwitches) assert.equal(node.props['aria-checked'], 'true')
     assert.doesNotMatch(textContent(legacy), /color mode|色彩模式/i)
   }
 })
 
-test('feature switches render as role=switch buttons and call store.setFeature', () => {
-  const store = createMockStore()
-  const { tree } = renderPage({ store })
-  const switches = findAll(tree, (node) => node.props && node.props.role === 'switch')
-  assert.equal(switches.length, 3)
-  assert.deepEqual(
-    switches.map((node) => node.props['data-feature']),
-    ['workspaceStatusTray', 'statusTriage', 'tableTools'],
-  )
-  for (const node of switches) {
-    assert.equal(node.type, 'button')
-    assert.equal(node.props.type, 'button')
-    assert.equal(node.props['aria-checked'], 'true')
-    assert.equal(node.props['aria-hidden'], undefined)
-    assert.equal(typeof node.props['aria-labelledby'], 'string')
-    assert.equal(typeof node.props.onClick, 'function')
-    assert.ok(node.props['aria-labelledby'].length > 0)
-  }
-  assert.deepEqual(switches.map(textContent), ['Workspace status pills', 'Status jump bar', 'Table enhancements'])
-
-  switches[2].props.onClick() // table enhancements off
-  assert.deepEqual(store.calls.feature, [['tableTools', false]])
-  const { tree: updated } = renderPage({ store })
-  const after = findAll(updated, (node) => node.props && node.props.role === 'switch')
-  assert.deepEqual(after.map((node) => node.props['aria-checked']), ['true', 'true', 'false'])
-
-  // A store whose snapshot already carries a switch off renders it unchecked.
-  const off = renderPage({ store: createMockStore({ tableTools: false }) }).tree
-  const offSwitches = findAll(off, (node) => node.props && node.props.role === 'switch')
-  assert.deepEqual(offSwitches.map((node) => node.props['aria-checked']), ['true', 'true', 'false'])
-
-  // Hostile / missing feature values fall back to the shipped defaults (on).
-  const hostileStore = {
-    getSnapshot: () => ({ state: { light: 'hard', dark: 'soft', tableTools: 'no' }, theme: { preference: 'system', active: { colorScheme: 'light' } } }),
-    subscribe: () => () => {},
-    select: () => {},
-    reset: () => {},
-  }
-  const hostile = renderPage({ store: hostileStore }).tree
-  assert.deepEqual(
-    findAll(hostile, (node) => node.props && node.props.role === 'switch').map((node) => node.props['aria-checked']),
-    ['true', 'true', 'true'],
-  )
-})
-test('clicking a card calls store.select with its scheme and strength', () => {
-  const store = createMockStore()
-  const { tree } = renderPage({ store })
-  const cards = findAll(tree, isCard)
-
-  cards[5].props.onClick() // light · soft
-  assert.deepEqual(store.calls.select, [['light', 'soft']])
-
-  const darkMedium = cards.find((card) => (
-    card.props['data-scheme'] === 'dark' && card.props['data-strength'] === 'medium'
-  ))
-  darkMedium.props.onClick()
-  assert.deepEqual(store.calls.select, [['light', 'soft'], ['dark', 'medium']])
-
-  // A later render sees the new selection.
-  const { tree: updated } = renderPage({ store })
-  const pressed = findAll(updated, isCard)
-    .filter((card) => card.props['aria-pressed'] === 'true')
-    .map((card) => card.props['data-scheme'] + '-' + card.props['data-strength'])
-  assert.deepEqual(pressed, ['dark-medium', 'light-soft'])
-})
-
-test('restore-defaults button calls store.reset and shows the default pairing', () => {
-  const store = createMockStore({ light: 'soft', dark: 'medium' })
-  const { tree } = renderPage({ store })
-  const reset = findOne(tree, byClass('everforest-reset'))
-  assert.ok(reset)
-  assert.equal(reset.type, 'button')
-  assert.equal(reset.props.type, 'button')
-  assert.equal(textContent(reset), 'Restore defaults')
-
-  reset.props.onClick()
-  assert.equal(store.calls.reset, 1)
-  assert.deepEqual(store.getSnapshot().state, {
-    light: 'hard',
-    dark: 'soft',
-    workspaceStatusTray: true,
-    statusTriage: true,
-    tableTools: true,
-  })
-
-  const { tree: updated } = renderPage({ store })
-  const pressed = findAll(updated, isCard)
-    .filter((card) => card.props['aria-pressed'] === 'true')
-    .map((card) => card.props['data-scheme'] + '-' + card.props['data-strength'])
-  assert.deepEqual(pressed, ['dark-soft', 'light-hard'])
-})
-
-test('page keeps the current row but drops the old hint list', () => {
-  const { tree } = renderPage()
-  assert.equal(findAll(tree, byClass('everforest-hint')).length, 0)
-  assert.equal(findAll(tree, byClass('everforest-hints')).length, 0)
-  // The current row still explains the resolved appearance.
-  const meta = textContent(findOne(tree, byClass('everforest-current-meta')))
-  assert.match(meta, /Active appearance/)
-})
-
 test('Simplified Chinese renders translated copy and labels', () => {
   const { tree } = renderPage({ t: translateZH })
   const sections = findAll(tree, (node) => node.type === 'section')
-  assert.equal(sections.length, 4)
-  assert.equal(textContent(findOne(sections[0], byClass('everforest-group-title'))), '外观')
-  assert.equal(textContent(findOne(sections[1], byClass('everforest-group-title'))), '深色')
-  assert.equal(textContent(findOne(sections[2], byClass('everforest-group-title'))), '浅色')
-  assert.equal(textContent(findOne(sections[3], byClass('everforest-group-title'))), '功能')
-  const switches = findAll(tree, (node) => node.props && node.props.role === 'switch')
-  assert.deepEqual(switches.map(textContent), ['工作区状态胶囊', '全局状态跳转条', '表格样式优化'])
+  assert.equal(sections.length, 2)
+  assert.equal(textContent(findOne(tree, byClass('everforest-appearance-title'))), '主题与外观')
+  assert.equal(textContent(findOne(tree, byClass('everforest-appearance-actual'))), '实际界面：浅色 · 跟随系统')
+  const groups = findAll(tree, byClass('everforest-theme-group'))
+  assert.deepEqual(groups.map((group) => textContent(findOne(group, byClass('everforest-theme-group-title')))), ['深色', '浅色'])
+  assert.equal(textContent(findOne(tree, byClass('everforest-live-badge'))), '当前生效')
+  assert.deepEqual(findAll(tree, byClass('everforest-default-badge')).map(textContent), ['默认', '默认'])
 
-  const cards = findAll(tree, isCard)
-  assert.equal(cards[0].props['aria-label'], '深色 Hard 配色')
   const appearanceOptions = findAll(tree, isAppearanceOption)
   assert.deepEqual(appearanceOptions.map(textContent), ['浅色', '深色', '跟随系统'])
-  assert.equal(
-    textContent(findOne(tree, byClass('everforest-current-main'))),
-    '当前：深色 Soft · 浅色 Hard',
-  )
-  assert.match(textContent(findOne(tree, byClass('everforest-current-meta'))), /跟随系统/)
+  const cards = findAll(tree, isCard)
+  assert.equal(cards[0].props['aria-label'], '深色 Hard 配色')
+  assert.equal(textContent(findOne(tree, byClass('everforest-theme-footer-text'))), '当前配对：深色 Soft · 浅色 Hard')
   assert.equal(textContent(findOne(tree, byClass('everforest-reset'))), '恢复默认')
-  // The removed explanatory copy and the color-mode control are not rendered in
-  // Chinese either.
-  for (const gone of ['everforest-intro', 'everforest-hint', 'everforest-appearance-note', 'everforest-color-mode-experimental']) {
-    assert.equal(findOne(tree, byClass(gone)), undefined, `${gone} still rendered`)
-  }
+  assert.equal(findOne(tree, byClass('everforest-features-count')), undefined)
+  assert.equal(textContent(findOne(tree, byClass('everforest-features-head'))), '功能')
+
+  const titles = findAll(tree, byClass('everforest-feature-title'))
+  assert.deepEqual(titles.map(textContent), ['工作区状态胶囊', '全局状态跳转条', '表格样式优化'])
+  const descs = findAll(tree, byClass('everforest-feature-desc'))
+  assert.deepEqual(descs.map(textContent), [
+    '在折叠工作区右侧展示各状态计数；关闭后仅保留行底色',
+    '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
+    '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
+  ])
+  const switches = findAll(tree, isSwitch)
+  assert.equal(switches.length, 3)
+
+  const triageTabs = findAll(tree, byClass('everforest-preview-triage-tab'))
+  assert.deepEqual(triageTabs.map(textContent), ['待确认1', '运行中2', '已完成3', '已失败0'])
+  const table = findOne(tree, (node) => node.type === 'table')
+  assert.deepEqual(findAll(table, (node) => node.type === 'th').map(textContent), ['服务模块', '说明', '耗时', '状态'])
+  assert.deepEqual(findAll(table, (node) => node.type === 'td').map(textContent), [
+    'auth-gateway', '统一鉴权与令牌签发', '18 ms', '正常',
+    'search-index', '增量向量与全文检索', '42 ms', '正常',
+    'sync-worker', '异步事件队列与重试', '65 ms', '同步中',
+  ])
   assert.doesNotMatch(textContent(tree), /色彩模式/)
 })
 
 test('all interactive controls are native buttons', () => {
   const { tree } = renderPage()
   const buttons = findAll(tree, (node) => node.type === 'button')
-  assert.equal(buttons.length, 13) // six cards + three appearance options + three feature switches + reset
+  assert.equal(buttons.length, 13, 'six cards + three appearance options + three feature switches + reset')
   for (const button of buttons) {
     assert.equal(button.props.type, 'button')
     assert.equal(typeof button.props.onClick, 'function')
@@ -860,8 +1138,8 @@ test('falls back to useState/useEffect when useSyncExternalStore is missing', ()
   const { tree } = renderPage({ React, store })
   assert.equal(findAll(tree, isCard).length, 6)
   assert.equal(
-    textContent(findOne(tree, byClass('everforest-current-main'))),
-    'Current: Dark Soft · Light Hard',
+    textContent(findOne(tree, byClass('everforest-theme-footer-text'))),
+    'Current pairing: Dark Soft · Light Hard',
   )
 })
 
@@ -871,18 +1149,17 @@ test('renders safely without a store and without optional props', () => {
   const tree = Component({ t: translateEN })
   assert.equal(findAll(tree, isCard).length, 6)
   assert.equal(
-    textContent(findOne(tree, byClass('everforest-current-main'))),
-    'Current: Dark Soft · Light Hard',
+    textContent(findOne(tree, byClass('everforest-theme-footer-text'))),
+    'Current pairing: Dark Soft · Light Hard',
   )
-  // The no-op fallback store keeps the appearance control clickable.
   for (const option of findAll(tree, isAppearanceOption)) option.props.onClick()
+  for (const node of findAll(tree, isSwitch)) node.props.onClick()
   assert.doesNotThrow(() => findOne(tree, byClass('everforest-reset')).props.onClick())
-  // Standard slot owner props are ignored by the page.
   const tree2 = Component({ t: translateEN, store: createMockStore(), close: () => {}, extra: 42 })
   assert.equal(findAll(tree2, isCard).length, 6)
 })
 
-test('hostile store snapshots degrade to the default pairing', () => {
+test('hostile store snapshots degrade to the default pairing and system preference', () => {
   const store = {
     getSnapshot: () => ({ state: { light: 'ultra', dark: null, colorMode: 'on' }, theme: { preference: 'weird' } }),
     subscribe: () => () => {},
@@ -894,10 +1171,9 @@ test('hostile store snapshots degrade to the default pairing', () => {
     .filter((card) => card.props['aria-pressed'] === 'true')
     .map((card) => card.props['data-scheme'] + '-' + card.props['data-strength'])
   assert.deepEqual(pressed, ['dark-soft', 'light-hard'])
-  // Unknown preference falls back to "system" and the first scheme.
-  assert.match(
-    textContent(findOne(tree, byClass('everforest-current-meta'))),
-    /following system/,
+  assert.equal(
+    textContent(findOne(tree, byClass('everforest-appearance-actual'))),
+    'Active: Dark · following system',
   )
   assert.deepEqual(
     findAll(tree, isAppearanceOption)
@@ -905,19 +1181,18 @@ test('hostile store snapshots degrade to the default pairing', () => {
       .map((option) => option.props['data-preference']),
     ['system'],
   )
+  // Unknown feature values fall back to the shipped defaults (on).
+  assert.deepEqual(findAll(tree, isSwitch).map((node) => node.props['aria-checked']), ['true', 'true', 'true'])
 })
 
-test('a missing palette module still renders the six default cards', () => {
+test('a missing palette module still renders six cards with the built-in palette', () => {
   const React = createMockReact()
   const Component = createSettingsComponent({ React, h: React.createElement, palette: {} })
   const tree = Component({ t: translateEN, store: createMockStore() })
   const cards = findAll(tree, isCard)
   assert.equal(cards.length, 6)
-  for (const card of cards) {
-    const segments = findAll(findOne(card, byClass('everforest-swatch')), byClass('everforest-swatch-segment'))
-    assert.equal(segments.length, 5)
-  }
-  // The feature switches still render from the shipped defaults; there is no
-  // color-mode control.
-  assert.equal(findAll(tree, (node) => node.props && node.props.role === 'switch').length, 3)
+  const first = findOne(cards[0], byClass('everforest-mini-preview'))
+  assert.equal(first.props.style.backgroundColor, palette.RAMPS.dark.hard.bg0)
+  assert.equal(findAll(tree, isSwitch).length, 3)
+  assert.equal(findAll(tree, isFeatureCard).length, 3)
 })

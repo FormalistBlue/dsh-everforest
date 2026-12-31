@@ -4464,14 +4464,14 @@ const EMPTY_TRIAGE = Object.freeze({
 function triageCopy (chinese) {
   return chinese
     ? {
-        groupLabel: '会话状态跳转（Alt+] 跳到下一条）',
+        groupLabel: '会话状态跳转',
         chip: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
         ariaName: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
         jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
         jumpEmpty: (name) => `暂无${name}会话`,
       }
     : {
-        groupLabel: 'Session status jumps (Alt+] for the next one)',
+        groupLabel: 'Session status jumps',
         chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Completed', failed: 'Failed' },
         ariaName: { warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' },
         jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
@@ -4892,8 +4892,6 @@ function installSessionTriage (options = {}) {
   let lastKey = ''
   let disposed = false
   const lastJump = { warning: null, ongoing: null, unread: null, failed: null }
-  const addListener = win !== null && win !== undefined && typeof win.addEventListener === 'function' ? win.addEventListener.bind(win) : null
-  const removeListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function' ? win.removeEventListener.bind(win) : null
   const revealer = createSessionRevealer({
     document: doc,
     window: win,
@@ -4949,7 +4947,6 @@ function installSessionTriage (options = {}) {
         bar.setAttribute(TRIAGE_ATTR, '')
         bar.className = 'ef-triage'
         bar.setAttribute('role', 'group')
-        bar.setAttribute('aria-keyshortcuts', 'Alt+]')
         bar.addEventListener('click', onClick)
       } catch {
         bar = null
@@ -5031,21 +5028,6 @@ function installSessionTriage (options = {}) {
     }
     return false
   }
-  function onKeyDown (event) {
-    if (disposed || event === null || event === undefined) return
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const key = event.key
-    const code = event.code
-    if (key !== ']' && code !== 'BracketRight') return
-    if (typeof event.defaultPrevented === 'boolean' && event.defaultPrevented) return
-    if (event.repeat === true) return
-    if (!jumpPrimary()) return
-    if (typeof event.preventDefault === 'function') event.preventDefault()
-    if (typeof event.stopPropagation === 'function') event.stopPropagation()
-  }
-  if (addListener !== null) {
-    try { addListener('keydown', onKeyDown, true) } catch {  }
-  }
   return {
     update (next) {
       if (disposed) return
@@ -5071,9 +5053,6 @@ function installSessionTriage (options = {}) {
       if (disposed) return
       disposed = true
       revealer.dispose()
-      if (removeListener !== null) {
-        try { removeListener('keydown', onKeyDown, true) } catch {  }
-      }
       if (bar !== null) {
         try {
           if (bar.parentNode !== null && bar.parentNode !== undefined && typeof bar.parentNode.removeChild === 'function') bar.parentNode.removeChild(bar)
@@ -7039,11 +7018,14 @@ const NS = 'settings.everforest'
 const EN = {
   'nav.title': 'Everforest',
 
-  'appearance.title': 'Appearance',
+  'appearance.title': 'Theme & appearance',
   'appearance.label': 'Appearance preference',
   'appearance.system': 'Follow system',
   'appearance.dark': 'Dark',
   'appearance.light': 'Light',
+  'appearance.live': 'Live',
+  'appearance.default': 'Default',
+  'appearance.actual': 'Active: {scheme}{system}',
 
   'group.dark': 'Dark',
   'group.light': 'Light',
@@ -7052,9 +7034,8 @@ const EN = {
   'strength.medium': 'Medium',
   'strength.soft': 'Soft',
 
-  'current.label': 'Current choice',
-  'current.summary': 'Current: {dark} · {light}',
-  'current.active': 'Active appearance',
+  'current.label': 'Current pairing',
+  'current.summary': 'Current pairing: {dark} · {light}',
   'current.system': 'following system',
 
   'reset': 'Restore defaults',
@@ -7062,8 +7043,28 @@ const EN = {
   'features.title': 'Features',
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.workspaceStatusTray.desc': 'Show per-status counts to the right of folded workspaces; off keeps only the row fill',
   'feature.statusTriage': 'Status jump bar',
+  'feature.statusTriage.desc': 'A persistent status summary at the top of the sidebar; click a status to jump to it',
+  'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
   'feature.tableTools': 'Table enhancements',
+  'feature.tableTools.desc': 'Column borders, header band, zebra striping, column resizing and scrollbar refinements',
+
+  'status.warning': 'Waiting',
+  'status.ongoing': 'Running',
+  'status.unread': 'Completed',
+  'status.failed': 'Failed',
+
+  'preview.table.service': 'Service',
+  'preview.table.description': 'Description',
+  'preview.table.duration': 'Time',
+  'preview.table.status': 'Status',
+  'preview.table.auth': 'Unified auth and token issuing',
+  'preview.table.search': 'Incremental vector and full-text search',
+  'preview.table.sync': 'Async event queue and retries',
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Syncing',
+  'preview.table.resize': 'Drag the header divider to resize columns',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -7072,11 +7073,14 @@ const EN = {
 const ZH = {
   'nav.title': 'Everforest',
 
-  'appearance.title': '外观',
+  'appearance.title': '主题与外观',
   'appearance.label': '外观偏好',
   'appearance.system': '跟随系统',
   'appearance.dark': '深色',
   'appearance.light': '浅色',
+  'appearance.live': '当前生效',
+  'appearance.default': '默认',
+  'appearance.actual': '实际界面：{scheme}{system}',
 
   'group.dark': '深色',
   'group.light': '浅色',
@@ -7085,9 +7089,8 @@ const ZH = {
   'strength.medium': 'Medium',
   'strength.soft': 'Soft',
 
-  'current.label': '当前选择',
-  'current.summary': '当前：{dark} · {light}',
-  'current.active': '实际界面',
+  'current.label': '当前配对',
+  'current.summary': '当前配对：{dark} · {light}',
   'current.system': '跟随系统',
 
   'reset': '恢复默认',
@@ -7095,8 +7098,28 @@ const ZH = {
   'features.title': '功能',
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.workspaceStatusTray.desc': '在折叠工作区右侧展示各状态计数；关闭后仅保留行底色',
   'feature.statusTriage': '全局状态跳转条',
+  'feature.statusTriage.desc': '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
+  'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',
   'feature.tableTools': '表格样式优化',
+  'feature.tableTools.desc': '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
+
+  'status.warning': '待确认',
+  'status.ongoing': '运行中',
+  'status.unread': '已完成',
+  'status.failed': '已失败',
+
+  'preview.table.service': '服务模块',
+  'preview.table.description': '说明',
+  'preview.table.duration': '耗时',
+  'preview.table.status': '状态',
+  'preview.table.auth': '统一鉴权与令牌签发',
+  'preview.table.search': '增量向量与全文检索',
+  'preview.table.sync': '异步事件队列与重试',
+  'preview.table.ok': '正常',
+  'preview.table.syncing': '同步中',
+  'preview.table.resize': '拖动表头分隔线调整列宽',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',
@@ -7107,287 +7130,808 @@ const ZH = {
 
 // ---------------------------------------------------------------- src/settings-page.js
 const __mod_35_settings_page_js = (() => {
+  const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
+  const { tokensFor } = __mod_3_tokens_js
+  const { tableToolsRoles } = __mod_6_table_tools_js
+  const { sessionTriageRoles } = __mod_18_session_triage_js
+  const { workspaceTreeRoles } = __mod_17_workspace_tree_js
 
 const SETTINGS_STYLES = `
 .everforest-page {
-  /* One hairline width for every border in this page, matching DSH's own
-   * .5px solid settings cards / inputs / outline buttons. Selection changes the
-   * border colour only — it must never thicken the outline (2026-10-24: the
-   * selected strength cards used a 1px inset ring on top of the 1px border and
-   * read as 2px next to the appearance cubes' 1px). */
   --everforest-border-width: .5px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
+  width: 100%;
+  max-width: 660px;
   padding-bottom: 8px;
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family, inherit);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 20px;
 }
 .everforest-header {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
 }
 .everforest-title {
   margin: 0;
+  color: var(--dsw-alias-label-primary);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 24px;
 }
-.everforest-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-}
-.everforest-group-title {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-}
-.everforest-appearance-cubes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-}
-.everforest-appearance-cube {
-  box-sizing: border-box;
-  display: flex;
-  flex: 180px;
-  flex-direction: column;
-  justify-content: center;
+.everforest-reset {
+  flex: none;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   margin: 0;
-  padding: 20px 32px;
-  border: var(--everforest-border-width) solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-xl);
-  background: none;
+  padding: 4px 10px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-border-l3);
+  border-radius: 7px;
+  background: var(--dsw-alias-settings-card-fill);
   color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
   cursor: pointer;
-  transition: background-color .12s ease, border-color .12s ease;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease;
 }
-.everforest-appearance-cube:hover:not([aria-pressed='true']) {
-  background: var(--dsw-alias-interactive-bg-hover);
+.everforest-reset[data-default='true'] {
+  border-color: var(--dsw-alias-border-l2);
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
 }
-.everforest-appearance-cube[aria-pressed='true'] {
-  /* DSH's own Appearance row marks the selection with
-   * --dsw-static-neutral-bluish-400; under Everforest that token maps to a
-   * neutral almost identical to the unselected border in light mode, so the
-   * selected cube would be invisible. Use the theme accent instead. */
+.everforest-reset:hover {
   border-color: var(--dsw-alias-brand-primary);
-  background: var(--dsw-alias-bg-module-platform);
 }
-.everforest-appearance-cube:focus-visible {
+.everforest-reset:focus-visible,
+.everforest-appearance-option:focus-visible,
+.everforest-theme-card:focus-visible,
+.everforest-switch-control:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
-.everforest-appearance-icon {
+
+.everforest-theme-module {
+  overflow: hidden;
+  border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: 14px;
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+}
+.everforest-divider {
+  border-top: var(--everforest-border-width) solid var(--dsw-alias-border-l1);
+}
+.everforest-appearance-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.everforest-appearance-copy {
+  min-width: 0;
+}
+.everforest-appearance-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.everforest-appearance-actual {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.everforest-appearance-control {
+  display: inline-flex;
+  padding: 3px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-base);
+}
+.everforest-appearance-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 12px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-bg-base);
+  border-radius: 6.5px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+.everforest-appearance-option:hover:not([aria-pressed='true']) {
+  color: var(--dsw-alias-label-primary);
+}
+.everforest-appearance-option[aria-pressed='true'] {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+.everforest-appearance-option-icon {
+  flex: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  color: currentColor;
 }
-.everforest-cards {
+.everforest-appearance-option[aria-pressed='true'] .everforest-appearance-option-icon {
+  color: var(--dsw-alias-brand-primary);
+}
+.everforest-theme-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+.everforest-theme-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.everforest-theme-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.everforest-theme-group-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-label-secondary);
+}
+.everforest-theme-group-icon[data-current='true'] {
+  color: var(--dsw-alias-brand-primary);
+}
+.everforest-theme-group-title {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.everforest-theme-group-title[data-current='true'] {
+  color: var(--dsw-alias-label-primary);
+}
+.everforest-live-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+  color: var(--dsw-alias-brand-primary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.everforest-theme-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
-@media (max-width: 520px) {
-  .everforest-cards {
+@media (max-width: 639px) {
+  .everforest-theme-cards {
     grid-template-columns: 1fr;
   }
 }
-.everforest-card {
+.everforest-theme-card {
   position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   width: 100%;
   margin: 0;
-  padding: 12px;
-  border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+  padding: 7px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: border-color .12s ease, background-color .12s ease;
+  transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease;
 }
-.everforest-card:hover {
-  border-color: var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-interactive-bg-hover);
+.everforest-theme-card:hover {
+  border-color: var(--dsw-alias-border-l4);
+  transform: translateY(-1px);
 }
-.everforest-card[aria-pressed='true'] {
+.everforest-theme-card.everforest-is-live[aria-pressed='true'] {
+  border-color: var(--dsw-alias-brand-primary);
+  box-shadow: 0 0 0 .5px var(--dsw-alias-brand-primary), 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+}
+.everforest-theme-card:not(.everforest-is-live)[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 62%, var(--dsw-alias-border-l2));
+}
+.everforest-theme-card:not(.everforest-is-live)[aria-pressed='true']:hover {
   border-color: var(--dsw-alias-brand-primary);
 }
-.everforest-card:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
-.everforest-swatch {
-  display: flex;
-  height: 30px;
-  overflow: hidden;
-  border: var(--everforest-border-width) solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-}
-.everforest-swatch-segment {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.everforest-card-label {
+.everforest-theme-card-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 18px;
-  font-size: 13px;
-  line-height: 18px;
+  gap: 6px;
+  padding: 8px 4px 0;
 }
-.everforest-card-mark {
+.everforest-theme-card-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.everforest-theme-card-strength {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.everforest-default-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.everforest-radio {
   flex: none;
-  width: 8px;
-  height: 8px;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--dsw-alias-border-l3);
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsw-alias-brand-primary);
+  opacity: .35;
+  transition: opacity .16s ease, border-color .16s ease;
 }
-.everforest-current {
+.everforest-theme-card:hover .everforest-radio {
+  opacity: .85;
+  border-color: var(--dsw-alias-border-l4);
+}
+.everforest-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  corner-shape: round;
+}
+.everforest-theme-card.everforest-is-live .everforest-check {
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-bg-base);
+}
+.everforest-theme-card:not(.everforest-is-live) .everforest-check {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 20%, transparent);
+  color: var(--dsw-alias-brand-primary);
+}
+
+/* Mini workspace preview inside each strength card. */
+.everforest-mini-preview {
+  display: flex;
+  width: 100%;
+  height: 82px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.everforest-mini-side {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 29%;
+  height: 100%;
+  padding: 6px;
+}
+.everforest-mini-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.everforest-mini-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+}
+.everforest-mini-status {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.everforest-mini-status-line {
+  display: block;
+  width: 28px;
+  height: 2.5px;
+  border-radius: 9999px;
+}
+.everforest-mini-side-line1,
+.everforest-mini-side-line2 {
+  display: block;
+  height: 3px;
+  border-radius: 9999px;
+}
+.everforest-mini-side-line1 {
+  width: 78%;
+  margin-top: 2px;
+}
+.everforest-mini-side-line2 {
+  width: 62%;
+}
+.everforest-mini-side-foot {
+  display: block;
+  width: 20px;
+  height: 3px;
+  margin-top: auto;
+  border-radius: 9999px;
+}
+.everforest-mini-main {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 8px;
+}
+.everforest-mini-row-top {
+  display: flex;
+  justify-content: flex-end;
+}
+.everforest-mini-bubble {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 54%;
+  height: 11px;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.everforest-mini-bubble-line {
+  display: block;
+  width: 100%;
+  height: 2.5px;
+  border-radius: 9999px;
+}
+.everforest-mini-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.everforest-mini-msg-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.everforest-mini-msg-bar1,
+.everforest-mini-msg-bar2 {
+  display: block;
+  height: 3px;
+  border-radius: 9999px;
+}
+.everforest-mini-msg-bar1 {
+  width: 36%;
+}
+.everforest-mini-msg-bar2 {
+  width: 42%;
+}
+.everforest-mini-code {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 4px;
+}
+.everforest-mini-code-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.everforest-mini-code-indent {
+  padding-left: 8px;
+}
+.everforest-mini-token {
+  display: block;
+  height: 2.5px;
+  border-radius: 9999px;
+}
+.everforest-mini-input {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 11px;
+  padding: 0 6px;
+  border-radius: 9999px;
+}
+.everforest-mini-input-line {
+  display: block;
+  width: 32px;
+  height: 2.5px;
+  border-radius: 9999px;
+}
+.everforest-mini-input-dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.everforest-theme-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 14px 0;
-  border-top: var(--everforest-border-width) solid var(--dsw-alias-border-l2);
-  border-bottom: var(--everforest-border-width) solid var(--dsw-alias-border-l2);
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 38%, var(--dsw-alias-settings-card-fill));
 }
-.everforest-current-text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.everforest-current-main {
-  margin: 0;
-  font-size: 13px;
-  line-height: 20px;
-}
-.everforest-current-meta {
-  margin: 0;
+.everforest-theme-footer-text {
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
-.everforest-reset {
-  flex: none;
-  margin: 0;
-  padding: 6px 14px;
-  border: var(--everforest-border-width) solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-sm);
-  background: none;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
+.everforest-theme-footer-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.everforest-reset:hover {
-  border-color: var(--dsw-alias-brand-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
+.everforest-theme-footer-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  corner-shape: round;
+  opacity: .85;
 }
-.everforest-reset:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
-.everforest-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-.everforest-feature-list {
+
+/* Variant 2A: one standalone card per feature, controls above an inset stage. */
+.everforest-features {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
-.everforest-feature {
+.everforest-features-head {
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+}
+.everforest-features-title {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.everforest-feature-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.everforest-feature-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: 12px;
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.everforest-feature-card:hover {
+  border-color: var(--dsw-alias-border-l3);
+}
+.everforest-feature-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 2px;
+}
+.everforest-feature-copy {
+  min-width: 0;
+}
+.everforest-feature-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.everforest-feature-desc {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.everforest-feature-switch-wrap {
+  flex: none;
+  padding-top: 2px;
+}
+.everforest-switch-control {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 34px;
+  height: 19px;
+  margin: 0;
+  padding: 2px;
+  border: none;
+  border-radius: 9999px;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l3);
+  cursor: pointer;
+  transition: background-color .18s ease;
+}
+.everforest-switch-control[aria-checked='true'] {
+  background: var(--dsw-alias-brand-primary);
+}
+.everforest-switch-thumb {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+.everforest-switch-control[aria-checked='true'] .everforest-switch-thumb {
+  transform: translateX(15px);
+}
+.everforest-feature-preview {
+  box-sizing: border-box;
+  padding: 10px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-border-l1);
+  border-radius: 9px;
+}
+
+/* Feature previews reuse the real workspace / triage / table primitives. */
+.everforest-preview-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.everforest-preview-row {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  margin: 0;
-  padding: 10px 12px;
-  border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  text-align: left;
-  transition: border-color .12s ease, background-color .12s ease;
+  gap: 8px;
+  min-height: 33px;
+  padding: 6.5px 10px;
+  border-radius: 7px;
 }
-.everforest-feature:hover {
-  border-color: var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-interactive-bg-hover);
+.everforest-preview-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
-.everforest-feature:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
+.everforest-preview-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
 }
-.everforest-switch {
-  position: relative;
+.everforest-preview-row-icon {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.everforest-preview-row-icon.everforest-chevron {
+  opacity: .75;
+}
+.everforest-preview-row-icon.everforest-folder {
+  opacity: .85;
+}
+.everforest-preview-row-end {
+  flex: none;
+  display: flex;
+  align-items: center;
   box-sizing: border-box;
-  width: 32px;
-  height: 18px;
-  border: var(--everforest-border-width) solid var(--dsw-alias-border-l4);
-  border-radius: 999px;
+  height: 20px;
+  min-height: 20px;
+}
+.everforest-preview-island {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  padding: 3.5px 7px;
+  border-radius: 9999px;
   corner-shape: round;
-  background: var(--dsw-alias-border-l4);
-  transition: background-color .12s ease, border-color .12s ease;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.everforest-feature[aria-checked='true'] .everforest-switch {
-  border-color: var(--dsw-alias-brand-primary);
-  background: var(--dsw-alias-brand-primary);
+.everforest-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  line-height: 1;
 }
-.everforest-switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
+.everforest-preview-dot {
+  display: inline-block;
+  flex: none;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsw-alias-bg-base);
-  transition: transform .12s ease;
 }
-.everforest-feature[aria-checked='true'] .everforest-switch-thumb {
-  transform: translateX(14px);
+.everforest-preview-spinner {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 9.5px;
+  height: 9.5px;
+  border-width: 1.7px;
+  border-style: solid;
+  border-radius: 50%;
+  corner-shape: round;
+  animation: everforest-preview-spin .9s linear infinite;
+}
+@keyframes everforest-preview-spin {
+  to { transform: rotate(360deg); }
+}
+.everforest-preview-off {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.everforest-preview-off-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  opacity: .7;
+}
+.everforest-preview-off-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.everforest-preview-triage {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+}
+.everforest-preview-triage-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4.5px;
+  flex: 1 1 auto;
+  padding: 5px 4px 7.5px;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  cursor: pointer;
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color .14s ease;
+}
+.everforest-preview-triage-tab:hover {
+  background-color: var(--everforest-triage-hover);
+}
+.everforest-preview-triage-line {
+  position: absolute;
+  bottom: -1px;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+.everforest-preview-table-wrap {
+  overflow: hidden;
+  transition: border-color .2s ease, border-radius .2s ease;
+}
+.everforest-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.everforest-preview-table th,
+.everforest-preview-table td {
+  padding: 5.5px 10px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.everforest-preview-table th {
+  position: relative;
+}
+.everforest-preview-table.everforest-table-enhanced tbody tr:hover td {
+  background-color: var(--everforest-table-hover) !important;
+}
+.everforest-table-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  width: 7px;
+  cursor: col-resize;
+}
+.everforest-table-resizer::after {
+  content: "";
+  width: 2px;
+  height: 100%;
+  background: var(--everforest-table-handle);
+  opacity: 0;
+  transition: opacity .14s ease;
+}
+.everforest-table-resizer:hover::after,
+.everforest-table-resizer:active::after,
+.everforest-table-resizer.everforest-is-dragging::after {
+  opacity: .9;
+}
+@media (prefers-reduced-motion: reduce) {
+  .everforest-preview-spinner {
+    animation: none;
+  }
+  .everforest-reset,
+  .everforest-appearance-option,
+  .everforest-theme-card,
+  .everforest-radio,
+  .everforest-switch-control,
+  .everforest-switch-thumb,
+  .everforest-feature-card,
+  .everforest-preview-triage-tab,
+  .everforest-preview-table th,
+  .everforest-preview-table td {
+    transition: none;
+  }
 }
 `
 
@@ -7395,28 +7939,42 @@ const GROUP_SCHEMES = ['dark', 'light']
 
 const APPEARANCE_OPTIONS = ['light', 'dark', 'system']
 
-const APPEARANCE_ICON_PATHS = {
-  light: [
-    'M8.00007 11.8117C10.1052 11.8117 11.8117 10.1052 11.8117 8.00007C11.8117 5.89499 10.1052 4.18848 8.00007 4.18848C5.89499 4.18848 4.18848 5.89499 4.18848 8.00007C4.18848 10.1052 5.89499 11.8117 8.00007 11.8117Z',
-    'M13.3899 8H15.1499',
-    'M11.8115 11.8115L13.0556 13.0556',
-    'M8 13.3901V15.1501',
-    'M4.18868 11.8115L2.94458 13.0556',
-    'M2.6101 8H0.850098',
-    'M4.18868 4.18856L2.94458 2.94446',
-    'M8 2.6101V0.850098',
-    'M11.8115 4.18856L13.0556 2.94446',
-  ],
-  dark: [
-    'M14.1127 8.70663C14.2576 8.60602 14.4627 8.71355 14.4386 8.88834C14.2901 9.96567 13.8731 10.9912 13.2229 11.8692C12.479 12.8735 11.4613 13.6421 10.2917 14.0829C9.1222 14.5236 7.85038 14.6179 6.62865 14.3543C5.40692 14.0907 4.28709 13.4805 3.40332 12.5967C2.51955 11.7129 1.90931 10.5931 1.64572 9.37135C1.38212 8.14962 1.47635 6.87779 1.91711 5.70825C2.35787 4.5387 3.12647 3.52103 4.13083 2.77714C5.00878 2.12689 6.03433 1.70994 7.11166 1.5614C7.28645 1.5373 7.39397 1.74238 7.29337 1.88734C6.68703 2.76099 6.37885 3.81241 6.42313 4.88345C6.47392 6.11194 6.98471 7.27645 7.85413 8.14587C8.72355 9.01529 9.88805 9.52608 11.1166 9.57687C12.1876 9.62114 13.239 9.31296 14.1127 8.70663Z',
-  ],
-  system: [
-    'M13.5 2.5H2.5C1.94772 2.5 1.5 2.94772 1.5 3.5V11.5C1.5 12.0523 1.94772 12.5 2.5 12.5H13.5C14.0523 12.5 14.5 12.0523 14.5 11.5V3.5C14.5 2.94772 14.0523 2.5 13.5 2.5Z',
-    'M5 14.5H11',
-  ],
-}
-
 const FALLBACK_STRENGTHS = ['hard', 'medium', 'soft']
+
+const WORKSPACE_PREVIEW_ROWS = [
+  {
+    name: 'dsh-everforest',
+    status: 'ongoing',
+    pills: [
+      { type: 'warning', count: 1 },
+      { type: 'ongoing', count: 2 },
+      { type: 'done', count: 3 },
+    ],
+  },
+  {
+    name: 'core-api',
+    status: 'warning',
+    pills: [
+      { type: 'warning', count: 1 },
+      { type: 'error', count: 1 },
+    ],
+  },
+]
+
+const TRIAGE_PREVIEW_ITEMS = [
+  { key: 'warning', labelKey: 'status.warning', count: 1, colorKey: 'warning' },
+  { key: 'ongoing', labelKey: 'status.ongoing', count: 2, colorKey: 'ongoing' },
+  { key: 'unread', labelKey: 'status.unread', count: 3, colorKey: 'done' },
+  { key: 'failed', labelKey: 'status.failed', count: 0, colorKey: 'error' },
+]
+
+const DEFAULT_TABLE_COLUMNS = Object.freeze({ first: 28, second: 34 })
+
+const TABLE_PREVIEW_ROWS = [
+  { key: 'auth', name: 'auth-gateway', descKey: 'preview.table.auth', duration: '18 ms', statusKey: 'preview.table.ok' },
+  { key: 'search', name: 'search-index', descKey: 'preview.table.search', duration: '42 ms', statusKey: 'preview.table.ok' },
+  { key: 'sync', name: 'sync-worker', descKey: 'preview.table.sync', duration: '65 ms', statusKey: 'preview.table.syncing' },
+]
 
 const EMPTY_SNAPSHOT = {
   state: { light: 'hard', dark: 'soft', ...FEATURE_DEFAULTS },
@@ -7430,6 +7988,19 @@ const EMPTY_STORE = {
   reset: () => {},
   setFeature: () => {},
   setPreference: () => {},
+}
+
+let previewRoleCache = null
+
+function previewRoles() {
+  if (previewRoleCache === null) {
+    previewRoleCache = {
+      tree: workspaceTreeRoles(),
+      triage: sessionTriageRoles(),
+      table: tableToolsRoles(),
+    }
+  }
+  return previewRoleCache
 }
 
 function formatTemplate(template, params) {
@@ -7449,23 +8020,91 @@ function createSettingsComponent(dependencies) {
   }
   const h = typeof deps.h === 'function' ? deps.h : React.createElement
 
+  function el(type, props, ...children) {
+    const kept = []
+    for (const child of children) {
+      if (child === null || child === undefined || child === false) continue
+      kept.push(child)
+    }
+    if (kept.length === 0) return h(type, props || null)
+    if (kept.length === 1) return h(type, props || null, kept[0])
+    return h(type, props || null, ...kept)
+  }
+
+  function icon(name, size) {
+    const base = { width: size, height: size, viewBox: '0 0 16 16', 'aria-hidden': 'true', focusable: 'false' }
+    if (name === 'light') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round' }, [
+        h('circle', { key: 'circle', cx: 8, cy: 8, r: 3.4 }),
+        h('path', { key: 'rays', d: 'M8 1.3v1.6M8 13.1v1.6M1.3 8h1.6M13.1 8h1.6M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1' }),
+      ])
+    }
+    if (name === 'dark') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round' },
+        h('path', { d: 'M13.6 9.3A5.8 5.8 0 0 1 6.7 2.4a5.9 5.9 0 1 0 6.9 6.9Z' }))
+    }
+    if (name === 'system') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round' }, [
+        h('rect', { key: 'screen', x: 1.8, y: 2.6, width: 12.4, height: 9, rx: 1.2 }),
+        h('path', { key: 'stand', d: 'M5.2 14.1h5.6' }),
+      ])
+    }
+    if (name === 'check') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' },
+        h('path', { d: 'M3.2 8.4 6.5 11.7 13 4.8' }))
+    }
+    if (name === 'reset') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }, [
+        h('path', { key: 'arc', d: 'M3 7a5.2 5.2 0 1 1 1.2 4.3' }),
+        h('path', { key: 'arrow', d: 'M3 3.4V7h3.6' }),
+      ])
+    }
+    if (name === 'folder') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round' },
+        h('path', { d: 'M2 4.2A1.2 1.2 0 0 1 3.2 3h3l1.3 1.5h5.3A1.2 1.2 0 0 1 14 5.7v6.1a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8V4.2Z' }))
+    }
+    if (name === 'chevronRight') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' },
+        h('path', { d: 'M6 3.5 10.5 8 6 12.5' }))
+    }
+    return null
+  }
+
   function strengthList() {
     const provided = Array.isArray(palette.STRENGTHS) ? palette.STRENGTHS : null
     if (provided && FALLBACK_STRENGTHS.every((strength) => provided.includes(strength))) {
       return provided.filter((strength) => FALLBACK_STRENGTHS.includes(strength))
     }
-    return FALLBACK_STRENGTHS.slice()
+    return (Array.isArray(STRENGTHS) ? STRENGTHS : FALLBACK_STRENGTHS).slice()
   }
 
   function defaultPair() {
     const strengths = strengthList()
     const provided = palette.DEFAULT_STATE && typeof palette.DEFAULT_STATE === 'object'
       ? palette.DEFAULT_STATE
-      : {}
+      : DEFAULT_STATE
     return {
       light: strengths.includes(provided.light) ? provided.light : 'hard',
       dark: strengths.includes(provided.dark) ? provided.dark : 'soft',
     }
+  }
+
+  function paletteColorSources() {
+    const ramps = palette.RAMPS && typeof palette.RAMPS === 'object' ? palette.RAMPS : RAMPS
+    const foregrounds = palette.FOREGROUNDS && typeof palette.FOREGROUNDS === 'object' ? palette.FOREGROUNDS : FOREGROUNDS
+    return { ramps, foregrounds }
+  }
+
+  function miniColors(scheme, strength) {
+    const sources = paletteColorSources()
+    const schemeRamps = sources.ramps[scheme] && typeof sources.ramps[scheme] === 'object' ? sources.ramps[scheme] : {}
+    const ramp = schemeRamps[strength] && typeof schemeRamps[strength] === 'object'
+      ? schemeRamps[strength]
+      : RAMPS[scheme][strength]
+    const schemeForegrounds = sources.foregrounds[scheme] && typeof sources.foregrounds[scheme] === 'object'
+      ? sources.foregrounds[scheme]
+      : {}
+    return { ramp, fg: { ...FOREGROUNDS[scheme], ...schemeForegrounds } }
   }
 
   function stateFromSnapshot(snapshot) {
@@ -7507,15 +8146,6 @@ function createSettingsComponent(dependencies) {
     return EMPTY_STORE
   }
 
-  function swatchColors(scheme, strength) {
-    const ramps = palette.RAMPS && typeof palette.RAMPS === 'object' ? palette.RAMPS : {}
-    const schemeRamps = ramps[scheme] && typeof ramps[scheme] === 'object' ? ramps[scheme] : {}
-    const ramp = schemeRamps[strength] && typeof schemeRamps[strength] === 'object' ? schemeRamps[strength] : {}
-    const foregrounds = palette.FOREGROUNDS && typeof palette.FOREGROUNDS === 'object' ? palette.FOREGROUNDS : {}
-    const fg = foregrounds[scheme] && typeof foregrounds[scheme] === 'object' ? foregrounds[scheme] : {}
-    return [ramp.bg0, ramp.bg1, ramp.bg2, fg.fg, fg.green]
-  }
-
   function useSnapshot(store) {
     if (typeof React.useSyncExternalStore === 'function') {
       return React.useSyncExternalStore(store.subscribe, store.getSnapshot)
@@ -7536,202 +8166,537 @@ function createSettingsComponent(dependencies) {
     return snapshot
   }
 
+  function activeThemeColors(state, scheme) {
+    const overlay = tokensFor({ light: state.light, dark: state.dark })
+    const pick = (name) => {
+      const entry = overlay[name]
+      return entry && typeof entry === 'object' ? entry[scheme] : undefined
+    }
+    return {
+      sidebar: pick('--dsw-specific-sidebar-fill'),
+      bgBase: pick('--dsw-alias-bg-base'),
+      borderL1: pick('--dsw-alias-border-l1'),
+      borderL2: pick('--dsw-alias-border-l2'),
+      borderL3: pick('--dsw-alias-border-l3'),
+      labelPrimary: pick('--dsw-alias-label-primary'),
+      labelSecondary: pick('--dsw-alias-label-secondary'),
+    }
+  }
+
+  function renderMiniWorkspace(scheme, strength) {
+    const { ramp: r, fg: f } = miniColors(scheme, strength)
+    const bubbleBg = scheme === 'light' ? r.bgGreen : r.bg2
+    const codeBg = r.bgDim
+    return el('span', {
+      key: 'preview',
+      className: 'everforest-mini-preview',
+      style: { backgroundColor: r.bg0, border: '0.5px solid ' + r.bg5 + '99' },
+    }, [
+      el('span', {
+        key: 'sidebar',
+        className: 'everforest-mini-side',
+        style: { backgroundColor: r.bg1, borderRight: '0.5px solid ' + r.bg5 + '66' },
+      }, [
+        el('span', { key: 'dots', className: 'everforest-mini-dots' }, [
+          el('span', { key: 'red', className: 'everforest-mini-dot', style: { backgroundColor: f.red, opacity: 0.75 } }),
+          el('span', { key: 'yellow', className: 'everforest-mini-dot', style: { backgroundColor: f.yellow, opacity: 0.75 } }),
+          el('span', { key: 'green', className: 'everforest-mini-dot', style: { backgroundColor: f.green, opacity: 0.85 } }),
+        ]),
+        el('span', {
+          key: 'status',
+          className: 'everforest-mini-status',
+          style: { backgroundColor: f.statusline1 },
+        }, el('span', { className: 'everforest-mini-status-line', style: { backgroundColor: r.bg0, opacity: 0.9 } })),
+        el('span', { key: 'line1', className: 'everforest-mini-side-line1', style: { backgroundColor: f.grey1, opacity: 0.45 } }),
+        el('span', { key: 'line2', className: 'everforest-mini-side-line2', style: { backgroundColor: f.grey1, opacity: 0.35 } }),
+        el('span', { key: 'foot', className: 'everforest-mini-side-foot', style: { backgroundColor: f.grey0, opacity: 0.4 } }),
+      ]),
+      el('span', { key: 'main', className: 'everforest-mini-main' }, [
+        el('span', { key: 'top', className: 'everforest-mini-row-top' }, el('span', {
+          className: 'everforest-mini-bubble',
+          style: { backgroundColor: bubbleBg, border: '0.5px solid ' + r.bg5 + '55' },
+        }, el('span', { className: 'everforest-mini-bubble-line', style: { backgroundColor: f.fg, opacity: 0.75 } }))),
+        el('span', { key: 'mid', className: 'everforest-mini-mid' }, [
+          el('span', { key: 'msg', className: 'everforest-mini-msg-row' }, [
+            el('span', { key: 'green', className: 'everforest-mini-msg-bar1', style: { backgroundColor: f.green } }),
+            el('span', { key: 'fg', className: 'everforest-mini-msg-bar2', style: { backgroundColor: f.fg, opacity: 0.7 } }),
+          ]),
+          el('span', {
+            key: 'code',
+            className: 'everforest-mini-code',
+            style: { backgroundColor: codeBg, border: '0.5px solid ' + r.bg5 + '55' },
+          }, [
+            el('span', { key: 'row1', className: 'everforest-mini-code-row' }, [
+              el('span', { key: 'blue', className: 'everforest-mini-token', style: { width: '16px', backgroundColor: f.blue } }),
+              el('span', { key: 'yellow', className: 'everforest-mini-token', style: { width: '24px', backgroundColor: f.yellow } }),
+              el('span', { key: 'aqua', className: 'everforest-mini-token', style: { width: '12px', backgroundColor: f.aqua } }),
+            ]),
+            el('span', { key: 'row2', className: 'everforest-mini-code-row everforest-mini-code-indent' }, [
+              el('span', { key: 'purple', className: 'everforest-mini-token', style: { width: '20px', backgroundColor: f.purple } }),
+              el('span', { key: 'fg', className: 'everforest-mini-token', style: { width: '28px', backgroundColor: f.fg, opacity: 0.65 } }),
+            ]),
+          ]),
+        ]),
+        el('span', {
+          key: 'input',
+          className: 'everforest-mini-input',
+          style: { backgroundColor: r.bg1, border: '0.5px solid ' + r.bg5 + '66' },
+        }, [
+          el('span', { key: 'line', className: 'everforest-mini-input-line', style: { backgroundColor: f.grey1, opacity: 0.45 } }),
+          el('span', { key: 'dot', className: 'everforest-mini-input-dot', style: { backgroundColor: f.statusline1 } }),
+        ]),
+      ]),
+    ])
+  }
+
+  function renderAppearanceOption(preference, theme, t, store) {
+    const selected = theme.preference === preference
+    return el('button', {
+      key: preference,
+      type: 'button',
+      className: 'everforest-appearance-option',
+      'aria-pressed': selected ? 'true' : 'false',
+      'data-preference': preference,
+      onClick: () => {
+        if (typeof store.setPreference === 'function') store.setPreference(preference)
+      },
+    }, [
+      el('span', { key: 'icon', className: 'everforest-appearance-option-icon' }, icon(preference, 13)),
+      el('span', { key: 'label' }, t('appearance.' + preference)),
+    ])
+  }
+
+  function renderThemeModule(state, theme, t, store, strengths, defaults) {
+    const schemeLabel = t('group.' + theme.colorScheme)
+    const systemNote = theme.preference === 'system' ? ' · ' + t('current.system') : ''
+    const actual = t('appearance.actual', { scheme: schemeLabel, system: systemNote })
+
+    const appearanceRow = el('div', { key: 'appearance', className: 'everforest-appearance-row' }, [
+      el('div', { key: 'copy', className: 'everforest-appearance-copy' }, [
+        el('div', { key: 'title', className: 'everforest-appearance-title' }, t('appearance.title')),
+        el('div', { key: 'actual', className: 'everforest-appearance-actual' }, actual),
+      ]),
+      el('div', {
+        key: 'control',
+        className: 'everforest-appearance-control',
+        role: 'group',
+        'aria-label': t('appearance.label'),
+      }, APPEARANCE_OPTIONS.map((preference) => renderAppearanceOption(preference, theme, t, store))),
+    ])
+
+    const groups = GROUP_SCHEMES.map((scheme) => {
+      const headingId = 'everforest-group-' + scheme
+      const isCurrent = theme.colorScheme === scheme
+      const groupLabel = t('group.' + scheme)
+      const cards = strengths.map((strength) => {
+        const selected = state[scheme] === strength
+        const isDefault = defaults[scheme] === strength
+        const className = 'everforest-theme-card'
+          + (selected ? ' everforest-selected' : '')
+          + (isCurrent ? ' everforest-is-live' : '')
+        return el('button', {
+          key: scheme + '-' + strength,
+          type: 'button',
+          className,
+          'aria-pressed': selected ? 'true' : 'false',
+          'aria-label': t('aria.card', { scheme: groupLabel, strength: t('strength.' + strength) }),
+          'data-scheme': scheme,
+          'data-strength': strength,
+          onClick: () => {
+            if (typeof store.select === 'function') store.select(scheme, strength)
+          },
+        }, [
+          renderMiniWorkspace(scheme, strength),
+          el('span', { key: 'label', className: 'everforest-theme-card-label' }, [
+            el('span', { key: 'name', className: 'everforest-theme-card-name' }, [
+              el('span', { key: 'strength', className: 'everforest-theme-card-strength' }, t('strength.' + strength)),
+              isDefault
+                ? el('span', { key: 'default', className: 'everforest-default-badge' }, t('appearance.default'))
+                : null,
+            ]),
+            selected
+              ? el('span', { key: 'check', className: 'everforest-check', 'aria-hidden': 'true' }, icon('check', 10))
+              : el('span', { key: 'radio', className: 'everforest-radio', 'aria-hidden': 'true' }),
+          ]),
+        ])
+      })
+      return el('div', {
+        key: 'group-' + scheme,
+        className: 'everforest-theme-group',
+        'aria-labelledby': headingId,
+      }, [
+        el('div', { key: 'head', className: 'everforest-theme-group-head' }, [
+          el('span', {
+            key: 'icon',
+            className: 'everforest-theme-group-icon',
+            'data-current': isCurrent ? 'true' : 'false',
+            'aria-hidden': 'true',
+          }, icon(scheme, 13.5)),
+          el('h3', {
+            key: 'title',
+            id: headingId,
+            className: 'everforest-theme-group-title',
+            'data-current': isCurrent ? 'true' : 'false',
+          }, groupLabel),
+          isCurrent ? el('span', { key: 'live', className: 'everforest-live-badge' }, t('appearance.live')) : null,
+        ]),
+        el('div', {
+          key: 'cards',
+          className: 'everforest-theme-cards',
+          role: 'group',
+          'aria-label': t('aria.group', { scheme: groupLabel }),
+        }, cards),
+      ])
+    })
+
+    const darkLabel = t('group.dark') + ' ' + t('strength.' + state.dark)
+    const lightLabel = t('group.light') + ' ' + t('strength.' + state.light)
+    const pairing = t('current.summary', { dark: darkLabel, light: lightLabel })
+    const activeFg = miniColors(theme.colorScheme, state[theme.colorScheme]).fg
+    const dots = [activeFg.red, activeFg.orange, activeFg.yellow, activeFg.green, activeFg.aqua, activeFg.blue, activeFg.purple]
+    const footer = el('div', {
+      key: 'footer',
+      className: 'everforest-divider everforest-theme-footer',
+      role: 'group',
+      'aria-label': t('current.label'),
+    }, [
+      el('div', { key: 'text', className: 'everforest-theme-footer-text' }, pairing),
+      el('div', { key: 'dots', className: 'everforest-theme-footer-dots', 'aria-hidden': 'true' },
+        dots.map((color, index) => el('span', {
+          key: 'dot-' + index,
+          className: 'everforest-theme-footer-dot',
+          style: color ? { backgroundColor: color } : undefined,
+        }))),
+    ])
+
+    return el('section', {
+      key: 'theme',
+      className: 'everforest-theme-module',
+      'aria-label': t('appearance.title'),
+    }, [
+      appearanceRow,
+      el('div', { key: 'body', className: 'everforest-divider everforest-theme-body' }, groups),
+      footer,
+    ])
+  }
+
+  function renderIsland(island, items) {
+    const sep = 'color-mix(in srgb, ' + island.ink + ' 22%, transparent)'
+    return el('span', {
+      key: 'island',
+      className: 'everforest-preview-island',
+      style: { backgroundColor: island.surface, border: '1px solid ' + island.border, color: island.ink },
+    }, items.map((item, index) => {
+      const mark = item.type === 'ongoing'
+        ? el('span', {
+          key: 'mark',
+          className: 'everforest-preview-spinner',
+          style: {
+            borderColor: 'color-mix(in srgb, ' + island.ongoing + ' 28%, transparent)',
+            borderTopColor: island.ongoing,
+          },
+        })
+        : el('span', {
+          key: 'mark',
+          className: 'everforest-preview-dot',
+          style: { backgroundColor: island[item.type] || island.ink },
+        })
+      return el('span', {
+        key: item.type,
+        className: 'everforest-preview-chip',
+        style: index > 0 ? { marginLeft: '6px', paddingLeft: '6px', borderLeft: '1px solid ' + sep } : undefined,
+      }, [
+        mark,
+        el('span', { key: 'count' }, String(item.count)),
+      ])
+    }))
+  }
+
+  function renderWorkspacePreview(tree, enabled) {
+    if (!tree) return null
+    return el('div', { className: 'everforest-preview-rows' }, WORKSPACE_PREVIEW_ROWS.map((row) => {
+      const tone = tree[row.status] || tree.ongoing
+      if (!tone) return null
+      return el('div', {
+        key: row.name,
+        className: 'everforest-preview-row',
+        style: { backgroundColor: tone.fill, color: tone.ink },
+      }, [
+        el('div', { key: 'main', className: 'everforest-preview-row-main' }, [
+          el('span', { key: 'chevron', className: 'everforest-preview-row-icon everforest-chevron' }, icon('chevronRight', 10)),
+          el('span', { key: 'folder', className: 'everforest-preview-row-icon everforest-folder' }, icon('folder', 12)),
+          el('span', { key: 'name', className: 'everforest-preview-row-name' }, row.name),
+        ]),
+        el('div', { key: 'end', className: 'everforest-preview-row-end' },
+          enabled && tree.island ? renderIsland(tree.island, row.pills) : null),
+      ])
+    }))
+  }
+
+  function renderTriagePreview(triage, enabled, t) {
+    if (!enabled) {
+      return el('div', { className: 'everforest-preview-off' }, [
+        el('span', { key: 'icon', className: 'everforest-preview-off-icon' }, icon('folder', 12)),
+        el('span', { key: 'text', className: 'everforest-preview-off-text' }, t('feature.statusTriage.off')),
+      ])
+    }
+    if (!triage) return null
+    return el('div', {
+      className: 'everforest-preview-triage',
+      style: { borderBottomColor: triage.line },
+    }, TRIAGE_PREVIEW_ITEMS.map((item) => {
+      const active = item.count > 0
+      const accent = triage.accent[item.colorKey]
+      const ink = triage.ink[item.colorKey]
+      const idleLabel = triage.idleLabel[item.colorKey]
+      const idleCount = triage.idleCount[item.colorKey]
+      const hover = triage.hover[item.colorKey]
+      return el('div', {
+        key: item.key,
+        className: 'everforest-preview-triage-tab' + (active ? ' everforest-is-active' : ''),
+        style: { '--everforest-triage-hover': hover },
+      }, [
+        el('span', {
+          key: 'label',
+          style: { color: active ? ink : idleLabel, fontWeight: active ? 600 : 500 },
+        }, t(item.labelKey)),
+        el('span', {
+          key: 'count',
+          style: {
+            color: active ? ink : idleCount,
+            fontWeight: active ? 700 : 500,
+            fontVariantNumeric: 'tabular-nums',
+          },
+        }, String(item.count)),
+        active ? el('span', {
+          key: 'line',
+          className: 'everforest-preview-triage-line',
+          style: { backgroundColor: accent },
+        }) : null,
+      ])
+    }))
+  }
+
+  function beginColumnResize(event, index, columns, setColumns) {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault()
+    const handle = event ? event.currentTarget : null
+    const table = handle && typeof handle.closest === 'function' ? handle.closest('table') : null
+    if (!table || typeof table.getBoundingClientRect !== 'function') return
+    const rect = table.getBoundingClientRect()
+    const tableWidth = rect && typeof rect.width === 'number' ? rect.width : 0
+    if (!tableWidth) return
+    if (typeof window === 'undefined' || window === null || typeof window.addEventListener !== 'function') return
+    const startX = event.clientX
+    const start = index === 0 ? columns.first : columns.second
+    if (handle.classList && typeof handle.classList.add === 'function') handle.classList.add('everforest-is-dragging')
+    const onMove = (moveEvent) => {
+      const delta = ((moveEvent.clientX - startX) / tableWidth) * 100
+      if (typeof setColumns !== 'function') return
+      setColumns((previous) => {
+        const next = { ...previous }
+        if (index === 0) next.first = Math.round(Math.max(18, Math.min(44, start + delta)))
+        else next.second = Math.round(Math.max(20, Math.min(46, start + delta)))
+        return next
+      })
+    }
+    const finish = () => {
+      if (handle.classList && typeof handle.classList.remove === 'function') handle.classList.remove('everforest-is-dragging')
+      if (typeof window.removeEventListener === 'function') {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', finish)
+        window.removeEventListener('pointercancel', finish)
+      }
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+  }
+
+  function renderTablePreview(table, enabled, colors, t, columns, setColumns) {
+    if (!table) return null
+    const headers = [
+      t('preview.table.service'),
+      t('preview.table.description'),
+      t('preview.table.duration'),
+      t('preview.table.status'),
+    ]
+    const borderFrame = enabled ? '0.5px solid ' + colors.borderL3 : '0.5px solid transparent'
+    const colLine = enabled ? '0.5px solid ' + colors.borderL2 : 'none'
+    const rowLine = '0.5px solid ' + colors.borderL1
+    const headBg = enabled ? table.band : 'transparent'
+    const headWeight = enabled ? 700 : 500
+    const first = columns && typeof columns.first === 'number' ? columns.first : DEFAULT_TABLE_COLUMNS.first
+    const second = columns && typeof columns.second === 'number' ? columns.second : DEFAULT_TABLE_COLUMNS.second
+    const widths = [first + '%', second + '%', '19%', Math.max(14, 100 - first - second - 19) + '%']
+    const headCells = headers.map((header, index) => {
+      const resizer = enabled && index < 2
+        ? el('span', {
+          key: 'resizer',
+          className: 'everforest-table-resizer',
+          'data-resizer': String(index),
+          title: t('preview.table.resize'),
+          onPointerDown: (event) => beginColumnResize(event, index, columns, setColumns),
+        })
+        : null
+      return el('th', {
+        key: header,
+        style: {
+          backgroundColor: headBg,
+          borderBottom: rowLine,
+          borderRight: index < headers.length - 1 ? colLine : 'none',
+          color: colors.labelPrimary,
+          fontWeight: headWeight,
+        },
+      }, header, resizer)
+    })
+    const bodyRows = TABLE_PREVIEW_ROWS.map((row, rowIndex) => {
+      const isLast = rowIndex === TABLE_PREVIEW_ROWS.length - 1
+      const zebra = enabled && rowIndex % 2 === 1 ? table.zebra : 'transparent'
+      const cells = [
+        { key: 'name', text: row.name, primary: true },
+        { key: 'desc', text: t(row.descKey), primary: false },
+        { key: 'duration', text: row.duration, primary: false },
+        { key: 'status', text: t(row.statusKey), primary: false },
+      ]
+      return el('tr', { key: row.key }, cells.map((cell, cellIndex) => el('td', {
+        key: cell.key,
+        style: {
+          backgroundColor: zebra,
+          borderBottom: isLast && enabled ? 'none' : rowLine,
+          borderRight: cellIndex < cells.length - 1 ? colLine : 'none',
+          color: cell.primary ? colors.labelPrimary : colors.labelSecondary,
+        },
+      }, cell.text)))
+    })
+    return el('div', {
+      className: 'everforest-preview-table-wrap',
+      style: { backgroundColor: colors.bgBase, border: borderFrame, borderRadius: enabled ? '6px' : '0px' },
+    }, el('table', {
+      className: 'everforest-preview-table' + (enabled ? ' everforest-table-enhanced' : ''),
+      style: {
+        '--everforest-table-hover': enabled ? table.hover : 'transparent',
+        '--everforest-table-handle': table.handle,
+      },
+    }, [
+      h('colgroup', { key: 'cols' }, widths.map((width, index) => h('col', { key: index, style: { width } }))),
+      el('thead', { key: 'head' }, el('tr', null, headCells)),
+      el('tbody', { key: 'body' }, bodyRows),
+    ]))
+  }
+
+  function renderFeatures(state, theme, t, store, strengths, columns, setColumns) {
+    const headingId = 'everforest-features-title'
+    const activeScheme = theme.colorScheme
+    const activeStrength = strengths.includes(state[activeScheme])
+      ? state[activeScheme]
+      : defaultPair()[activeScheme]
+    const variant = activeScheme + '-' + activeStrength
+    const roles = previewRoles()
+    const tree = roles.tree[variant]
+    const triage = roles.triage[variant]
+    const table = roles.table[variant]
+    const colors = activeThemeColors(state, activeScheme)
+
+    const cards = FEATURE_KEYS.map((key) => {
+      const enabled = state[key] !== false
+      const titleId = 'everforest-feature-' + key
+      let preview = null
+      if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
+      else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
+      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns)
+      const surface = key === 'tableTools' ? colors.bgBase : colors.sidebar
+      return el('article', {
+        key,
+        className: 'everforest-feature-card',
+        'data-feature-card': key,
+        'aria-labelledby': titleId,
+      }, [
+        el('div', { key: 'head', className: 'everforest-feature-head' }, [
+          el('div', { key: 'copy', className: 'everforest-feature-copy' }, [
+            el('div', { key: 'title', id: titleId, className: 'everforest-feature-title' }, t('feature.' + key)),
+            el('div', { key: 'desc', className: 'everforest-feature-desc' }, t('feature.' + key + '.desc')),
+          ]),
+          el('div', { key: 'switch', className: 'everforest-feature-switch-wrap' }, el('button', {
+            type: 'button',
+            role: 'switch',
+            className: 'everforest-switch-control',
+            'aria-checked': enabled ? 'true' : 'false',
+            'aria-labelledby': titleId,
+            'data-feature': key,
+            onClick: () => {
+              if (typeof store.setFeature === 'function') store.setFeature(key, !enabled)
+            },
+          }, el('span', { key: 'thumb', className: 'everforest-switch-thumb', 'aria-hidden': 'true' }))),
+        ]),
+        el('div', {
+          key: 'preview',
+          className: 'everforest-feature-preview',
+          'aria-hidden': 'true',
+          style: surface ? { backgroundColor: surface } : undefined,
+        }, preview),
+      ])
+    })
+
+    return el('section', {
+      key: 'features',
+      className: 'everforest-features',
+      'aria-labelledby': headingId,
+    }, [
+      el('div', { key: 'head', className: 'everforest-features-head' }, [
+        el('h3', { key: 'title', id: headingId, className: 'everforest-features-title' }, t('features.title')),
+      ]),
+      el('div', {
+        key: 'cards',
+        className: 'everforest-feature-cards',
+        role: 'group',
+        'aria-label': t('features.label'),
+      }, cards),
+    ])
+  }
+
   function Component(props) {
     const inject = props && typeof props === 'object' ? props : {}
     const translate = typeof inject.t === 'function' ? inject.t : (key) => String(key)
     const store = resolveStore(inject.store)
     const embedded = inject.embedded === true
     const snapshot = useSnapshot(store)
+    const [tableColumns, setTableColumns] = React.useState(() => ({ ...DEFAULT_TABLE_COLUMNS }))
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
     const strengths = strengthList()
+    const defaults = defaultPair()
 
     function t(key, params) {
       return formatTemplate(translate(key), params)
     }
 
-    function renderCard(scheme, strength) {
-      const selected = state[scheme] === strength
-      const groupLabel = t('group.' + scheme)
-      const strengthLabel = t('strength.' + strength)
-      const colors = swatchColors(scheme, strength)
-      const segments = colors.map((color, index) => h('span', {
-        key: 'segment-' + index,
-        className: 'everforest-swatch-segment',
-        style: color ? { backgroundColor: color } : undefined,
-      }))
-      return h('button', {
-        key: scheme + '-' + strength,
-        type: 'button',
-        className: selected ? 'everforest-card everforest-card-selected' : 'everforest-card',
-        'aria-pressed': selected ? 'true' : 'false',
-        'aria-label': t('aria.card', { scheme: groupLabel, strength: strengthLabel }),
-        'data-scheme': scheme,
-        'data-strength': strength,
-        onClick: () => {
-          if (typeof store.select === 'function') store.select(scheme, strength)
-        },
-      }, [
-        h('span', {
-          key: 'swatch',
-          className: 'everforest-swatch',
-          'aria-hidden': 'true',
-        }, segments),
-        h('span', { key: 'label', className: 'everforest-card-label' }, [
-          h('span', { key: 'name', className: 'everforest-card-name' }, strengthLabel),
-          selected
-            ? h('span', { key: 'mark', className: 'everforest-card-mark', 'aria-hidden': 'true' })
-            : null,
-        ]),
+    const atDefaults = state.dark === defaults.dark
+      && state.light === defaults.light
+      && FEATURE_KEYS.every((key) => state[key] === FEATURE_DEFAULTS[key])
+    const resetButton = el('button', {
+      key: 'reset',
+      type: 'button',
+      className: 'everforest-reset',
+      'data-default': atDefaults ? 'true' : 'false',
+      onClick: () => {
+        if (typeof store.reset === 'function') store.reset()
+        if (typeof setTableColumns === 'function') setTableColumns({ ...DEFAULT_TABLE_COLUMNS })
+      },
+    }, [
+      el('span', { key: 'icon', className: 'everforest-reset-icon', 'aria-hidden': 'true' }, icon('reset', 12)),
+      el('span', { key: 'label' }, t('reset')),
+    ])
+    const header = embedded
+      ? el('header', { key: 'header', className: 'everforest-header' }, resetButton)
+      : el('header', { key: 'header', className: 'everforest-header' }, [
+        el('h2', { key: 'title', className: 'everforest-title' }, t('nav.title')),
+        resetButton,
       ])
-    }
 
-    function renderAppearanceIcon(preference) {
-      const paths = APPEARANCE_ICON_PATHS[preference] ?? []
-      return h('span', {
-        key: 'icon',
-        className: 'everforest-appearance-icon',
-        'aria-hidden': 'true',
-      }, h('svg', {
-        width: 16,
-        height: 16,
-        viewBox: '0 0 16 16',
-        fill: 'none',
-        strokeWidth: 1.3,
-        stroke: 'currentColor',
-        xmlns: 'http://www.w3.org/2000/svg',
-      }, paths.map((d, index) => h('path', { key: 'path-' + index, d, stroke: 'currentColor' }))))
-    }
-
-    function renderAppearanceOption(preference) {
-      const selected = theme.preference === preference
-      return h('button', {
-        key: preference,
-        type: 'button',
-        className: 'everforest-appearance-cube',
-        'aria-pressed': selected ? 'true' : 'false',
-        'data-preference': preference,
-        onClick: () => {
-          if (typeof store.setPreference === 'function') store.setPreference(preference)
-        },
-      }, [
-        renderAppearanceIcon(preference),
-        h('span', { key: 'label' }, t('appearance.' + preference)),
-      ])
-    }
-
-    function renderAppearance() {
-      const headingId = 'everforest-appearance-title'
-      return h('section', {
-        key: 'appearance',
-        className: 'everforest-group everforest-appearance',
-        'aria-labelledby': headingId,
-      }, [
-        h('h3', { key: 'heading', id: headingId, className: 'everforest-group-title' }, t('appearance.title')),
-        h('div', {
-          key: 'options',
-          className: 'everforest-appearance-cubes',
-          role: 'group',
-          'aria-label': t('appearance.label'),
-        }, APPEARANCE_OPTIONS.map((preference) => renderAppearanceOption(preference))),
-      ])
-    }
-
-    function renderGroup(scheme) {
-      const headingId = 'everforest-group-' + scheme
-      const groupLabel = t('group.' + scheme)
-      return h('section', {
-        key: 'group-' + scheme,
-        className: 'everforest-group',
-        'aria-labelledby': headingId,
-      }, [
-        h('h3', { key: 'heading', id: headingId, className: 'everforest-group-title' }, groupLabel),
-        h('div', {
-          key: 'cards',
-          className: 'everforest-cards',
-          role: 'group',
-          'aria-label': t('aria.group', { scheme: groupLabel }),
-        }, strengths.map((strength) => renderCard(scheme, strength))),
-      ])
-    }
-
-    function renderFeatureSwitch(key) {
-      const enabled = state[key] !== false
-      const labelId = 'everforest-feature-' + key
-      return h('button', {
-        key,
-        type: 'button',
-        role: 'switch',
-        className: 'everforest-feature',
-        'aria-checked': enabled ? 'true' : 'false',
-        'aria-labelledby': labelId,
-        'data-feature': key,
-        onClick: () => {
-          if (typeof store.setFeature === 'function') store.setFeature(key, !enabled)
-        },
-      }, [
-        h('span', { key: 'label', id: labelId, className: 'everforest-feature-label' }, t('feature.' + key)),
-        h('span', { key: 'switch', className: 'everforest-switch', 'aria-hidden': 'true' }, [
-          h('span', { key: 'thumb', className: 'everforest-switch-thumb' }),
-        ]),
-      ])
-    }
-
-    function renderFeatures() {
-      const headingId = 'everforest-features-title'
-      return h('section', {
-        key: 'features',
-        className: 'everforest-group everforest-features',
-        'aria-labelledby': headingId,
-      }, [
-        h('h3', { key: 'heading', id: headingId, className: 'everforest-group-title' }, t('features.title')),
-        h('div', {
-          key: 'list',
-          className: 'everforest-feature-list',
-          role: 'group',
-          'aria-label': t('features.label'),
-        }, FEATURE_KEYS.map((key) => renderFeatureSwitch(key))),
-      ])
-    }
-
-    function renderCurrent() {
-      const darkLabel = t('group.dark') + ' ' + t('strength.' + state.dark)
-      const lightLabel = t('group.light') + ' ' + t('strength.' + state.light)
-      const summary = t('current.summary', { dark: darkLabel, light: lightLabel })
-      let meta = t('current.active') + ': ' + t('group.' + theme.colorScheme)
-      if (theme.preference === 'system') meta += ' · ' + t('current.system')
-      return h('div', {
-        key: 'current',
-        className: 'everforest-current',
-
-        role: 'group',
-        'aria-label': t('current.label'),
-      }, [
-        h('div', { key: 'text', className: 'everforest-current-text' }, [
-          h('p', { key: 'summary', className: 'everforest-current-main' }, summary),
-          h('p', { key: 'meta', className: 'everforest-current-meta' }, meta),
-        ]),
-        h('button', {
-          key: 'reset',
-          type: 'button',
-          className: 'everforest-reset',
-          onClick: () => {
-            if (typeof store.reset === 'function') store.reset()
-          },
-        }, t('reset')),
-      ])
-    }
-
-    return h('div', { className: 'everforest-page' }, [
-      embedded
-        ? null
-        : h('header', { key: 'header', className: 'everforest-header' }, [
-          h('h2', { key: 'title', className: 'everforest-title' }, t('nav.title')),
-        ]),
-      renderAppearance(),
-      GROUP_SCHEMES.map((scheme) => renderGroup(scheme)),
-      renderFeatures(),
-      renderCurrent(),
+    return el('div', { className: 'everforest-page' }, [
+      header,
+      renderThemeModule(state, theme, t, store, strengths, defaults),
+      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns),
     ])
   }
 

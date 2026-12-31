@@ -7,11 +7,9 @@
  * English is the key-set source of truth: `EN` and `ZH` must always expose the
  * same keys (checked by `tests/settings-page.test.mjs`).
  *
- * The dictionaries cover the Appearance control, the two strength groups, the
- * current-choice row, the restore-defaults action and the feature switches
- * (one label per `FEATURE_KEYS` entry). Color mode has no copy: it ships as a
- * default feature with no switch since 2026-10-24 (the five `colorMode.*` keys
- * of 0.4.x were removed with the control).
+ * The dictionaries cover the finalized "Theme & appearance" module (segmented
+ * appearance control, strength cards, current pairing) and the Variant 2A
+ * feature cards (title, description, off-state copy and preview labels).
  *
  * Placeholders use the DSH locale syntax `{name}`; the Settings page expands
  * them itself so a fallback translator that only returns plain strings still
@@ -25,11 +23,14 @@ export const NS = 'settings.everforest'
 export const EN = {
   'nav.title': 'Everforest',
 
-  'appearance.title': 'Appearance',
+  'appearance.title': 'Theme & appearance',
   'appearance.label': 'Appearance preference',
   'appearance.system': 'Follow system',
   'appearance.dark': 'Dark',
   'appearance.light': 'Light',
+  'appearance.live': 'Live',
+  'appearance.default': 'Default',
+  'appearance.actual': 'Active: {scheme}{system}',
 
   'group.dark': 'Dark',
   'group.light': 'Light',
@@ -38,9 +39,8 @@ export const EN = {
   'strength.medium': 'Medium',
   'strength.soft': 'Soft',
 
-  'current.label': 'Current choice',
-  'current.summary': 'Current: {dark} · {light}',
-  'current.active': 'Active appearance',
+  'current.label': 'Current pairing',
+  'current.summary': 'Current pairing: {dark} · {light}',
   'current.system': 'following system',
 
   'reset': 'Restore defaults',
@@ -48,8 +48,28 @@ export const EN = {
   'features.title': 'Features',
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.workspaceStatusTray.desc': 'Show per-status counts to the right of folded workspaces; off keeps only the row fill',
   'feature.statusTriage': 'Status jump bar',
+  'feature.statusTriage.desc': 'A persistent status summary at the top of the sidebar; click a status to jump to it',
+  'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
   'feature.tableTools': 'Table enhancements',
+  'feature.tableTools.desc': 'Column borders, header band, zebra striping, column resizing and scrollbar refinements',
+
+  'status.warning': 'Waiting',
+  'status.ongoing': 'Running',
+  'status.unread': 'Completed',
+  'status.failed': 'Failed',
+
+  'preview.table.service': 'Service',
+  'preview.table.description': 'Description',
+  'preview.table.duration': 'Time',
+  'preview.table.status': 'Status',
+  'preview.table.auth': 'Unified auth and token issuing',
+  'preview.table.search': 'Incremental vector and full-text search',
+  'preview.table.sync': 'Async event queue and retries',
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Syncing',
+  'preview.table.resize': 'Drag the header divider to resize columns',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -59,11 +79,14 @@ export const EN = {
 export const ZH = {
   'nav.title': 'Everforest',
 
-  'appearance.title': '外观',
+  'appearance.title': '主题与外观',
   'appearance.label': '外观偏好',
   'appearance.system': '跟随系统',
   'appearance.dark': '深色',
   'appearance.light': '浅色',
+  'appearance.live': '当前生效',
+  'appearance.default': '默认',
+  'appearance.actual': '实际界面：{scheme}{system}',
 
   'group.dark': '深色',
   'group.light': '浅色',
@@ -72,9 +95,8 @@ export const ZH = {
   'strength.medium': 'Medium',
   'strength.soft': 'Soft',
 
-  'current.label': '当前选择',
-  'current.summary': '当前：{dark} · {light}',
-  'current.active': '实际界面',
+  'current.label': '当前配对',
+  'current.summary': '当前配对：{dark} · {light}',
   'current.system': '跟随系统',
 
   'reset': '恢复默认',
@@ -82,8 +104,28 @@ export const ZH = {
   'features.title': '功能',
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.workspaceStatusTray.desc': '在折叠工作区右侧展示各状态计数；关闭后仅保留行底色',
   'feature.statusTriage': '全局状态跳转条',
+  'feature.statusTriage.desc': '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
+  'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',
   'feature.tableTools': '表格样式优化',
+  'feature.tableTools.desc': '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
+
+  'status.warning': '待确认',
+  'status.ongoing': '运行中',
+  'status.unread': '已完成',
+  'status.failed': '已失败',
+
+  'preview.table.service': '服务模块',
+  'preview.table.description': '说明',
+  'preview.table.duration': '耗时',
+  'preview.table.status': '状态',
+  'preview.table.auth': '统一鉴权与令牌签发',
+  'preview.table.search': '增量向量与全文检索',
+  'preview.table.sync': '异步事件队列与重试',
+  'preview.table.ok': '正常',
+  'preview.table.syncing': '同步中',
+  'preview.table.resize': '拖动表头分隔线调整列宽',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',

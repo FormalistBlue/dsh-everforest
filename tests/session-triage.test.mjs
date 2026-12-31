@@ -201,8 +201,8 @@ test('installSessionTriage mounts the bar, renders counts and stays visible when
   assert.ok(bar, 'the triage bar must be appended to the Workspace browser root')
   assert.equal(root.children.at(-1), bar, 'the bar is appended last and ordered first by CSS')
   assert.equal(bar.getAttribute('hidden'), null)
-  assert.equal(bar.getAttribute('aria-keyshortcuts'), 'Alt+]')
-  assert.equal(bar.getAttribute('aria-label'), '会话状态跳转（Alt+] 跳到下一条）')
+  assert.equal(bar.getAttribute('aria-keyshortcuts'), null)
+  assert.equal(bar.getAttribute('aria-label'), '会话状态跳转')
   const buttons = bar.querySelectorAll(`[${TRIAGE_JUMP_ATTR}]`)
   assert.deepEqual(buttons.map((button) => button.getAttribute(TRIAGE_JUMP_ATTR)), ['warning', 'ongoing', 'unread', 'failed'])
   assert.deepEqual(buttons.map((button) => button.children[1].textContent), ['1', '5', '1', '1'])
@@ -253,7 +253,7 @@ test('installSessionTriage mounts the bar, renders counts and stays visible when
   assert.equal(root.children.includes(bar), false)
 })
 
-test('installSessionTriage jumps by click and Alt+] with cycling', () => {
+test('installSessionTriage jumps by click with cycling', () => {
   const { document, window, root, storage } = createSidebarDom()
   const opened = []
   const controller = installSessionTriage({
@@ -281,7 +281,7 @@ test('installSessionTriage jumps by click and Alt+] with cycling', () => {
   controller.dispose()
 })
 
-test('Alt+] jumps to the highest-priority non-empty state and prevents the default', () => {
+test('Alt+] no longer jumps or prevents the default', () => {
   const { dom, document, window, root, storage } = createSidebarDom()
   const opened = []
   const controller = installSessionTriage({
@@ -290,27 +290,16 @@ test('Alt+] jumps to the highest-priority non-empty state and prevents the defau
     storage,
     openSession: (sessionId) => { opened.push(sessionId); return true },
   })
-  const noWarning = fixture()
-  noWarning.statuses.delete('a-warn')
-  noWarning.statuses.set('a-warn', { running: true })
-  controller.update(noWarning)
+  controller.update(fixture())
   const event = dom.makeEvent('keydown', { altKey: true, key: ']', code: 'BracketRight' })
   window.dispatchEvent(event)
-  assert.equal(event.defaultPrevented, true)
-  assert.equal(opened.at(-1), 'g-error')
-
-  const ongoingOnly = fixture()
-  ongoingOnly.statuses = new Map([['a-run', { running: true }]])
-  controller.update(ongoingOnly)
-  window.dispatchEvent(dom.makeEvent('keydown', { altKey: true, key: ']', code: 'BracketRight' }))
-  assert.equal(opened.at(-1), 'a-run')
-
-  // Other modifiers and repeats are ignored.
-  const before = opened.length
-  window.dispatchEvent(dom.makeEvent('keydown', { altKey: true, shiftKey: true, key: ']', code: 'BracketRight' }))
-  window.dispatchEvent(dom.makeEvent('keydown', { altKey: true, key: ']', code: 'BracketRight', repeat: true }))
-  window.dispatchEvent(dom.makeEvent('keydown', { altKey: false, key: ']', code: 'BracketRight' }))
-  assert.equal(opened.length, before)
+  assert.equal(event.defaultPrevented, false)
+  assert.equal(opened.length, 0)
+  // A click still jumps.
+  const bar = root.children.find((child) => child.getAttribute(TRIAGE_ATTR) !== null)
+  assert.equal(bar.getAttribute('aria-keyshortcuts'), null)
+  bar.querySelectorAll(`[${TRIAGE_JUMP_ATTR}]`)[0].click()
+  assert.deepEqual(opened, ['a-warn'])
   controller.dispose()
 })
 
