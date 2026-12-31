@@ -81,7 +81,7 @@ const EXPECTED_ROLES = {
   'dark-soft': { h1: '#E67E80', h2: '#E69875', h3: '#DBBC7F', h4: '#A7C080', h5: '#7FBBB3', h6: '#D699B6', emphasis: '#D699B6', inlineCode: '#7FBBB3', linkInternal: '#6ea582', linkExternal: '#7FBBB3', faint: '#959887', marker: '#A7C080', tableHandle: '#569D79', check: '#A7C080', band: '#434e4c', zebra: '#3a4447', tableHover: '#3f4949', quoteBg: '#3c4748', rowWarn: '#b49d6f', rowWarnHover: '#baa272', rowDone: '#3f5764', rowDoneHover: '#415760', rowOngoing: '#48574e', rowOngoingHover: '#49574f', rowError: '#5d484e', rowErrorHover: '#664d52', dotWarn: '#E69875', dotDone: '#7FBBB3', dotError: '#E67E80' },
   'light-hard': { h1: '#F85552', h2: '#d87934', h3: '#b18d28', h4: '#889b0d', h5: '#3d90bd', h6: '#c369ab', emphasis: '#c369ab', inlineCode: '#3A94C5', linkInternal: '#579478', linkExternal: '#3d90bd', faint: '#909b92', marker: '#889b0d', tableHandle: '#569D79', check: '#7e9024', band: '#efeece', zebra: '#f8f6e1', tableHover: '#f4f2d7', quoteBg: '#f6f4dc', rowWarn: '#fbeac0', rowWarnHover: '#f9e6b5', rowDone: '#dcece9', rowDoneHover: '#dceae8', rowOngoing: '#e8ecc1', rowOngoingHover: '#e7eabf', rowError: '#ffe1d8', rowErrorHover: '#fee1d7', dotWarn: '#d07838', dotDone: '#3A94C5', dotError: '#F85552' },
   'light-medium': { h1: '#F85552', h2: '#d07838', h3: '#ac8b2c', h4: '#849715', h5: '#3f8db8', h6: '#bc69a7', emphasis: '#bc69a7', inlineCode: '#3c91c0', linkInternal: '#589077', linkExternal: '#3f8db8', faint: '#909b92', marker: '#849715', tableHandle: '#569D79', check: '#7b8d2a', band: '#edeac3', zebra: '#f6f1d5', tableHover: '#f2eecc', quoteBg: '#f4efd1', rowWarn: '#f8e6bb', rowWarnHover: '#f8e6b9', rowDone: '#ddeae6', rowDoneHover: '#e0e9e2', rowOngoing: '#e7eabf', rowOngoingHover: '#eaeac1', rowError: '#fde2d9', rowErrorHover: '#fde2d4', dotWarn: '#c7773d', dotDone: '#3b93c3', dotError: '#f05654' },
-  'light-soft': { h1: '#e45856', h2: '#bc7642', h3: '#9c843a', h4: '#7d8f25', h5: '#408cb6', h6: '#b969a5', emphasis: '#b969a5', inlineCode: '#3A94C5', linkInternal: '#588f77', linkExternal: '#408cb6', faint: '#909b92', marker: '#7d8f25', tableHandle: '#569D79', check: '#7a8c2c', band: '#efe7cb', zebra: '#efe7cb', tableHover: '#efe7cb', quoteBg: '#efe7cb', rowWarn: '#f0dfb5', rowWarnHover: '#efdcad', rowDone: '#d4e7f2', rowDoneHover: '#cee4f1', rowOngoing: '#dee4b5', rowOngoingHover: '#dde3b3', rowError: '#fdd8d7', rowErrorHover: '#fdd3d2', dotWarn: '#b67545', dotDone: '#408cb6', dotError: '#dd5957' }
+  'light-soft': { h1: '#e45856', h2: '#bc7642', h3: '#9c843a', h4: '#7d8f25', h5: '#5a8c9a', h6: '#b969a5', emphasis: '#b969a5', inlineCode: '#5A93A2', linkInternal: '#588f77', linkExternal: '#5a8c9a', faint: '#909b92', marker: '#7d8f25', tableHandle: '#569D79', check: '#7a8c2c', band: '#efe7cb', zebra: '#efe7cb', tableHover: '#efe7cb', quoteBg: '#efe7cb', rowWarn: '#f0dfb5', rowWarnHover: '#efdcad', rowDone: '#dee3e0', rowDoneHover: '#dce1de', rowOngoing: '#dee4b5', rowOngoingHover: '#dde3b3', rowError: '#fdd8d7', rowErrorHover: '#fdd3d2', dotWarn: '#b67545', dotDone: '#5b8693', dotError: '#dd5957' }
 }
 
 /** Role key → CSS custom property name (camelCase → kebab-case). */
@@ -422,9 +422,10 @@ test('session-row fills come from the palette background accents', () => {
     // runs out (2026-11-08: blue is back for "finished, not read", design §22).
     // light·soft is the exception: the cream sidebar leaves that wash 0.08 L* of
     // room, so the tint is derived from the status blue over the white anchor
-    // (2026-11-15, design §34).
+    // (2026-11-15, design §34). Since 2026-12-31 the hue is the muted header blue
+    // pulled 90% toward grey1: a neutral grey paper, not a blue highlight.
     const doneEndpoints = variant === 'light-soft'
-      ? ['#ffffff', palette.fg.blue]
+      ? ['#ffffff', mix(palette.fg.headerBlue, palette.fg.grey1, 0.9)]
       : [palette.ramp.bgBlue, palette.ramp.bg0, palette.fg.blue]
     const endpoints = doneEndpoints.map(hexToRgb)
     const doneFloor = ROW_DONE_TEXT_FLOOR[variant] ?? 4.5
@@ -436,25 +437,31 @@ test('session-row fills come from the palette background accents', () => {
         const high = Math.max(...endpoints.map((entry) => entry[channel])) + 1
         assert.ok(
           fill[channel] >= low && fill[channel] <= high,
-          `${variant}.${role}.${channel} left the ${variant === 'light-soft' ? 'white / fg.blue' : 'bg_blue → bg0 / fg.blue'} range`
+          `${variant}.${role}.${channel} left the ${variant === 'light-soft' ? 'white / neutral grey' : 'bg_blue → bg0 / fg.blue'} range`
         )
       }
     }
     const done = roles[variant].rowDone
     if (variant === 'light-soft') {
-      // The derived tint has to read as blue, and the resting step has to leave
-      // the hover one more step at the variant's own floor (4.35 / 4.25:1).
+      // The derived tint has to stay a neutral-cool grey paper, not a saturated
+      // blue (the 2026-12-31 follow-ups: #d9e6ea and #dce4e3 both still read as a
+      // blue band), and the resting step has to leave the hover one step deeper.
       const fill = hexToRgb(done)
-      assert.ok(fill.b - fill.r >= 20, `${variant}.rowDone must lean blue (${done})`)
+      assert.ok(fill.g > fill.r && fill.b >= fill.r, `${variant}.rowDone must stay a neutral-cool grey (${done})`)
+      assert.ok(fill.b - fill.r <= 8, `${variant}.rowDone must not return to a blue tint (${done})`)
       assert.ok(
         contrastRatio(label, done) > contrastRatio(label, roles[variant].rowDoneHover),
         `${variant}.rowDoneHover must be one step deeper than rowDone`
       )
-      // The band is deepened to its own floor (4.39 / 4.25:1), not left
+      // The band is deepened to its own floor (4.30 / 4.22:1), not left
       // anywhere between that floor and the old 4.62:1 pale tint: the whole
       // point is a visibly deeper blue (2026-11-15 follow-up "有点亮了").
       const resting = contrastRatio(label, done)
       assert.ok(resting >= doneFloor && resting <= 4.45, `${variant}.rowDone sits at ${resting.toFixed(2)}, not just above its ${doneFloor} floor`)
+      for (const surface of [done, roles[variant].rowDoneHover]) {
+        const dotRatio = contrastRatio(roles[variant].dotDone, surface)
+        assert.ok(dotRatio >= 3, `${variant}.dotDone on the finished row = ${dotRatio.toFixed(2)} < 3`)
+      }
     } else if (Math.abs(labLightness(done) - labLightness(sidebar)) < 4.5) {
       // The resting fill sits on the legibility / visibility ceiling: one more
       // step toward `fg.blue` must break the ink gate, unless the fill already

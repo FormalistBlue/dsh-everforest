@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { createFakeDom } from './support/fake-dom.mjs'
+import {
+  PREVIEW_ATTR,
+  PREVIEW_CLOSE_DELAY,
+  PREVIEW_GAP,
+  PREVIEW_ITEM_ATTR,
+  PREVIEW_OPEN_ATTR,
+  PREVIEW_SPIN,
+  PREVIEW_WIDTH,
+  installWorkspacePreview,
+  workspacePreviewStyles,
+} from '../src/workspace-preview.js'
+import {
+  WORKSPACE_METRICS_ATTR,
+  WORKSPACE_PREVIEW_ATTR,
+  workspacePreviewItems,
+} from '../src/workspace-tree.js'
+
+function fakeStorage (groupBy = 'workspace-tree') {
+  const map = new Map([['dsh.workspace.view.v5', JSON.stringify({ groupBy })]])
+  return {
+    get length () { return map.size },
+    key: (index) => [...map.keys()][index] ?? null,
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)) },
+    removeItem: (key) => { map.delete(key) },
+  }
+}
+
+function summary (extra = {}) {
+  return { origin: 'main', blank: false, ...extra }
+}
+
+function fixture () {
+  const workspaces = [
+    { workspaceId: 'root', path: 'C:\\work\\repo', title: 'repo', sessionIds: ['root-idle', 'root-done', 'root-arch'] },
+    { workspaceId: 'api', path: 'C:\\work\\repo\\api', title: 'api', sessionIds: ['a-warn', 'a-run', 'a-dup'] },
+    { workspaceId: 'web', path: 'C:\\work\\repo\\web', title: 'web', sessionIds: ['b-sub', 'b-blank'] },
+    { workspaceId: 'v2', path: 'C:\\work\\repo\\api\\v2', title: 'v2', sessionIds: ['g-error', 'g-run'] },
+    { workspaceId: 'other', path: 'D:\\other', title: 'other', sessionIds: ['o-run'] },
+  ]
+  const byId = {
+    'root-idle': summary({ title: 'Root idle' }),
+    'root-done': summary({ title: 'Root unread' }),
+    'root-arch': summary({ title: 'Root archived' }),
+    'a-warn': summary({ title: 'API waiting' }),
+    'a-run': summary({ title: 'API running' }),
+    'a-dup': summary({ title: 'API duplicate' }),
+    'b-sub': summary({ origin: 'subagent', title: 'Subagent' }),
+    'b-blank': summary({ blank: true, title: 'Blank' }),
+    'g-error': summary({ title: 'V2 failed' }),
+    'g-run': summary({ title: 'V2 running' }),
+    'o-run': summary({ title: 'Other running' }),
+    'stray-run': summary({ title: 'Stray running' }),
+    'stray-arch': summary({ title: 'Stray archived' }),
+  }
+  const statuses = new Map([
+    ['root-idle', {}],
+    ['root-done', { completionUnread: true }],
+    ['root-arch', { completionUnread: true }],
+    ['a-warn', { pendingInteraction: { kind: 'approval' } }],
+    ['a-run', { running: true }],
+    ['a-dup', { running: true }],
+    ['b-sub', { running: true }],
+    ['b-blank', { running: true }],
+    ['g-error', { completionUnread: true, completionFailed: true }],
+    ['g-run', { running: true }],
+    ['o-run', { running: true }],
+    ['stray-run', { running: true }],
+    ['stray-arch', { completionUnread: true }],
+  ])
+  return {
+    workspaces,
+    sessions: { ids: Object.keys(byId), byId },
+    statuses,
+    archivedSessionIds: ['root-arch', 'stray-arch'],
+  }
+}
+
+test('workspacePreviewItems lists one subtree by status priority', () => {
+  const input = fixture()
+  const items = workspacePreviewItems(input, 'root', { nested: true })
+  assert.deepEqual(items.map((item) => item.sessionId), ['a-warn', 'g-run', 'a-run', 'a-dup', 'g-error', 'root-done'])
+  assert.deepEqual(items.map((item) => item.state), ['warning', 'ongoing', 'ongoing', 'ongoing', 'error', 'done'])
+  assert.deepEqual(
+    items.map((item) => [item.title, item.workspaceTitle]),
+    [
+      ['API waiting', 'api'],
+      ['V2 running', 'v2'],
+      ['API running', 'api'],
+      ['API duplicate', 'api'],
+      ['V2 failed', 'v2'],
+      ['Root unread', 'repo'],
+    ],
+  )
+  assert.deepEqual(workspacePreviewItems(input, 'api', { nested: true }).map((item) => item.sessionId), ['a-warn', 'g-run', 'a-run', 'a-dup', 'g-error'])
+  // Flat Workspace grouping previews only the Workspace's own Sessions.
+  assert.deepEqual(workspacePreviewItems(input, 'root', { nested: false }).map((item) => item.sessionId), ['root-done'])
+  assert.deepEqual(workspacePreviewItems(input, 'other', { nested: true }).map((item) => item.sessionId), ['o-run'])
+  assert.deepEqual(workspacePreviewItems(input, 'missing', { nested: true }), [])
+  // Archived, subagent, blank and idle Sessions never enter the preview.
+  assert.equal(workspacePreviewItems(input, 'web', { nested: true }).length, 0)
+})
+
+test('workspacePreviewItems falls back from title to displayTitle to id', () => {
+  const input = {
+    workspaces: [{ workspaceId: 'api', path: 'C:\\work\\repo\\api', sessionIds: ['fallback', 'bare'] }],
+    sessions: {
+      ids: ['fallback', 'bare'],
+      byId: {
+        fallback: summary({ title: '  ', displayTitle: 'api-fallback' }),
+        bare: summary({ displayTitle: '' }),
+      },
+    },
+    statuses: new Map([['fallback', { running: true }], ['bare', { running: true }]]),
+    archivedSessionIds: [],
+  }
+  const items = workspacePreviewItems(input, 'api', { nested: false })
+  assert.deepEqual(items.map((item) => item.title), ['api-fallback', 'bare'])
+  assert.equal(items[0].workspaceTitle, 'C:\\work\\repo\\api')
+})
+
+test('workspacePreviewStyles defines the floating card, marks and reduced motion', () => {
+  const css = workspacePreviewStyles()
+  assert.ok(css.includes(`[${PREVIEW_ATTR}]`))
+  assert.ok(css.includes('.ef-preview-open'))
+  assert.ok(css.includes(PREVIEW_OPEN_ATTR))
+  assert.ok(css.includes('hoverContent'))
+  assert.ok(css.includes('position: fixed'))
+  assert.ok(css.includes(`width: ${PREVIEW_WIDTH}px`))
+  assert.ok(css.includes('--dsw-alias-hovercard-bg'))
+  assert.ok(css.includes('--everforest-wt-island-warning'))
+  assert.ok(css.includes('--dsw-alias-state-success-primary'))
+  assert.ok(css.includes(PREVIEW_SPIN))
+  assert.ok(css.includes('prefers-reduced-motion: reduce'))
+})
+
+function createPreviewDom ({ groupBy = 'workspace-tree', expanded = false } = {}) {
+  const dom = createFakeDom()
+  const { document, window } = dom
+  document.documentElement.lang = 'zh-CN'
+  const tree = document.createElement('div')
+  document.body.appendChild(tree)
+  const rootRow = dom.appendWorkspaceRow(tree, { workspaceId: 'root', expanded })
+  const island = document.createElement('span')
+  island.setAttribute(WORKSPACE_METRICS_ATTR, 'warning:1')
+  island.rect = { left: 200, top: 100, right: 240, bottom: 120, width: 40, height: 20 }
+  rootRow.appendChild(island)
+  const state = { rowClicks: 0, opened: [] }
+  rootRow.addEventListener('click', () => {
+    state.rowClicks += 1
+    rootRow.setAttribute('aria-expanded', 'true')
+  })
+  const controller = installWorkspacePreview({
+    document,
+    window,
+    storage: fakeStorage(groupBy),
+    openSession: (sessionId) => { state.opened.push(sessionId); return true },
+  })
+  controller.update(fixture())
+  const popover = document.body.children.find((child) => child.getAttribute(PREVIEW_ATTR) !== null)
+  return { dom, document, window, rootRow, island, popover, controller, state }
+}
+
+test('hovering or clicking the tray opens the preview and navigates to a Session', () => {
+  const { dom, document, window, rootRow, island, popover, controller, state } = createPreviewDom()
+  assert.ok(popover, 'the preview card must be appended to <body>')
+  assert.equal(document.documentElement.getAttribute(WORKSPACE_PREVIEW_ATTR), 'on')
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  assert.equal(popover.getAttribute('aria-hidden'), 'true')
+
+  const over = dom.makeEvent('pointerover', { relatedTarget: document.body })
+  island.dispatchEvent(over)
+  assert.equal(over._stopped, true, 'the tray hover stays out of DSH row handlers')
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  assert.equal(popover.getAttribute('aria-hidden'), null)
+  assert.equal(document.documentElement.getAttribute(PREVIEW_OPEN_ATTR), 'on')
+  island.click()
+  assert.equal(state.rowClicks, 0, 'clicking the tray opens the preview, not the row toggle')
+  assert.equal(rootRow.getAttribute('aria-expanded'), 'false')
+
+  // Position: to the right of the tray, top-aligned, with a viewport margin.
+  assert.equal(popover.style.left, `${240 + PREVIEW_GAP}px`)
+  assert.equal(popover.style.top, `${100 - 6}px`)
+  // A tray near the right edge flips the card to its left.
+  island.rect = { left: 1160, top: 700, right: 1200, bottom: 720, width: 40, height: 20 }
+  const again = dom.makeEvent('pointerover', { relatedTarget: rootRow })
+  island.dispatchEvent(again)
+  assert.equal(popover.style.left, `${1160 - PREVIEW_WIDTH - PREVIEW_GAP}px`)
+  assert.equal(popover.style.top, `${800 - 120 - PREVIEW_GAP}px`)
+
+  const header = popover.children[0]
+  assert.equal(header.children[0].textContent, 'repo')
+  assert.equal(header.children[1].textContent, '6 个会话')
+  const items = popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`)
+  assert.deepEqual(items.map((item) => item.getAttribute(PREVIEW_ITEM_ATTR)), ['a-warn', 'g-run', 'a-run', 'a-dup', 'g-error', 'root-done'])
+  assert.equal(items[0].children[1].children[0].textContent, 'API waiting')
+  assert.equal(items[0].children[1].children[1].textContent, 'api · 待确认')
+  assert.ok(items[0].children[0].className.includes('ef-preview-mark-warning'))
+  assert.ok(items[1].children[0].className.includes('ef-preview-mark-ongoing'))
+  assert.equal(items[0].children[2].textContent, '跳转 →')
+
+  // Choosing a Session closes the card and opens it through uiWorkspace; its
+  // folded Workspace chain is expanded on the following animation frame.
+  items[0].click()
+  assert.deepEqual(state.opened, ['a-warn'])
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  assert.equal(document.documentElement.getAttribute(PREVIEW_OPEN_ATTR), null)
+  dom.flushFrames(8)
+  assert.equal(state.rowClicks, 1, 'the revealer expands the folded Workspace row')
+  controller.dispose()
+})
+
+test('the preview closes on pointer leave, Escape and outside click, and stays open over the card', () => {
+  const { dom, document, window, popover, island, controller } = createPreviewDom()
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  // Leaving the tray for the card keeps it open.
+  island.dispatchEvent(dom.makeEvent('pointerout', { relatedTarget: popover }))
+  assert.equal(dom.flushTimers(), 0)
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  // Leaving the card for the page schedules the grace close.
+  popover.dispatchEvent(dom.makeEvent('pointerout', { relatedTarget: document.body }))
+  assert.equal(dom.flushTimers(), 1)
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  assert.equal(PREVIEW_CLOSE_DELAY > 0, true)
+
+  // Escape closes.
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  window.dispatchEvent(dom.makeEvent('keydown', { key: 'Escape' }))
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+
+  // An outside click closes; a click on another element still reaches it.
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  const outside = document.createElement('button')
+  document.body.appendChild(outside)
+  let clicked = 0
+  outside.addEventListener('click', () => { clicked += 1 })
+  outside.click()
+  assert.equal(clicked, 1)
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  controller.dispose()
+})
+
+test('the preview closes when its statuses disappear and flat mode lists own Sessions only', () => {
+  const flat = createPreviewDom({ groupBy: 'workspace' })
+  flat.island.dispatchEvent(flat.dom.makeEvent('pointerover', { relatedTarget: flat.document.body }))
+  const flatItems = flat.popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`)
+  assert.deepEqual(flatItems.map((item) => item.getAttribute(PREVIEW_ITEM_ATTR)), ['root-done'])
+  flat.controller.dispose()
+
+  const dom = createPreviewDom()
+  dom.island.dispatchEvent(dom.dom.makeEvent('pointerover', { relatedTarget: dom.document.body }))
+  assert.equal(dom.popover.classList.contains('ef-preview-open'), true)
+  dom.controller.update({ ...fixture(), statuses: new Map() })
+  assert.equal(dom.popover.classList.contains('ef-preview-open'), false)
+  // With nothing to preview a new hover never opens an empty card.
+  dom.island.dispatchEvent(dom.dom.makeEvent('pointerover', { relatedTarget: dom.document.body }))
+  assert.equal(dom.popover.classList.contains('ef-preview-open'), false)
+  dom.controller.dispose()
+})
+
+test('disposing the preview removes its card, marker and listeners', () => {
+  const { dom, document, popover, island, controller } = createPreviewDom()
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  controller.dispose()
+  assert.equal(document.documentElement.getAttribute(WORKSPACE_PREVIEW_ATTR), null)
+  assert.equal(document.documentElement.getAttribute(PREVIEW_OPEN_ATTR), null)
+  assert.equal(document.body.children.includes(popover), false)
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+})

@@ -7,10 +7,11 @@
  * English is the key-set source of truth: `EN` and `ZH` must always expose the
  * same keys (checked by `tests/settings-page.test.mjs`).
  *
- * The 18 keys cover the Appearance control, the two strength groups, the
- * current-choice row and the restore-defaults action. Color mode has no copy:
- * it ships as a default feature with no switch since 2026-10-24 (the five
- * `colorMode.*` keys of 0.4.x were removed with the control).
+ * The dictionaries cover the Appearance control, the two strength groups, the
+ * current-choice row, the restore-defaults action and the feature switches
+ * (one label per `FEATURE_KEYS` entry). Color mode has no copy: it ships as a
+ * default feature with no switch since 2026-10-24 (the five `colorMode.*` keys
+ * of 0.4.x were removed with the control).
  *
  * Placeholders use the DSH locale syntax `{name}`; the Settings page expands
  * them itself so a fallback translator that only returns plain strings still
@@ -47,6 +48,8 @@ export const EN = {
   'features.title': 'Features',
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.statusTriage': 'Status jump bar',
+  'feature.islandPreview': 'Folded workspace preview',
   'feature.tableTools': 'Table enhancements',
   'feature.codeColoring': 'Code coloring',
 
@@ -81,6 +84,8 @@ export const ZH = {
   'features.title': '功能',
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.statusTriage': '全局状态跳转条',
+  'feature.islandPreview': '折叠胶囊悬停预览',
   'feature.tableTools': '表格样式优化',
   'feature.codeColoring': '代码着色',
 

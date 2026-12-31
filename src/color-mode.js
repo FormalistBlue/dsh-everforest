@@ -295,10 +295,19 @@ const ROW_WARN_HOVER_TARGET = 4.1
 const ROW_DONE_SEPARATION = 4.5
 
 /**
- * Where the light·soft "finished" row tint starts on the white → `fg.blue` line
- * before the ink gate backs it off (see `doneRowTint`).
+ * Where the light·soft "finished" row tint starts on the white → hue line before
+ * the ink gate backs it off (see `doneRowTint`).
  */
-const ROW_DONE_TINT_START = 0.3
+const ROW_DONE_TINT_START = 0.4
+
+/**
+ * How far the light·soft finished-row hue is pulled from the muted blue toward
+ * `fg.grey1`: 90% leaves a neutral grey paper with only a trace of the blue.
+ * The first pass used `headerBlue` directly (`#d9e6ea`) and even 60% grey
+ * (`#dce4e3`) still read as a blue highlight band on the cream sidebar
+ * (2026-12-31 follow-ups); the status dot keeps the blue cue.
+ */
+const SOFT_DONE_ROW_GREY_MIX = 0.9
 
 /**
  * Text gate for the light·soft "finished" row, per state.
@@ -307,17 +316,17 @@ const ROW_DONE_TINT_START = 0.3
  * tint (`#dcecf5`, 4.62:1) still read as "a bit bright" against the cream sidebar
  * (2026-11-15 follow-up), and at 4.5:1 the white → `fg.blue` line has only
  * 0.12 of contrast left to spend — i.e. no visible depth at all. The pair is
- * therefore deepened to 4.35 / 4.25:1: still ~1.5 above the 3:1 decorative floor,
- * the documented ceiling of this scheme (the same trade-off as its diff rows at
+ * therefore deepened to 4.3 / 4.2:1: still above the 3:1 decorative floor, the
+ * documented ceiling of this scheme (the same trade-off as its diff rows at
  * 4.1:1, design §35). Every other variant keeps the 4.5:1 gate.
  */
-const ROW_DONE_TINT_TARGET = 4.35
+const ROW_DONE_TINT_TARGET = 4.3
 
 /**
- * One further step for `rowDoneHover`, so the resting row keeps the same
- * 0.10 contrast interval the other variants use (light·hard is 4.58 / 4.52).
+ * One further step for `rowDoneHover`, so the resting row keeps a visible hover
+ * interval while still clearing the variant's 4.2 floor.
  */
-const ROW_DONE_HOVER_TARGET = 4.25
+const ROW_DONE_HOVER_TARGET = 4.2
 
 /**
  * Text gates of the light·soft "running" row (`rowOngoing` / `rowOngoingHover`).
@@ -564,6 +573,12 @@ function buildColorModeRoles () {
     }
     const palette = resolvePalette(state)[scheme]
     const fg = palette.fg
+    // The blue accent: light·soft replaces the bright palette blue with its
+    // muted header blue across the status, heading and link roles (2026-12-31).
+    const blueAccent = scheme === 'light' && strength === 'soft' ? fg.headerBlue : fg.blue
+    // The finished-row fill pulls that blue further toward the scheme grey so
+    // light·soft gets a grey-teal paper band instead of a bright blue highlight.
+    const softDoneHue = mix(blueAccent, fg.grey1, SOFT_DONE_ROW_GREY_MIX)
     const ink = fg.fg
     const bg = pick('--dsw-alias-bg-base')
     const sidebar = pick('--dsw-specific-sidebar-fill')
@@ -599,7 +614,6 @@ function buildColorModeRoles () {
     const tableHandle = fg.headerAqua
     // Status dots sit on both the canvas and the sidebar.
     const dotWarn = guardTo(fg.orange, [bg, sidebar], DOT_CONTRAST, ink)
-    const dotDone = guardTo(fg.blue, [bg, sidebar], DOT_CONTRAST, ink)
     const dotError = guardTo(fg.red, [bg, sidebar], DOT_CONTRAST, ink)
     /**
      * Session-row fill from the palette's `bg_yellow` / `bg_blue` / `bg_green` / `bg_red`. The light
@@ -647,7 +661,7 @@ function buildColorModeRoles () {
       }
       if (state === 'done' && scheme === 'light' && strength === 'soft') {
         return doneRowTint(
-          fg.blue,
+          softDoneHue,
           labelPrimary,
           hovered ? ROW_DONE_HOVER_TARGET : ROW_DONE_TINT_TARGET
         )
@@ -678,22 +692,32 @@ function buildColorModeRoles () {
       const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
       return readableRowFill(hoverFill, palette.ramp.bg0, labelPrimary)
     }
+    const doneFill = rowFill('done')
+    const doneHoverFill = rowFill('doneHover')
+    // light·soft's done row is tinted, so the done dot also sits on that band
+    // (and on its hover step); guard it against all four surfaces there.
+    const dotDone = guardTo(
+      blueAccent,
+      scheme === 'light' && strength === 'soft' ? [bg, sidebar, doneFill, doneHoverFill] : [bg, sidebar],
+      DOT_CONTRAST,
+      ink
+    )
     roles[variant] = Object.freeze({
       // Headings: Enchanted's red → orange → yellow → green → blue → purple.
       h1: guardTo(fg.red, [bg], DECORATION_CONTRAST, ink),
       h2: guardTo(fg.orange, [bg], DECORATION_CONTRAST, ink),
       h3: guardTo(fg.yellow, [bg], DECORATION_CONTRAST, ink),
       h4: guardTo(fg.green, [bg], DECORATION_CONTRAST, ink),
-      h5: guardTo(fg.blue, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
+      h5: guardTo(blueAccent, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       h6: guardTo(fg.purple, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       // Inline text styles.
       emphasis: guardTo(fg.purple, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
-      inlineCode: guardTo(fg.blue, [inlineCodeSurface], ACCENT_TEXT_CONTRAST, ink),
+      inlineCode: guardTo(blueAccent, [inlineCodeSurface], ACCENT_TEXT_CONTRAST, ink),
       linkInternal: guardTo(fg.headerAqua, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       // DSH 0.4.1 dropped the link token from prose links (they inherit the text
       // colour with an underline). Keep the theme link blue for external anchors,
       // guarded like the other accent text on every markdown surface.
-      linkExternal: guardTo(fg.blue, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
+      linkExternal: guardTo(blueAccent, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       faint: labelTertiary,
       // Decorations.
       marker,
@@ -711,8 +735,8 @@ function buildColorModeRoles () {
       quoteBg,
       rowWarn: rowFill('warn'),
       rowWarnHover: rowFill('warnHover'),
-      rowDone: rowFill('done'),
-      rowDoneHover: rowFill('doneHover'),
+      rowDone: doneFill,
+      rowDoneHover: doneHoverFill,
       rowOngoing: rowFill('ongoing'),
       rowOngoingHover: rowFill('ongoingHover'),
       rowError: rowFill('error'),

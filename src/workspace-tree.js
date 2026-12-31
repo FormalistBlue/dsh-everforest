@@ -133,6 +133,13 @@ export const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
 /** One state item inside the island; its value is the state key. */
 export const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
 
+/**
+ * `<html>` marker set while the folded-workspace hover preview (A2) is
+ * mounted.  The tray is pointer-transparent by default so a click falls through
+ * to the row; while the preview is on the tray becomes the hover/click target.
+ */
+export const WORKSPACE_PREVIEW_ATTR = 'data-everforest-island-preview'
+
 /** Pseudo-element spinner keyframes for a folded running Workspace row. */
 export const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
@@ -154,7 +161,7 @@ export const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
  * arrives, and the counts should still be announced in the UI language.
  */
 const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '报错', done: '已完成未读', separator: '，' }),
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读', separator: '，' }),
   en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread', separator: ', ' }),
 })
 
@@ -323,7 +330,7 @@ export function sessionPrimaryState (status) {
  * @param {Record<string, object>} summaries - `sessions.byId` summaries.
  * @returns {string | undefined}
  */
-function currentRowSessionId (summaries) {
+export function currentRowSessionId (summaries) {
   let session
   let sessionId
   for (const [id, row] of Object.entries(summaries)) {
@@ -403,7 +410,7 @@ export function currentWorkspacePath (input = {}, options = {}) {
  * @param {ReadonlySet<string>} archived
  * @returns {boolean}
  */
-function listedSession (sessionId, summaries, archived) {
+export function listedSession (sessionId, summaries, archived) {
   const summary = summaries[sessionId]
   if (summary === null || summary === undefined || typeof summary !== 'object') return false
   if (summary.blank === true) return false
@@ -547,6 +554,150 @@ function summarize (counts) {
     total: counts.warning + counts.ongoing + counts.error + counts.done,
     primary,
   })
+}
+
+/**
+ * The sidebar order of listed Sessions: `tree` walks the nested Workspace
+ * Tree (descendant Workspaces before the group's own Sessions, matching
+ * ui-workspace's render order), `flat` walks the flat Workspace sections, and
+ * `null` (the single list / unknown) keeps the Session list's own order.
+ * Archived, subagent, side and blank Sessions are omitted; Sessions that
+ * belong to no Workspace trail after the Workspace groups (the sidebar's
+ * Ungrouped bucket).
+ *
+ * @param {object} [input]
+ * @param {ReadonlyArray<{ workspaceId: string, path?: string, sessionIds?: readonly string[] }>} [input.workspaces]
+ * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
+ * @param {readonly string[]} [input.archivedSessionIds]
+ * @param {'tree' | 'flat' | null} [mode]
+ * @returns {string[]}
+ */
+export function orderedListedSessionIds (input = {}, mode = 'tree') {
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
+  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const ordered = []
+  const seenSessions = new Set()
+  const push = (sessionId) => {
+    if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) return
+    seenSessions.add(sessionId)
+    if (listedSession(sessionId, summaries, archived)) ordered.push(sessionId)
+  }
+  if (mode === 'tree') {
+    const nodes = workspaces.filter((workspace) =>
+      workspace !== null && workspace !== undefined && typeof workspace === 'object' && typeof workspace.workspaceId === 'string'
+    )
+    const byId = new Map(nodes.map((workspace) => [workspace.workspaceId, workspace]))
+    const parents = parentWorkspaceMap(nodes)
+    const children = new Map()
+    const roots = []
+    for (const workspace of nodes) {
+      const parent = parents.get(workspace.workspaceId)
+      if (parent !== undefined && parent !== workspace.workspaceId && byId.has(parent)) {
+        const list = children.get(parent)
+        if (list === undefined) children.set(parent, [workspace.workspaceId])
+        else list.push(workspace.workspaceId)
+      } else {
+        roots.push(workspace)
+      }
+    }
+    const visited = new Set()
+    const visit = (workspace) => {
+      if (workspace === undefined || visited.has(workspace.workspaceId)) return
+      visited.add(workspace.workspaceId)
+      for (const childId of children.get(workspace.workspaceId) ?? []) visit(byId.get(childId))
+      const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+      for (const sessionId of members) push(sessionId)
+    }
+    for (const root of roots) visit(root)
+  } else if (mode === 'flat') {
+    for (const workspace of workspaces) {
+      if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+      const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+      for (const sessionId of members) push(sessionId)
+    }
+  }
+  for (const sessionId of sessionIds) push(sessionId)
+  return ordered
+}
+
+/**
+ * The status-bearing, listed Sessions of one Workspace subtree, in the order
+ * the folded-workspace hover preview lists them: highest-priority state first
+ * (warning > ongoing > error > done), otherwise the sidebar order.  With
+ * `nested: true` the subtree follows canonical path containment (Workspace
+ * Tree); with `nested: false` only the Workspace's own Sessions are returned
+ * (flat Workspace grouping).
+ *
+ * @param {object} [input]
+ * @param {ReadonlyArray<{ workspaceId: string, path?: string, title?: string, sessionIds?: readonly string[] }>} [input.workspaces]
+ * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
+ * @param {Map<string, object> | ReadonlyMap<string, object> | null} [input.statuses]
+ * @param {readonly string[]} [input.archivedSessionIds]
+ * @param {string} workspaceId
+ * @param {{ nested?: boolean }} [options]
+ * @returns {Array<{ sessionId: string, title: string, state: 'warning' | 'ongoing' | 'error' | 'done', workspaceId: string, workspaceTitle: string }>}
+ */
+export function workspacePreviewItems (input = {}, workspaceId, options = {}) {
+  if (typeof workspaceId !== 'string' || workspaceId === '') return []
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
+  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const nested = !(options !== null && options !== undefined && options.nested === false)
+  const nodes = workspaces.filter((workspace) =>
+    workspace !== null && workspace !== undefined && typeof workspace === 'object' && typeof workspace.workspaceId === 'string'
+  )
+  const byId = new Map(nodes.map((workspace) => [workspace.workspaceId, workspace]))
+  if (!byId.has(workspaceId)) return []
+  const order = []
+  const seenWorkspaces = new Set()
+  const children = new Map()
+  if (nested) {
+    const parents = parentWorkspaceMap(nodes)
+    for (const workspace of nodes) {
+      const parent = parents.get(workspace.workspaceId)
+      if (parent === undefined || parent === workspace.workspaceId || !byId.has(parent)) continue
+      const list = children.get(parent)
+      if (list === undefined) children.set(parent, [workspace.workspaceId])
+      else list.push(workspace.workspaceId)
+    }
+  }
+  const visit = (id) => {
+    if (seenWorkspaces.has(id)) return
+    seenWorkspaces.add(id)
+    if (nested) {
+      for (const childId of children.get(id) ?? []) visit(childId)
+    }
+    order.push(id)
+  }
+  visit(workspaceId)
+  const items = []
+  const seenSessions = new Set()
+  const stateOrder = ['warning', 'ongoing', 'error', 'done']
+  for (const id of order) {
+    const workspace = byId.get(id)
+    const title = typeof workspace.title === 'string' && workspace.title.trim() !== ''
+      ? workspace.title
+      : (typeof workspace.path === 'string' && workspace.path !== '' ? workspace.path : id)
+    const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+    for (const sessionId of members) {
+      if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) continue
+      seenSessions.add(sessionId)
+      if (!listedSession(sessionId, summaries, archived)) continue
+      const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
+      if (state === null) continue
+      const summary = summaries[sessionId]
+      const sessionTitle = typeof summary.title === 'string' && summary.title.trim() !== ''
+        ? summary.title.trim()
+        : (typeof summary.displayTitle === 'string' && summary.displayTitle !== '' ? summary.displayTitle : sessionId)
+      items.push({ sessionId, title: sessionTitle, state, workspaceId: id, workspaceTitle: title })
+    }
+  }
+  return items.sort((left, right) => stateOrder.indexOf(left.state) - stateOrder.indexOf(right.state))
 }
 
 /**
@@ -917,6 +1068,18 @@ export function workspaceTreeStyles () {
     ['line-height', '1'],
     ['font-variant-numeric', 'tabular-nums'],
     ['white-space', 'nowrap'],
+  ]))
+  // A2: while the folded-workspace hover preview is mounted the tray becomes
+  // the hover/click target.  The extra html marker keeps the default
+  // pointer-transparent behaviour (a click falls through to the row) for hosts
+  // where the preview switch is off or its controller never mounted.
+  const previewTraySelectors = [
+    collapsedBases[0].replace(`html[${WORKSPACE_TREE_ATTR}="on"]`, `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+    collapsedBases[1].replace(`html[${WORKSPACE_FLAT_ATTR}="on"]`, `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+  ].map((base) => `${base}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
+  rules.push(cssRule(previewTraySelectors, [
+    ['pointer-events', 'auto'],
+    ['cursor', 'pointer'],
   ]))
   rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}]`), [
     ['display', 'inline-flex'],
@@ -1357,6 +1520,13 @@ export function installWorkspaceTreeStatus (options = {}) {
   const apply = () => {
     markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled })
     markWorkspaceCurrentRows(doc, currentPath)
+    if (typeof options.afterApply === 'function') {
+      try {
+        options.afterApply()
+      } catch {
+        // A sibling feature must not break the workspace status annotation.
+      }
+    }
   }
   const refresh = () => {
     if (disposed) return

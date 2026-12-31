@@ -63,6 +63,8 @@ function createMockStore(options = {}) {
       light: options.light ?? 'hard',
       dark: options.dark ?? 'soft',
       workspaceStatusTray: options.workspaceStatusTray ?? true,
+      statusTriage: options.statusTriage ?? true,
+      islandPreview: options.islandPreview ?? true,
       tableTools: options.tableTools ?? true,
       codeColoring: options.codeColoring ?? true,
     },
@@ -93,6 +95,8 @@ function createMockStore(options = {}) {
           light: 'hard',
           dark: 'soft',
           workspaceStatusTray: true,
+          statusTriage: true,
+          islandPreview: true,
           tableTools: true,
           codeColoring: true,
         },
@@ -340,6 +344,8 @@ test('locale dictionaries are complete and mirrored', () => {
     'features.title',
     'features.label',
     'feature.workspaceStatusTray',
+    'feature.statusTriage',
+    'feature.islandPreview',
     'feature.tableTools',
     'feature.codeColoring',
     'aria.card',
@@ -350,10 +356,11 @@ test('locale dictionaries are complete and mirrored', () => {
     assert.ok(zhKeys.includes(key), `ZH is missing key ${key}`)
   }
   // The 0.4.x color-mode control is gone, so its five keys are gone too. The
-  // three feature switches added on 2026-12-31 add five keys (group title,
-  // group aria-label and one label per switch): exactly 23 keys.
+  // workspace status tray / table / code switches added on 2026-12-31 add five
+  // keys, and the status jump bar / folded workspace preview switches add two
+  // more: exactly 25 keys.
   assert.equal(enKeys.length, required.length)
-  assert.equal(enKeys.length, 23)
+  assert.equal(enKeys.length, 25)
 
   for (const dictionary of [EN, ZH]) {
     for (const [key, value] of Object.entries(dictionary)) {
@@ -673,14 +680,14 @@ test('the embedded settings page omits its own heading for the plugin detail pag
 test('color mode has no control on the page any more (shipped default since 2026-10-24)', () => {
   const { tree } = renderPage()
   // No section, heading, chip preview or copy for the mode. The only switches
-  // on the page are the three feature toggles of 2026-12-31.
+  // on the page are the five feature toggles.
   assert.equal(findOne(tree, byClass('everforest-color-mode')), undefined)
   assert.equal(findOne(tree, byClass('everforest-color-mode-swatch')), undefined)
   const switches = findAll(tree, (node) => node.props && node.props.role === 'switch')
-  assert.equal(switches.length, 3, 'only the three feature switches use role=switch')
+  assert.equal(switches.length, 5, 'only the five feature switches use role=switch')
   assert.deepEqual(
     switches.map((node) => node.props['data-feature']),
-    ['workspaceStatusTray', 'tableTools', 'codeColoring'],
+    ['workspaceStatusTray', 'statusTriage', 'islandPreview', 'tableTools', 'codeColoring'],
   )
   const text = textContent(tree)
   assert.doesNotMatch(text, /color mode/i)
@@ -704,7 +711,7 @@ test('color mode has no control on the page any more (shipped default since 2026
     // The feature switches render from their shipped defaults; the retired
     // colorMode value never reaches the page.
     const legacySwitches = findAll(legacy, (node) => node.props && node.props.role === 'switch')
-    assert.equal(legacySwitches.length, 3)
+    assert.equal(legacySwitches.length, 5)
     for (const node of legacySwitches) assert.equal(node.props['aria-checked'], 'true')
     assert.doesNotMatch(textContent(legacy), /color mode|色彩模式/i)
   }
@@ -714,10 +721,10 @@ test('feature switches render as role=switch buttons and call store.setFeature',
   const store = createMockStore()
   const { tree } = renderPage({ store })
   const switches = findAll(tree, (node) => node.props && node.props.role === 'switch')
-  assert.equal(switches.length, 3)
+  assert.equal(switches.length, 5)
   assert.deepEqual(
     switches.map((node) => node.props['data-feature']),
-    ['workspaceStatusTray', 'tableTools', 'codeColoring'],
+    ['workspaceStatusTray', 'statusTriage', 'islandPreview', 'tableTools', 'codeColoring'],
   )
   for (const node of switches) {
     assert.equal(node.type, 'button')
@@ -728,18 +735,18 @@ test('feature switches render as role=switch buttons and call store.setFeature',
     assert.equal(typeof node.props.onClick, 'function')
     assert.ok(node.props['aria-labelledby'].length > 0)
   }
-  assert.deepEqual(switches.map(textContent), ['Workspace status pills', 'Table enhancements', 'Code coloring'])
+  assert.deepEqual(switches.map(textContent), ['Workspace status pills', 'Status jump bar', 'Folded workspace preview', 'Table enhancements', 'Code coloring'])
 
-  switches[1].props.onClick() // table enhancements off
+  switches[3].props.onClick() // table enhancements off
   assert.deepEqual(store.calls.feature, [['tableTools', false]])
   const { tree: updated } = renderPage({ store })
   const after = findAll(updated, (node) => node.props && node.props.role === 'switch')
-  assert.deepEqual(after.map((node) => node.props['aria-checked']), ['true', 'false', 'true'])
+  assert.deepEqual(after.map((node) => node.props['aria-checked']), ['true', 'true', 'true', 'false', 'true'])
 
   // A store whose snapshot already carries a switch off renders it unchecked.
   const off = renderPage({ store: createMockStore({ codeColoring: false }) }).tree
   const offSwitches = findAll(off, (node) => node.props && node.props.role === 'switch')
-  assert.deepEqual(offSwitches.map((node) => node.props['aria-checked']), ['true', 'true', 'false'])
+  assert.deepEqual(offSwitches.map((node) => node.props['aria-checked']), ['true', 'true', 'true', 'true', 'false'])
 
   // Hostile / missing feature values fall back to the shipped defaults (on).
   const hostileStore = {
@@ -751,7 +758,7 @@ test('feature switches render as role=switch buttons and call store.setFeature',
   const hostile = renderPage({ store: hostileStore }).tree
   assert.deepEqual(
     findAll(hostile, (node) => node.props && node.props.role === 'switch').map((node) => node.props['aria-checked']),
-    ['true', 'true', 'true'],
+    ['true', 'true', 'true', 'true', 'true'],
   )
 })
 test('clicking a card calls store.select with its scheme and strength', () => {
@@ -791,6 +798,8 @@ test('restore-defaults button calls store.reset and shows the default pairing', 
     light: 'hard',
     dark: 'soft',
     workspaceStatusTray: true,
+    statusTriage: true,
+    islandPreview: true,
     tableTools: true,
     codeColoring: true,
   })
@@ -820,7 +829,7 @@ test('Simplified Chinese renders translated copy and labels', () => {
   assert.equal(textContent(findOne(sections[2], byClass('everforest-group-title'))), '浅色')
   assert.equal(textContent(findOne(sections[3], byClass('everforest-group-title'))), '功能')
   const switches = findAll(tree, (node) => node.props && node.props.role === 'switch')
-  assert.deepEqual(switches.map(textContent), ['工作区状态胶囊', '表格样式优化', '代码着色'])
+  assert.deepEqual(switches.map(textContent), ['工作区状态胶囊', '全局状态跳转条', '折叠胶囊悬停预览', '表格样式优化', '代码着色'])
 
   const cards = findAll(tree, isCard)
   assert.equal(cards[0].props['aria-label'], '深色 Hard 配色')
@@ -843,7 +852,7 @@ test('Simplified Chinese renders translated copy and labels', () => {
 test('all interactive controls are native buttons', () => {
   const { tree } = renderPage()
   const buttons = findAll(tree, (node) => node.type === 'button')
-  assert.equal(buttons.length, 13) // six cards + three appearance options + three feature switches + reset
+  assert.equal(buttons.length, 15) // six cards + three appearance options + five feature switches + reset
   for (const button of buttons) {
     assert.equal(button.props.type, 'button')
     assert.equal(typeof button.props.onClick, 'function')
@@ -919,5 +928,5 @@ test('a missing palette module still renders the six default cards', () => {
   }
   // The feature switches still render from the shipped defaults; there is no
   // color-mode control.
-  assert.equal(findAll(tree, (node) => node.props && node.props.role === 'switch').length, 3)
+  assert.equal(findAll(tree, (node) => node.props && node.props.role === 'switch').length, 5)
 })

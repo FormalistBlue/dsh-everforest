@@ -10,12 +10,18 @@
  *    hint (`index.js` / `src/durable.js`);
  *  - the Settings page switches (`src/settings-page.js`).
  *
- * The three switches currently exposed:
+ * The five switches currently exposed:
  *
  *  - `workspaceStatusTray`: the per-state count tray on folded Workspace rows.
  *    Off hides the whole indicator — tray, fallback state dot and total — while
  *    the folded-row state fills, the current-path highlight and the running
  *    session-row paint stay (src/workspace-tree.js).
+ *  - `statusTriage`: the global status jump bar above the sidebar's Workspace
+ *    browser (A1, src/session-triage.js). Off removes the bar and its Alt+]
+ *    shortcut.
+ *  - `islandPreview`: the hover/click preview card on a folded Workspace's
+ *    count tray (A2, src/workspace-preview.js). Off leaves the tray
+ *    pointer-transparent as before.
  *  - `tableTools`: the whole Markdown table treatment — header band / zebra /
  *    row hover fills, the table frame and column hairlines, header type step,
  *    the 10px scrollbar track with its hover animation, and the draggable
@@ -33,6 +39,8 @@
 /** Switches in Settings-page order, with their shipped defaults. */
 export const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
+  statusTriage: true,
+  islandPreview: true,
   tableTools: true,
   codeColoring: true,
 })

@@ -17,7 +17,7 @@
  *  - `writable` — whether the active profile accepts form edits.
  *
  * The Host state is `{ light, dark, workspaceStatusTray, tableTools,
- * codeColoring }`: the two palette strengths plus the three feature toggles of
+ * codeColoring }`: the two palette strengths plus the feature toggles of
  * `src/features.js`. Color mode ships as a default feature with no switch
  * (2026-10-24), so a 0.4.x section that still carries the retired `colorMode`
  * flag is read as the two strengths plus feature defaults — extra keys are
@@ -167,7 +167,7 @@ export function stateToFullSetOps(state) {
 
 /**
  * One atomic mutation that clears all stored overrides (both strengths and the
- * three feature toggles), restoring the inherited (shipped) state and letting
+ * feature toggles), restoring the inherited (shipped) state and letting
  * the config editor drop the row.
  * @returns {Array<{ op: 'unset', path: string[] }>}
  */

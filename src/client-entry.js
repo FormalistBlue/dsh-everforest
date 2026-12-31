@@ -53,7 +53,7 @@
  *    interaction is document-level DOM wiring, not a React component), and the
  *    scrollbar hover growth in `src/table-scrollbar.js` (Chromium never
  *    animates scrollbar pseudo-elements with CSS).
- *  - the three **feature switches** of `src/features.js` (default on):
+ *  - the five **feature switches** of `src/features.js` (default on):
  *    `workspaceStatusTray` (parameter of the always-on workspace controller:
  *    off hides the whole count indicator, including the fallback dot and total,
  *    while the folded-row fills / ink stay), `tableTools` (the table sheet +
@@ -90,6 +90,8 @@ import { workspaceLabelStyles } from './workspace-labels.js'
 import { runningTitleStyles } from './running-title.js'
 import { runningSpinnerStyles } from './running-spinner.js'
 import { installWorkspaceTreeStatus, workspaceTreeStyles } from './workspace-tree.js'
+import { installSessionTriage, sessionTriageStyles } from './session-triage.js'
+import { installWorkspacePreview, workspacePreviewStyles } from './workspace-preview.js'
 import { heroTitleStyles } from './hero-title.js'
 import { uiAccentStyles } from './ui-accents.js'
 import { pluginUpdateStyles } from './plugin-update.js'
@@ -148,7 +150,7 @@ export const inject = ['theme']
  * alone) is what keeps a fresh browser profile from flashing the default before
  * the asynchronous `configForms` snapshot arrives.
  *
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, islandPreview: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 function initialState() {
   const cached = readState()
@@ -535,21 +537,30 @@ export function apply(ctx) {
   // and writes the counts onto the matching Workspace rows. Every part is
   // optional: a host without the grouping store or the services keeps the theme
   // exactly as it was.
+  let latestSources = null
   let workspaceTreeController = null
+  let triageController = null
+  let previewController = null
+  let browserStorage = null
+  try {
+    browserStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
+  } catch {
+    browserStorage = null
+  }
   ctx.effect(() => {
     if (typeof document === 'undefined' || !document.documentElement) return undefined
-    let workspaceTreeStorage = null
-    try {
-      workspaceTreeStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
-    } catch {
-      workspaceTreeStorage = null
-    }
     try {
       workspaceTreeController = installWorkspaceTreeStatus({
         document,
         window: typeof window === 'undefined' ? undefined : window,
-        storage: workspaceTreeStorage,
+        storage: browserStorage,
         tray: state.workspaceStatusTray !== false,
+        // A1's bar is mounted into the Workspace browser root, so every sidebar
+        // (re)render that the status controller already notices also re-checks
+        // the bar and its counts.
+        afterApply: () => {
+          if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
+        },
       })
     } catch (error) {
       workspaceTreeController = null
@@ -590,18 +601,21 @@ export function apply(ctx) {
         if (!workspaceList || !sessionList || !sessionStatus) return undefined
         let sourceWarned = false
         const push = () => {
-          const controller = workspaceTreeController
-          if (controller === null) return
+          if (workspaceTreeController === null && triageController === null && previewController === null) return
           try {
             const workspaceSnapshot = workspaceList.getSnapshot()
             const sessionSnapshot = sessionList.getSnapshot()
             const statusSnapshot = sessionStatus.getSnapshot()
-            controller.update({
+            const snapshot = {
               workspaces: workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : [],
               archivedSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [],
               sessions: sessionSnapshot,
               statuses: statusSnapshot,
-            })
+            }
+            latestSources = snapshot
+            if (workspaceTreeController !== null) workspaceTreeController.update(snapshot)
+            if (triageController !== null) triageController.update(snapshot)
+            if (previewController !== null) previewController.update(snapshot)
           } catch (error) {
             if (!sourceWarned) {
               sourceWarned = true
@@ -629,7 +643,10 @@ export function apply(ctx) {
               // Already disposed with the service.
             }
           }
+          latestSources = null
           if (workspaceTreeController !== null) workspaceTreeController.clearSources()
+          if (triageController !== null) triageController.clearSources()
+          if (previewController !== null) previewController.clearSources()
         }
       })
     } catch (error) {
@@ -637,7 +654,7 @@ export function apply(ctx) {
     }
   }
 
-  // 1k. Feature switches (src/features.js). Only the three switches the
+  // 1k. Feature switches (src/features.js). Only the switches the
   // Settings page exposes are managed here; every other sheet/controller stays
   // always-on as before. Each switch owns a reversible mount: the table switch
   // mounts the table stylesheet + column resize + scrollbar controller, the
@@ -647,7 +664,91 @@ export function apply(ctx) {
   // `reconcileFeatures()` diffs
   // the current state against what is mounted, so toggling is live and a plugin
   // unload disposes everything.
+  /**
+   * Open one Session through DSH's public navigation service. A missing
+   * service returns false so the shared revealer can fall back to clicking the
+   * Session row after expanding its Workspace chain.
+   * @param {string} sessionId
+   * @returns {boolean}
+   */
+  function openSessionById(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId === '') return false
+    try {
+      const uiWorkspace = typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : undefined
+      if (uiWorkspace && typeof uiWorkspace.openSession === 'function') {
+        uiWorkspace.openSession(sessionId)
+        return true
+      }
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} could not open the selected Session; falling back to its row`, error)
+    }
+    return false
+  }
   const featureMounts = {
+    statusTriage() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/session-triage', sessionTriageStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const controller = installSessionTriage({
+          document: doc,
+          window: win,
+          storage: browserStorage,
+          openSession: openSessionById,
+        })
+        triageController = controller
+        if (latestSources !== null) controller.update(latestSources)
+        disposers.push(() => {
+          if (triageController === controller) triageController = null
+          controller.dispose()
+        })
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} status jump bar could not be installed; the sidebar keeps its current look`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+            // Already torn down with the document.
+          }
+        }
+      }
+    },
+    islandPreview() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/workspace-preview', workspacePreviewStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const controller = installWorkspacePreview({
+          document: doc,
+          window: win,
+          storage: browserStorage,
+          openSession: openSessionById,
+        })
+        previewController = controller
+        if (latestSources !== null) controller.update(latestSources)
+        disposers.push(() => {
+          if (previewController === controller) previewController = null
+          controller.dispose()
+        })
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} folded workspace preview could not be installed; the status pills keep their resting look`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+            // Already torn down with the document.
+          }
+        }
+      }
+    },
     codeColoring() {
       return installStyleSheet(PACKAGE_ID + '/code-viewer', codeViewerStyles())
     },
@@ -695,6 +796,9 @@ export function apply(ctx) {
       if (key === 'workspaceStatusTray') {
         if (workspaceTreeController !== null && typeof workspaceTreeController.setTrayEnabled === 'function') {
           workspaceTreeController.setTrayEnabled(enabled)
+        }
+        if (!enabled && previewController !== null && typeof previewController.close === 'function') {
+          previewController.close()
         }
         continue
       }

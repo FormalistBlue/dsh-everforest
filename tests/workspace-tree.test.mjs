@@ -284,7 +284,7 @@ test('aggregateWorkspaceStatuses counts only own Sessions in the flat Workspace 
 })
 
 test('workspaceStatusSummary names only the non-zero states in the UI language', () => {
-  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，报错 2，已完成未读 3')
+  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，失败 2，已完成未读 3')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 2, done: 0 }, true), '运行中 2')
   assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, error: 1, done: 2 }, false), 'Waiting 1, Failed 1, Unread 2')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 0, done: 0 }, true), '')
@@ -501,7 +501,7 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(first.getAttribute(WORKSPACE_METRICS_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(first.getAttribute('role'), 'img')
-  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，报错 1，已完成未读 1')
+  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，失败 1，已完成未读 1')
   assert.deepEqual(
     first.children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent, chip.getAttribute('aria-hidden')]),
     [['warning', '1', 'true'], ['ongoing', '3', 'true'], ['error', '1', 'true'], ['done', '1', 'true']],

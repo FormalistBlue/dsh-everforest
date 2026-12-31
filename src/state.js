@@ -22,7 +22,7 @@
  * still carrying a `colorMode` field stays valid — unknown fields are ignored
  * on read and dropped by the next write.
  *
- * Since 2026-12-31 the payload also carries the three feature toggles
+ * Since 2026-12-31 the payload also carries the feature toggles
  * (`src/features.js`: workspaceStatusTray / tableTools / codeColoring). Each is
  * validated independently and a missing key resolves to its shipped default
  * (`true`), so a pre-2026-12-31 cache without them stays valid and is not

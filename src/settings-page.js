@@ -18,7 +18,7 @@
  * strengths. Color mode has no control here: since 2026-10-24 it ships as a
  * default feature (see `src/color-mode.js`), so the 0.4.x switch, its swatches
  * and its copy are gone. Since 2026-12-31 a "功能 / Features" group holds the
- * three feature switches of `src/features.js` (workspace status tray, table
+ * feature switches of `src/features.js` (workspace status tray, table
  * enhancements, code coloring) as `role="switch"` rows. Explanatory copy is
  * deliberately absent: DSH's own Appearance row does not show any, and the
  * user's 2026-10-23 screenshot review asked to remove it here as well.
@@ -432,7 +432,7 @@ export function createSettingsComponent(dependencies) {
   /**
    * Read a legal state out of a store snapshot.
    *
-   * Strengths and the three feature toggles are normalized with the same rules
+   * Strengths and the feature toggles are normalized with the same rules
    * as the cache and Host normalizers; the retired `colorMode` flag of a 0.4.x
    * snapshot is ignored.
    * @param {object | undefined} snapshot
@@ -686,7 +686,7 @@ export function createSettingsComponent(dependencies) {
       ])
     }
 
-    /** Feature switches section: the three switches of `src/features.js`. */
+    /** Feature switches section: the switches of `src/features.js`. */
     function renderFeatures() {
       const headingId = 'everforest-features-title'
       return h('section', {

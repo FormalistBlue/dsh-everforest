@@ -127,12 +127,12 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | h2 | `#d87934` | `#d07838` | `#bc7642` | `#E69875` | `#E69875` | `#E69875` |
 | h3 | `#b18d28` | `#ac8b2c` | `#9c843a` | `#DBBC7F` | `#DBBC7F` | `#DBBC7F` |
 | h4 | `#889b0d` | `#849715` | `#7d8f25` | `#A7C080` | `#A7C080` | `#A7C080` |
-| h5 | `#3d90bd` | `#3f8db8` | `#408cb6` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
+| h5 | `#3d90bd` | `#3f8db8` | `#5a8c9a` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
 | h6 | `#c369ab` | `#bc69a7` | `#b969a5` | `#D699B6` | `#D699B6` | `#D699B6` |
 | emphasis（strong+em） | `#c369ab` | `#bc69a7` | `#b969a5` | `#D699B6` | `#D699B6` | `#D699B6` |
-| inline-code 文字 | `#3A94C5` | `#3c91c0` | `#3A94C5` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
+| inline-code 文字 | `#3A94C5` | `#3c91c0` | `#5A93A2` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
 | 内部文件链接 | `#579478` | `#589077` | `#588f77` | `#569D79` | `#5b9f7b` | `#6ea582` |
-| 外部链接 | `#3d90bd` | `#3f8db8` | `#408cb6` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
+| 外部链接 | `#3d90bd` | `#3f8db8` | `#5a8c9a` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
 | faint（删除线/已完成任务） | `#909b92` | `#909b92` | `#909b92` | `#959887` | `#959887` | `#959887` |
 | marker | `#889b0d` | `#849715` | `#7d8f25` | `#A7C080` | `#A7C080` | `#A7C080` |
 | quote | `#889b0d` | `#849715` | `#7d8f25` | `#A7C080` | `#A7C080` | `#A7C080` |
@@ -145,14 +145,14 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | quote-bg | `#f6f4dc` | `#f4efd1` | `#efe7cb` | `#313a39` | `#374041` | `#3c4748` |
 | row-warn | `#fbeac0` | `#f8e6bb` | `#f0dfb5` | `#b19a6b` | `#b39c6d` | `#b49d6f` |
 | row-warn-hover | `#f9e6b5` | `#f8e6b9` | `#efdcad` | `#b89f6e` | `#b9a170` | `#baa272` |
-| row-done | `#dcece9` | `#ddeae6` | `#d4e7f2` | `#384B55` | `#3A515D` | `#3f5764` |
-| row-done-hover | `#dceae8` | `#e0e9e2` | `#cee4f1` | `#40575e` | `#3f575f` | `#415760` |
+| row-done | `#dcece9` | `#ddeae6` | `#dee3e0` | `#384B55` | `#3A515D` | `#3f5764` |
+| row-done-hover | `#dceae8` | `#e0e9e2` | `#dce1de` | `#40575e` | `#3f575f` | `#415760` |
 | row-ongoing | `#e8ecc1` | `#e7eabf` | `#dee4b5` | `#3C4841` | `#425047` | `#48574e` |
 | row-ongoing-hover | `#e7eabf` | `#eaeac1` | `#dde3b3` | `#4a5749` | `#49574b` | `#49574f` |
 | row-error | `#ffe1d8` | `#fde2d9` | `#fdd8d7` | `#493B40` | `#544146` | `#5d484e` |
 | row-error-hover | `#fee1d7` | `#fde2d4` | `#fdd3d2` | `#62464a` | `#6b4b4f` | `#664d52` |
 | dot-warn | `#d07838` | `#c7773d` | `#b67545` | `#E69875` | `#E69875` | `#E69875` |
-| dot-done | `#3A94C5` | `#3b93c3` | `#408cb6` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
+| dot-done | `#3A94C5` | `#3b93c3` | `#5b8693` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
 | dot-error | `#F85552` | `#f05654` | `#dd5957` | `#E67E80` | `#E67E80` | `#E67E80` |
 
 对比度门槛明细（数值为实际比值，✅/❌ 按阈值判定）：
@@ -163,12 +163,12 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | h2 / bg-base | 3 | 3.03 ✅ | 3.03 ✅ | 3.02 ✅ | 5.98 ✅ | 5.41 ✅ | 4.88 ✅ | ✅ |
 | h3 / bg-base | 3 | 3.02 ✅ | 3.00 ✅ | 3.03 ✅ | 7.55 ✅ | 6.84 ✅ | 6.16 ✅ | ✅ |
 | h4 / bg-base | 3 | 3.01 ✅ | 3.03 ✅ | 3.01 ✅ | 6.88 ✅ | 6.23 ✅ | 5.62 ✅ | ✅ |
-| h5 / markdown 表面（取最弱） | 3 | 3.00 ✅ | 3.00 ✅ | 3.01 ✅ | 4.78 ✅ | 4.36 ✅ | 3.97 ✅ | ✅ |
+| h5 / markdown 表面（取最弱） | 3 | 3.00 ✅ | 3.00 ✅ | 3.00 ✅ | 4.78 ✅ | 4.36 ✅ | 3.97 ✅ | ✅ |
 | h6 / markdown 表面（取最弱） | 3 | 3.00 ✅ | 3.00 ✅ | 3.01 ✅ | 4.49 ✅ | 4.10 ✅ | 3.74 ✅ | ✅ |
 | emphasis / markdown 表面（取最弱） | 3 | 3.00 ✅ | 3.00 ✅ | 3.01 ✅ | 4.49 ✅ | 4.10 ✅ | 3.74 ✅ | ✅ |
 | link-internal / markdown 表面（取最弱） | 3 | 3.01 ✅ | 3.03 ✅ | 3.02 ✅ | 3.21 ✅ | 3.02 ✅ | 3.03 ✅ | ✅ |
-| link-external / markdown 表面（取最弱） | 3 | 3.00 ✅ | 3.00 ✅ | 3.01 ✅ | 4.78 ✅ | 4.36 ✅ | 3.97 ✅ | ✅ |
-| inline-code / inline-code 底色 | 3 | 3.03 ✅ | 3.02 ✅ | 3.09 ✅ | 7.02 ✅ | 6.42 ✅ | 5.82 ✅ | ✅ |
+| link-external / markdown 表面（取最弱） | 3 | 3.00 ✅ | 3.00 ✅ | 3.00 ✅ | 4.78 ✅ | 4.36 ✅ | 3.97 ✅ | ✅ |
+| inline-code / inline-code 底色 | 3 | 3.03 ✅ | 3.02 ✅ | 3.03 ✅ | 7.02 ✅ | 6.42 ✅ | 5.82 ✅ | ✅ |
 | marker / bg-base | 3 | 3.01 ✅ | 3.03 ✅ | 3.01 ✅ | 6.88 ✅ | 6.23 ✅ | 5.62 ✅ | ✅ |
 | quote / bg-base | 3 | 3.01 ✅ | 3.03 ✅ | 3.01 ✅ | 6.88 ✅ | 6.23 ✅ | 5.62 ✅ | ✅ |
 | hr / bg-base | 3 | 3.01 ✅ | 3.03 ✅ | 3.01 ✅ | 6.88 ✅ | 6.23 ✅ | 5.62 ✅ | ✅ |
@@ -179,16 +179,16 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | quote-bg / label-primary | 4.5 | 5.03 ✅ | 4.82 ✅ | 4.51 ✅ | 6.92 ✅ | 6.30 ✅ | 5.68 ✅ | ✅ |
 | row-warn / 行文字色（light label-primary，dark inverted；light·soft 4.1） | 4.5 / 4.1 | 4.69 ✅ | 4.53 ✅ | 4.24 ✅ | 5.82 ✅ | 5.47 ✅ | 5.04 ✅ | ✅ |
 | row-warn-hover / 行文字色（light label-primary，dark inverted；light·soft 4.1） | 4.5 / 4.1 | 4.53 ✅ | 4.52 ✅ | 4.13 ✅ | 6.21 ✅ | 5.82 ✅ | 5.36 ✅ | ✅ |
-| row-done / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.58 ✅ | 4.52 ✅ | 4.39 ✅ | 5.39 ✅ | 4.94 ✅ | 4.51 ✅ | ✅ |
-| row-done-hover / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.52 ✅ | 4.50 ✅ | 4.25 ✅ | 4.53 ✅ | 4.54 ✅ | 4.51 ✅ | ✅ |
+| row-done / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.58 ✅ | 4.52 ✅ | 4.30 ✅ | 5.39 ✅ | 4.94 ✅ | 4.51 ✅ | ✅ |
+| row-done-hover / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.52 ✅ | 4.50 ✅ | 4.22 ✅ | 4.53 ✅ | 4.54 ✅ | 4.51 ✅ | ✅ |
 | row-ongoing / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.57 ✅ | 4.50 ✅ | 4.22 ✅ | 5.66 ✅ | 5.03 ✅ | 4.52 ✅ | ✅ |
 | row-ongoing-hover / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.50 ✅ | 4.53 ✅ | 4.18 ✅ | 4.52 ✅ | 4.52 ✅ | 4.50 ✅ | ✅ |
 | row-error / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.53 ✅ | 4.54 ✅ | 4.25 ✅ | 6.27 ✅ | 5.59 ✅ | 4.97 ✅ | ✅ |
 | row-error-hover / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.51 ✅ | 4.52 ✅ | 4.10 ✅ | 4.98 ✅ | 4.53 ✅ | 4.52 ✅ | ✅ |
 | dot-warn / bg-base | 3 | 3.16 ✅ | 3.17 ✅ | 3.12 ✅ | 5.98 ✅ | 5.41 ✅ | 4.88 ✅ | ✅ |
 | dot-warn / sidebar-fill | 3 | 3.01 ✅ | 3.02 ✅ | 3.02 ✅ | 5.36 ✅ | 4.83 ✅ | 4.34 ✅ | ✅ |
-| dot-done / bg-base | 3 | 3.26 ✅ | 3.17 ✅ | 3.10 ✅ | 6.34 ✅ | 5.74 ✅ | 5.17 ✅ | ✅ |
-| dot-done / sidebar-fill | 3 | 3.11 ✅ | 3.01 ✅ | 3.00 ✅ | 5.68 ✅ | 5.12 ✅ | 4.60 ✅ | ✅ |
+| dot-done / bg-base | 3 | 3.26 ✅ | 3.17 ✅ | 3.32 ✅ | 6.34 ✅ | 5.74 ✅ | 5.17 ✅ | ✅ |
+| dot-done / sidebar-fill | 3 | 3.11 ✅ | 3.01 ✅ | 3.21 ✅ | 5.68 ✅ | 5.12 ✅ | 4.60 ✅ | ✅ |
 | dot-error / bg-base | 3 | 3.17 ✅ | 3.16 ✅ | 3.11 ✅ | 5.02 ✅ | 4.55 ✅ | 4.10 ✅ | ✅ |
 | dot-error / sidebar-fill | 3 | 3.02 ✅ | 3.01 ✅ | 3.01 ✅ | 4.51 ✅ | 4.06 ✅ | 3.65 ✅ | ✅ |
 
@@ -339,7 +339,7 @@ DSH 的侧栏会话行在「运行中」时行首渲染 `StateDot(state="ongoing
 |---|---|---|---|---:|---:|---:|---:|---|
 | light-hard | `#FFFBEF` | `#266D94` | `#266D94` | 5.49 | 1.16 | 2.82 | 4.5；纸片 1.05–1.5 | ✅ |
 | light-medium | `#FDF6E3` | `#266D94` | `#266D94` | 5.27 | 1.14 | 2.75 | 4.5；纸片 1.05–1.5 | ✅ |
-| light-soft | `#F3EAD3` | `#266D94` | `#266D94` | 4.74 | 1.13 | 2.50 | 4.5；纸片 1.05–1.5 | ✅ |
+| light-soft | `#F3EAD3` | `#266D94` | `#266D94` | 4.74 | 1.13 | 2.54 | 4.5；纸片 1.05–1.5 | ✅ |
 | dark-hard | `#2c373d` | `#7FBBB3` | `#83C092` | 5.61 | 6.10 | 1.09 | 4.5；暗窗 ≥ 4.5 | ✅ |
 | dark-medium | `#313d45` | `#7FBBB3` | `#83C092` | 5.13 | 5.57 | 1.09 | 4.5；暗窗 ≥ 4.5 | ✅ |
 | dark-soft | `#37444d` | `#7FBBB3` | `#83C092` | 4.61 | 5.01 | 1.09 | 4.5；暗窗 ≥ 4.5 | ✅ |
@@ -438,7 +438,7 @@ Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；
 | `--dsw-alias-markdown-code-block-banner` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 9.39 ✅ | 8.62 ✅ | 7.83 ✅ |
 | `--dsw-alias-markdown-code-segment-selected` | 5.34 ✅ | 5.12 ✅ | 4.61 ✅ | 7.11 ✅ | 6.40 ✅ | 5.75 ✅ |
 | `--dsw-alias-markdown-code-segment-unselected` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 9.39 ✅ | 8.62 ✅ | 7.83 ✅ |
-| `--dsw-alias-markdown-inline-code` | 5.01 ✅ | 4.82 ✅ | 5.12 ✅ | 9.04 ✅ | 8.26 ✅ | 7.49 ✅ |
+| `--dsw-alias-markdown-inline-code` | 5.01 ✅ | 4.82 ✅ | 4.94 ✅ | 9.04 ✅ | 8.26 ✅ | 7.49 ✅ |
 | `--dsw-alias-markdown-citation` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 6.20 ✅ | 5.57 ✅ | 4.99 ✅ |
 | `--dsw-alias-markdown-placeholder` | 5.26 ✅ | 5.04 ✅ | 4.53 ✅ | 6.20 ✅ | 5.57 ✅ | 4.99 ✅ |
 | `--dsw-alias-markdown-tag` | 5.21 ✅ | 4.94 ✅ | 4.52 ✅ | 5.30 ✅ | 4.75 ✅ | 4.54 ✅ |
@@ -469,7 +469,7 @@ Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；
 | label-secondary / layer-2 | `--dsw-alias-label-secondary` | `--dsw-alias-bg-layer-2` | 3.16 | 3.03 | 2.73 | 3.99 | 3.58 | 3.22 |
 | label-secondary / layer-3 | `--dsw-alias-label-secondary` | `--dsw-alias-bg-layer-3` | 3.14 | 2.97 | 2.72 | 3.41 | 3.06 | 2.92 |
 | label-tertiary | `--dsw-alias-label-tertiary` | `--dsw-alias-bg-base` | 2.78 | 2.67 | 2.40 | 4.67 | 4.23 | 3.81 |
-| link | `--dsw-alias-link` | `--dsw-alias-bg-base` | 3.26 | 3.13 | 2.82 | 6.34 | 5.74 | 5.17 |
+| link | `--dsw-alias-link` | `--dsw-alias-bg-base` | 3.26 | 3.13 | 2.86 | 6.34 | 5.74 | 5.17 |
 | state-success | `--dsw-alias-state-success-primary` | `--dsw-alias-bg-base` | 2.81 | 2.69 | 2.42 | 6.88 | 6.23 | 5.62 |
 | state-warn | `--dsw-alias-state-warn-primary` | `--dsw-alias-bg-base` | 2.21 | 2.12 | 1.91 | 7.55 | 6.84 | 6.16 |
 | state-error | `--dsw-alias-state-error-primary` | `--dsw-alias-bg-base` | 3.17 | 3.04 | 2.73 | 5.02 | 4.55 | 4.10 |

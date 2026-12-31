@@ -242,6 +242,19 @@ function interactionAccent (p) {
 }
 
 /**
+ * The blue accent of a variant: the palette blue, except light·soft. That
+ * variant's cream canvas turned the saturated `fg.blue` into a bright, cooling
+ * highlight (2026-12-31 reports: inline code, then the finished-session row and
+ * links), so its blue roles take the muted `header_blue` instead. Syntax roles
+ * keep the palette blue: it is one hue of the code palette, not a UI accent.
+ * @param {{ scheme: string, strength: string, fg: object }} p
+ * @returns {string}
+ */
+function blueAccent (p) {
+  return p.scheme === 'light' && p.strength === 'soft' ? p.fg.headerBlue : p.fg.blue
+}
+
+/**
  * Filled interaction accent (brand mark / primary + info buttons). These surfaces
  * carry the `bg0` ink (`--dsw-alias-label-primary-foreground`), and the accent is
  * used verbatim: `statusline1` sits at 2.00–2.32:1 on the light canvases (the
@@ -296,6 +309,18 @@ const BUBBLE_MOSS_MIX = 0.22
 const BUBBLE_RAISED_MIX = 0.4
 
 /**
+ * The raised moss paper light·soft uses for text-bearing cards. Shared by the
+ * chat bubble and the inline-code chip: the chip sat on the same warm canvas,
+ * so mixing it from the bubble's moss paper keeps both surfaces in one family
+ * instead of giving the code its own cool near-white slab.
+ * @param {{ ramp: object }} p
+ * @returns {string}
+ */
+function softMossPaper (p) {
+  return mix('#ffffff', mix(p.ramp.bgGreen, p.ramp.bg5, BUBBLE_MOSS_MIX), BUBBLE_RAISED_MIX)
+}
+
+/**
  * Chat user-message bubble (`--dsw-specific-bubble`).
  *
  * DSH paints user messages with this token and `label-primary` ink (chat
@@ -329,7 +354,7 @@ const BUBBLE_RAISED_MIX = 0.4
 function bubbleSurface (p) {
   if (p.scheme === 'dark') return surface(p, 1)
   const moss = mix(p.ramp.bgGreen, p.ramp.bg5, BUBBLE_MOSS_MIX)
-  if (p.strength === 'soft') return mix('#ffffff', moss, BUBBLE_RAISED_MIX)
+  if (p.strength === 'soft') return softMossPaper(p)
   return readableSurface(p, moss)
 }
 
@@ -356,14 +381,14 @@ function codeSurface (p) {
  * contrast guard keeps the inherited primary text at WCAG AA; the light value
  * differs per strength because `bgBlue` moves with the ramp.
  *
- * light·soft is the exception (2026-11-15): its cream canvas leaves `bg_blue`
- * `#E1E7DD` no room at all, so `readableSurface` pulls it toward the warm `bg0`
- * down to `#e6e8da` — 1.036:1 from the canvas, i.e. the chip is invisible, and
- * that surface pins both of its inks (label 4.50, inline-code text 3.00) to
- * their floors, so it cannot be deepened either. The chip is raised from white
- * toward the same `fg.blue` the finished session row uses instead
- * (`INLINE_CHIP_RAISED_MIX`): 1.10:1 from the canvas, label 5.12, code 3.09.
- * That is the light·soft direction for every soft surface (raised, not recessed).
+ * light·soft is the exception. Its cream canvas leaves `bg_blue` `#E1E7DD` no
+ * room, so `readableSurface` pulls it toward the warm `bg0` down to `#e6e8da` —
+ * 1.036:1 from the canvas, i.e. the chip is invisible. 2026-11-15 raised it from
+ * white toward `fg.blue` (`#eff6fa`, 1.098:1), but 2026-12-31 the user reported
+ * that cool near-white slab on the cream canvas read like an HDR highlight.
+ * It now shares the bubble's raised moss paper (`softMossPaper`: 1.060:1,
+ * label 4.94), a warm sage tint that stays visible without glowing; the
+ * colour-mode ink is deepened to `headerBlue` for the same reason.
  *
  * The dark scheme starts from `bgDim` (2026-10-24 user report, compared with
  * Enchanted's rendered inline code): `bgBlue` sits a ramp step *above* the dark
@@ -376,15 +401,12 @@ function codeSurface (p) {
  */
 const DARK_INLINE_CHIP_LIFT = 0.3
 
-/** How far the light·soft inline chip is raised from white toward `fg.blue`. */
-const INLINE_CHIP_RAISED_MIX = 0.08
-
 function inlineCodeSurface (p) {
   if (p.scheme === 'dark') {
     return readableSurface(p, mix(p.ramp.bgDim, p.ramp.bg0, DARK_INLINE_CHIP_LIFT))
   }
   if (p.strength === 'soft') {
-    return readableSurface(p, mix('#ffffff', p.fg.blue, INLINE_CHIP_RAISED_MIX))
+    return readableSurface(p, softMossPaper(p))
   }
   return readableSurface(p, p.ramp.bgBlue)
 }
@@ -913,7 +935,7 @@ const ALIAS_TOKENS = {
   '--dsw-alias-label-tertiary': (p) => mutedInk(p, p.fg.grey0),
 
   // Links / markdown ---------------------------------------------------------
-  '--dsw-alias-link': (p) => p.fg.blue,
+  '--dsw-alias-link': (p) => blueAccent(p),
   '--dsw-alias-markdown-citation': (p) => surface(p, 2),
   '--dsw-alias-markdown-code-block': (p) => codeSurface(p),
   '--dsw-alias-markdown-code-block-banner': (p) => codeSurface(p),

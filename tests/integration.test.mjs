@@ -776,7 +776,22 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-status'))
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-count'))
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-workspace-current'))
+  assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-island-preview'))
   assert.ok(workspaceTreeStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
+
+  // A1/A2 (2026-12-31 prototype): the status jump bar and the folded workspace
+  // preview are feature-mounted sheets of their own (default on).
+  const statusTriageStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/session-triage')
+  assert.equal(statusTriageStylesheets.length, 1, 'session-triage stylesheet was not injected')
+  assert.ok(statusTriageStylesheets[0].textContent.includes('data-everforest-triage'))
+  assert.ok(statusTriageStylesheets[0].textContent.includes('order: -1'))
+  assert.ok(statusTriageStylesheets[0].textContent.includes('everforest-triage-spin'))
+  assert.ok(statusTriageStylesheets[0].textContent.includes('prefers-reduced-motion: reduce'))
+  const workspacePreviewStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-preview')
+  assert.equal(workspacePreviewStylesheets.length, 1, 'workspace-preview stylesheet was not injected')
+  assert.ok(workspacePreviewStylesheets[0].textContent.includes('data-everforest-workspace-preview'))
+  assert.ok(workspacePreviewStylesheets[0].textContent.includes('everforest-preview-spin'))
+  assert.ok(workspacePreviewStylesheets[0].textContent.includes('data-everforest-color-mode') === false)
 
   // The always-on chrome accent stylesheet paints the selected dropdown option
   // (a solid fill plus the canvas ink — upstream "Menu Selection Background"
@@ -1001,7 +1016,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
-  assert.equal(styleTags.length, 24, 'exactly twenty-four <style> elements (color mode + table tools + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
+  assert.equal(styleTags.length, 26, 'exactly twenty-six <style> elements (color mode + table tools + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + status jump bar + folded workspace preview + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
   assert.equal(recorded.slotRegistrations.length, 3)
   const settingsRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settingsRegistration, 'the Settings page was not registered')
@@ -1170,7 +1185,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 0)
-  assert.equal(styleTags.length, 23)
+  assert.equal(styleTags.length, 25)
   assert.equal(recorded.injectCalls.length, 3)
   assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus'])
   assert.equal(recorded.injectCalls[0].delivered, false)
@@ -1186,7 +1201,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(recorded.slotRegistrations[2].options.name, 'plugins.bundle.config')
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.equal(styleTags.length, 24)
+  assert.equal(styleTags.length, 26)
 
   // Releasing again must not double-register (the router is idempotent).
   harness.releaseUiServices()
@@ -1654,6 +1669,27 @@ test('feature switches are live, cached and persisted as single-field mutations'
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/session-triage').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-preview').length, 1)
+
+  // A1/A2 switches own only their sheet + controller.
+  store.setFeature('statusTriage', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.statusTriage, false)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/session-triage').length, 0, 'session-triage sheet must unmount')
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-preview').length, 1, 'the preview stays mounted')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['statusTriage'], value: false }])
+  store.setFeature('statusTriage', true)
+  await flush()
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/session-triage').length, 1, 'session-triage sheet must remount')
+  store.setFeature('islandPreview', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.islandPreview, false)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-preview').length, 0, 'workspace-preview sheet must unmount')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['islandPreview'], value: false }])
+  store.setFeature('islandPreview', true)
+  await flush()
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-preview').length, 1, 'workspace-preview sheet must remount')
 
   // Table tools: unmounts the table sheet + resize sheet (and the two
   // controllers), leaves the token layer and the other sheets untouched.
@@ -2078,7 +2114,7 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 1)
-  assert.equal(styleTags.length, 24)
+  assert.equal(styleTags.length, 26)
   assert.equal(warnings.length, 1)
   assert.match(warnings[0], /settings UI setup failed/)
 

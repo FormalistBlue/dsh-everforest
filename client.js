@@ -330,6 +330,8 @@ function labLightness (color) {
 const __mod_2_features_js = (() => {
 const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
+  statusTriage: true,
+  islandPreview: true,
   tableTools: true,
   codeColoring: true,
 })
@@ -440,6 +442,10 @@ function interactionAccent (p) {
   return p.fg.statusline1
 }
 
+function blueAccent (p) {
+  return p.scheme === 'light' && p.strength === 'soft' ? p.fg.headerBlue : p.fg.blue
+}
+
 function accentFill (p) {
   return interactionAccent(p)
 }
@@ -454,10 +460,14 @@ const BUBBLE_MOSS_MIX = 0.22
 
 const BUBBLE_RAISED_MIX = 0.4
 
+function softMossPaper (p) {
+  return mix('#ffffff', mix(p.ramp.bgGreen, p.ramp.bg5, BUBBLE_MOSS_MIX), BUBBLE_RAISED_MIX)
+}
+
 function bubbleSurface (p) {
   if (p.scheme === 'dark') return surface(p, 1)
   const moss = mix(p.ramp.bgGreen, p.ramp.bg5, BUBBLE_MOSS_MIX)
-  if (p.strength === 'soft') return mix('#ffffff', moss, BUBBLE_RAISED_MIX)
+  if (p.strength === 'soft') return softMossPaper(p)
   return readableSurface(p, moss)
 }
 
@@ -470,14 +480,12 @@ function codeSurface (p) {
 
 const DARK_INLINE_CHIP_LIFT = 0.3
 
-const INLINE_CHIP_RAISED_MIX = 0.08
-
 function inlineCodeSurface (p) {
   if (p.scheme === 'dark') {
     return readableSurface(p, mix(p.ramp.bgDim, p.ramp.bg0, DARK_INLINE_CHIP_LIFT))
   }
   if (p.strength === 'soft') {
-    return readableSurface(p, mix('#ffffff', p.fg.blue, INLINE_CHIP_RAISED_MIX))
+    return readableSurface(p, softMossPaper(p))
   }
   return readableSurface(p, p.ramp.bgBlue)
 }
@@ -772,7 +780,7 @@ const ALIAS_TOKENS = {
   '--dsw-alias-label-shimmer': (p) => transparentMix(p.fg.fg, 30),
   '--dsw-alias-label-tertiary': (p) => mutedInk(p, p.fg.grey0),
 
-  '--dsw-alias-link': (p) => p.fg.blue,
+  '--dsw-alias-link': (p) => blueAccent(p),
   '--dsw-alias-markdown-citation': (p) => surface(p, 2),
   '--dsw-alias-markdown-code-block': (p) => codeSurface(p),
   '--dsw-alias-markdown-code-block-banner': (p) => codeSurface(p),
@@ -1142,11 +1150,13 @@ const ROW_WARN_HOVER_TARGET = 4.1
 
 const ROW_DONE_SEPARATION = 4.5
 
-const ROW_DONE_TINT_START = 0.3
+const ROW_DONE_TINT_START = 0.4
 
-const ROW_DONE_TINT_TARGET = 4.35
+const SOFT_DONE_ROW_GREY_MIX = 0.9
 
-const ROW_DONE_HOVER_TARGET = 4.25
+const ROW_DONE_TINT_TARGET = 4.3
+
+const ROW_DONE_HOVER_TARGET = 4.2
 
 const ROW_ONGOING_TINT_TARGET = 4.2
 const ROW_ONGOING_HOVER_TARGET = 4.1
@@ -1245,6 +1255,10 @@ function buildColorModeRoles () {
     }
     const palette = resolvePalette(state)[scheme]
     const fg = palette.fg
+
+    const blueAccent = scheme === 'light' && strength === 'soft' ? fg.headerBlue : fg.blue
+
+    const softDoneHue = mix(blueAccent, fg.grey1, SOFT_DONE_ROW_GREY_MIX)
     const ink = fg.fg
     const bg = pick('--dsw-alias-bg-base')
     const sidebar = pick('--dsw-specific-sidebar-fill')
@@ -1264,7 +1278,6 @@ function buildColorModeRoles () {
     const tableHandle = fg.headerAqua
 
     const dotWarn = guardTo(fg.orange, [bg, sidebar], DOT_CONTRAST, ink)
-    const dotDone = guardTo(fg.blue, [bg, sidebar], DOT_CONTRAST, ink)
     const dotError = guardTo(fg.red, [bg, sidebar], DOT_CONTRAST, ink)
 
     const rowFill = (preset) => {
@@ -1298,7 +1311,7 @@ function buildColorModeRoles () {
       }
       if (state === 'done' && scheme === 'light' && strength === 'soft') {
         return doneRowTint(
-          fg.blue,
+          softDoneHue,
           labelPrimary,
           hovered ? ROW_DONE_HOVER_TARGET : ROW_DONE_TINT_TARGET
         )
@@ -1329,20 +1342,29 @@ function buildColorModeRoles () {
       const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
       return readableRowFill(hoverFill, palette.ramp.bg0, labelPrimary)
     }
+    const doneFill = rowFill('done')
+    const doneHoverFill = rowFill('doneHover')
+
+    const dotDone = guardTo(
+      blueAccent,
+      scheme === 'light' && strength === 'soft' ? [bg, sidebar, doneFill, doneHoverFill] : [bg, sidebar],
+      DOT_CONTRAST,
+      ink
+    )
     roles[variant] = Object.freeze({
 
       h1: guardTo(fg.red, [bg], DECORATION_CONTRAST, ink),
       h2: guardTo(fg.orange, [bg], DECORATION_CONTRAST, ink),
       h3: guardTo(fg.yellow, [bg], DECORATION_CONTRAST, ink),
       h4: guardTo(fg.green, [bg], DECORATION_CONTRAST, ink),
-      h5: guardTo(fg.blue, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
+      h5: guardTo(blueAccent, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       h6: guardTo(fg.purple, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
 
       emphasis: guardTo(fg.purple, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
-      inlineCode: guardTo(fg.blue, [inlineCodeSurface], ACCENT_TEXT_CONTRAST, ink),
+      inlineCode: guardTo(blueAccent, [inlineCodeSurface], ACCENT_TEXT_CONTRAST, ink),
       linkInternal: guardTo(fg.headerAqua, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
 
-      linkExternal: guardTo(fg.blue, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
+      linkExternal: guardTo(blueAccent, textSurfaces, ACCENT_TEXT_CONTRAST, ink),
       faint: labelTertiary,
 
       marker,
@@ -1358,8 +1380,8 @@ function buildColorModeRoles () {
       quoteBg,
       rowWarn: rowFill('warn'),
       rowWarnHover: rowFill('warnHover'),
-      rowDone: rowFill('done'),
-      rowDoneHover: rowFill('doneHover'),
+      rowDone: doneFill,
+      rowDoneHover: doneHoverFill,
       rowOngoing: rowFill('ongoing'),
       rowOngoingHover: rowFill('ongoingHover'),
       rowError: rowFill('error'),
@@ -3245,6 +3267,8 @@ const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
 
 const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
 
+const WORKSPACE_PREVIEW_ATTR = 'data-everforest-island-preview'
+
 const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
 const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
@@ -3252,7 +3276,7 @@ const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'error', 'd
 const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
 const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '报错', done: '已完成未读', separator: '，' }),
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读', separator: '，' }),
   en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread', separator: ', ' }),
 })
 
@@ -3525,6 +3549,117 @@ function summarize (counts) {
   })
 }
 
+function orderedListedSessionIds (input = {}, mode = 'tree') {
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
+  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const ordered = []
+  const seenSessions = new Set()
+  const push = (sessionId) => {
+    if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) return
+    seenSessions.add(sessionId)
+    if (listedSession(sessionId, summaries, archived)) ordered.push(sessionId)
+  }
+  if (mode === 'tree') {
+    const nodes = workspaces.filter((workspace) =>
+      workspace !== null && workspace !== undefined && typeof workspace === 'object' && typeof workspace.workspaceId === 'string'
+    )
+    const byId = new Map(nodes.map((workspace) => [workspace.workspaceId, workspace]))
+    const parents = parentWorkspaceMap(nodes)
+    const children = new Map()
+    const roots = []
+    for (const workspace of nodes) {
+      const parent = parents.get(workspace.workspaceId)
+      if (parent !== undefined && parent !== workspace.workspaceId && byId.has(parent)) {
+        const list = children.get(parent)
+        if (list === undefined) children.set(parent, [workspace.workspaceId])
+        else list.push(workspace.workspaceId)
+      } else {
+        roots.push(workspace)
+      }
+    }
+    const visited = new Set()
+    const visit = (workspace) => {
+      if (workspace === undefined || visited.has(workspace.workspaceId)) return
+      visited.add(workspace.workspaceId)
+      for (const childId of children.get(workspace.workspaceId) ?? []) visit(byId.get(childId))
+      const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+      for (const sessionId of members) push(sessionId)
+    }
+    for (const root of roots) visit(root)
+  } else if (mode === 'flat') {
+    for (const workspace of workspaces) {
+      if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
+      const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+      for (const sessionId of members) push(sessionId)
+    }
+  }
+  for (const sessionId of sessionIds) push(sessionId)
+  return ordered
+}
+
+function workspacePreviewItems (input = {}, workspaceId, options = {}) {
+  if (typeof workspaceId !== 'string' || workspaceId === '') return []
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : []
+  const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
+  const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
+  const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
+  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const nested = !(options !== null && options !== undefined && options.nested === false)
+  const nodes = workspaces.filter((workspace) =>
+    workspace !== null && workspace !== undefined && typeof workspace === 'object' && typeof workspace.workspaceId === 'string'
+  )
+  const byId = new Map(nodes.map((workspace) => [workspace.workspaceId, workspace]))
+  if (!byId.has(workspaceId)) return []
+  const order = []
+  const seenWorkspaces = new Set()
+  const children = new Map()
+  if (nested) {
+    const parents = parentWorkspaceMap(nodes)
+    for (const workspace of nodes) {
+      const parent = parents.get(workspace.workspaceId)
+      if (parent === undefined || parent === workspace.workspaceId || !byId.has(parent)) continue
+      const list = children.get(parent)
+      if (list === undefined) children.set(parent, [workspace.workspaceId])
+      else list.push(workspace.workspaceId)
+    }
+  }
+  const visit = (id) => {
+    if (seenWorkspaces.has(id)) return
+    seenWorkspaces.add(id)
+    if (nested) {
+      for (const childId of children.get(id) ?? []) visit(childId)
+    }
+    order.push(id)
+  }
+  visit(workspaceId)
+  const items = []
+  const seenSessions = new Set()
+  const stateOrder = ['warning', 'ongoing', 'error', 'done']
+  for (const id of order) {
+    const workspace = byId.get(id)
+    const title = typeof workspace.title === 'string' && workspace.title.trim() !== ''
+      ? workspace.title
+      : (typeof workspace.path === 'string' && workspace.path !== '' ? workspace.path : id)
+    const members = Array.isArray(workspace.sessionIds) ? workspace.sessionIds : []
+    for (const sessionId of members) {
+      if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) continue
+      seenSessions.add(sessionId)
+      if (!listedSession(sessionId, summaries, archived)) continue
+      const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
+      if (state === null) continue
+      const summary = summaries[sessionId]
+      const sessionTitle = typeof summary.title === 'string' && summary.title.trim() !== ''
+        ? summary.title.trim()
+        : (typeof summary.displayTitle === 'string' && summary.displayTitle !== '' ? summary.displayTitle : sessionId)
+      items.push({ sessionId, title: sessionTitle, state, workspaceId: id, workspaceTitle: title })
+    }
+  }
+  return items.sort((left, right) => stateOrder.indexOf(left.state) - stateOrder.indexOf(right.state))
+}
+
 function meetsOn (color, surfaces, target) {
   return surfaces.every((surface) => contrastRatio(color, surface) >= target)
 }
@@ -3791,6 +3926,15 @@ function workspaceTreeStyles () {
     ['line-height', '1'],
     ['font-variant-numeric', 'tabular-nums'],
     ['white-space', 'nowrap'],
+  ]))
+
+  const previewTraySelectors = [
+    collapsedBases[0].replace(`html[${WORKSPACE_TREE_ATTR}="on"]`, `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+    collapsedBases[1].replace(`html[${WORKSPACE_FLAT_ATTR}="on"]`, `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+  ].map((base) => `${base}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
+  rules.push(cssRule(previewTraySelectors, [
+    ['pointer-events', 'auto'],
+    ['cursor', 'pointer'],
   ]))
   rules.push(cssRule(trayWith(` [${WORKSPACE_CHIP_ATTR}]`), [
     ['display', 'inline-flex'],
@@ -4134,6 +4278,13 @@ function installWorkspaceTreeStatus (options = {}) {
   const apply = () => {
     markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled })
     markWorkspaceCurrentRows(doc, currentPath)
+    if (typeof options.afterApply === 'function') {
+      try {
+        options.afterApply()
+      } catch {
+
+      }
+    }
   }
   const refresh = () => {
     if (disposed) return
@@ -4271,11 +4422,1212 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentWorkspacePath, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentRowSessionId, currentWorkspacePath, listedSession, aggregateWorkspaceStatuses, orderedListedSessionIds, workspacePreviewItems, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
+})()
+
+// ---------------------------------------------------------------- src/session-triage.js
+const __mod_18_session_triage_js = (() => {
+  const { SCHEMES, STRENGTHS } = __mod_0_palette_js
+  const { cssRule, variantScope } = __mod_5_css_utils_js
+  const { currentRowSessionId, orderedListedSessionIds, parentWorkspaceMap, sessionPrimaryState, workspaceStatusMode, workspaceTreeRoles } = __mod_17_workspace_tree_js
+
+const TRIAGE_ATTR = 'data-everforest-triage'
+
+const TRIAGE_JUMP_ATTR = 'data-everforest-triage-jump'
+
+const TRIAGE_STATUSES = Object.freeze(['warning', 'ongoing', 'unread', 'failed'])
+
+const TRIAGE_SHORTCUT_ORDER = Object.freeze(['warning', 'failed', 'unread', 'ongoing'])
+
+const TRIAGE_SPIN = 'everforest-triage-spin'
+
+const EMPTY_TRIAGE = Object.freeze({
+  counts: Object.freeze({ warning: 0, ongoing: 0, unread: 0, failed: 0 }),
+  lists: Object.freeze({ warning: Object.freeze([]), ongoing: Object.freeze([]), unread: Object.freeze([]), failed: Object.freeze([]) }),
+})
+
+function triageCopy (chinese) {
+  return chinese
+    ? {
+        groupLabel: '会话状态跳转（Alt+] 跳到下一条）',
+        chip: { warning: '待确认', ongoing: '运行', unread: '未读', failed: '失败' },
+        ariaName: { warning: '待确认', ongoing: '运行中', unread: '未读', failed: '失败' },
+        jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
+        jumpEmpty: (name) => `暂无${name}会话`,
+      }
+    : {
+        groupLabel: 'Session status jumps (Alt+] for the next one)',
+        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Unread', failed: 'Failed' },
+        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'unread', failed: 'failed' },
+        jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
+        jumpEmpty: (name) => `No ${name} sessions`,
+      }
+}
+
+function collectSessionTriage (input = {}, mode = null) {
+  const ordered = orderedListedSessionIds(input, mode)
+  const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
+  const lists = { warning: [], ongoing: [], unread: [], failed: [] }
+  for (const sessionId of ordered) {
+    const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
+    if (state === 'warning') lists.warning.push(sessionId)
+    else if (state === 'ongoing') lists.ongoing.push(sessionId)
+    else if (state === 'done') lists.unread.push(sessionId)
+    else if (state === 'error') lists.failed.push(sessionId)
+  }
+  return {
+    counts: { warning: lists.warning.length, ongoing: lists.ongoing.length, unread: lists.unread.length, failed: lists.failed.length },
+    lists,
+  }
+}
+
+function nextTriageTarget (triage, status, context = {}) {
+  const list = triage !== null && triage !== undefined && triage.lists !== null && triage.lists !== undefined ? triage.lists[status] : undefined
+  if (!Array.isArray(list) || list.length === 0) return null
+  const last = context !== null && typeof context === 'object' ? context.lastJumpId : null
+  const active = context !== null && typeof context === 'object' ? context.activeSessionId : null
+  let anchor = -1
+  if (typeof last === 'string' && last !== '') anchor = list.indexOf(last)
+  if (anchor < 0 && typeof active === 'string' && active !== '') anchor = list.indexOf(active)
+  if (anchor < 0) return list[0]
+  return list[(anchor + 1) % list.length]
+}
+
+function documentIsChinese (doc) {
+  try {
+    let lang = ''
+    const root = doc !== null && doc !== undefined ? doc.documentElement : null
+    if (root !== null && root !== undefined) {
+      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
+      if (lang === '' && typeof root.lang === 'string') lang = root.lang
+    }
+    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
+    return /^zh/i.test(lang)
+  } catch {
+    return false
+  }
+}
+
+function closestWithAttr (node, attr, boundary) {
+  let current = node
+  while (current !== null && current !== undefined) {
+    if (typeof current.getAttribute === 'function' && current.getAttribute(attr) !== null) return current
+    if (current === boundary) return null
+    current = current.parentNode
+  }
+  return null
+}
+
+function sessionTriageStyles () {
+  const treeRoles = workspaceTreeRoles()
+  const rules = []
+  for (const scheme of SCHEMES) {
+    for (const strength of STRENGTHS) {
+      const island = treeRoles[`${scheme}-${strength}`].island
+      rules.push(cssRule(variantScope(scheme, strength), [
+        ['--everforest-triage-warning', island.warning],
+        ['--everforest-triage-ongoing', island.ongoing],
+        ['--everforest-triage-error', island.error],
+        ['--everforest-triage-done', island.done],
+      ]))
+    }
+  }
+  rules.push(cssRule(`[${TRIAGE_ATTR}]`, [
+    ['display', 'none'],
+    ['order', '-1'],
+    ['flex', 'none'],
+    ['box-sizing', 'border-box'],
+    ['padding', '2px var(--dsh-sidebar-row-padding, 8px) 4px'],
+  ]))
+  rules.push(cssRule(`[data-sidebar-scrollport] [${TRIAGE_ATTR}]`, [
+    ['display', 'block'],
+  ]))
+  rules.push(cssRule(`[${TRIAGE_ATTR}][hidden]`, [
+    ['display', 'none'],
+  ]))
+  rules.push(cssRule('.ef-triage-bar', [
+    ['display', 'flex'],
+    ['align-items', 'center'],
+    ['gap', '0'],
+    ['min-width', '0'],
+    ['box-sizing', 'border-box'],
+    ['padding', '3px'],
+    ['border', '1px solid var(--dsw-alias-border-l2)'],
+    ['border-radius', '12px'],
+    ['background-color', 'var(--dsw-alias-bg-base)'],
+    ['color', 'var(--dsw-alias-label-primary)'],
+    ['box-shadow', '0 1px 2px rgba(0, 0, 0, 0.06)'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip', [
+    ['appearance', 'none'],
+    ['border', 'none'],
+    ['background', 'transparent'],
+    ['color', 'var(--dsw-alias-label-primary)'],
+    ['cursor', 'pointer'],
+    ['font', 'inherit'],
+    ['font-size', '11px'],
+    ['font-weight', '600'],
+    ['line-height', '1'],
+    ['padding', '4px 2px'],
+    ['border-radius', '8px'],
+    ['display', 'inline-flex'],
+    ['align-items', 'center'],
+    ['justify-content', 'center'],
+    ['gap', '3px'],
+    ['flex', '1 1 auto'],
+    ['min-width', '0'],
+    ['white-space', 'nowrap'],
+    ['transition', 'background-color 0.12s ease'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip:hover:not(:disabled)', [
+    ['background-color', 'var(--dsw-alias-interactive-bg-hover)'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip:focus-visible', [
+    ['outline', '2px solid var(--dsw-alias-brand-primary)'],
+    ['outline-offset', '-2px'],
+  ]))
+  rules.push(cssRule('.ef-triage-chip:disabled', [
+    ['opacity', '0.45'],
+    ['cursor', 'default'],
+  ]))
+  rules.push(cssRule('.ef-triage-mark', [
+    ['display', 'inline-block'],
+    ['flex', 'none'],
+    ['width', '6.5px'],
+    ['height', '6.5px'],
+    ['border-radius', '9999px'],
+    ['box-sizing', 'border-box'],
+  ]))
+  rules.push(cssRule('.ef-triage-mark-warning', [['background-color', 'var(--everforest-triage-warning)']]))
+  rules.push(cssRule('.ef-triage-mark-done', [['background-color', 'var(--everforest-triage-done)']]))
+  rules.push(cssRule('.ef-triage-mark-error', [['background-color', 'var(--everforest-triage-error)']]))
+  rules.push(cssRule('.ef-triage-mark-ongoing', [
+    ['width', '10px'],
+    ['height', '10px'],
+    ['background-color', 'transparent'],
+    ['border', '1.75px solid color-mix(in srgb, var(--everforest-triage-ongoing) 28%, transparent)'],
+    ['border-top-color', 'var(--everforest-triage-ongoing)'],
+    ['animation', `${TRIAGE_SPIN} 0.9s linear infinite`],
+  ]))
+  rules.push(cssRule('.ef-triage-label', [['min-width', '0'], ['overflow', 'hidden'], ['text-overflow', 'ellipsis']]))
+  rules.push(cssRule('.ef-triage-count', [['font-variant-numeric', 'tabular-nums'], ['font-weight', '700']]))
+  rules.push(cssRule('.ef-triage-sep', [
+    ['width', '1px'],
+    ['height', '14px'],
+    ['flex', 'none'],
+    ['margin', '0'],
+    ['background-color', 'var(--dsw-alias-border-l2)'],
+  ]))
+  rules.push(`@keyframes ${TRIAGE_SPIN} {
+  to { transform: rotate(360deg); }
+}`)
+  rules.push(`@media (prefers-reduced-motion: reduce) {
+  .ef-triage-mark-ongoing {
+    animation: none !important;
+  }
+}`)
+  return rules.join('\n\n')
+}
+
+function createSessionRevealer (options = {}) {
+  const doc = options.document
+  const win = options.window
+  const openSession = typeof options.openSession === 'function' ? options.openSession : null
+  const getSources = typeof options.getSources === 'function' ? options.getSources : () => null
+  const getMode = typeof options.getMode === 'function' ? options.getMode : () => null
+  const pendingTimers = new Set()
+  const pendingFrames = new Set()
+  let disposed = false
+  const requestFrame = win !== null && win !== undefined && typeof win.requestAnimationFrame === 'function'
+    ? win.requestAnimationFrame.bind(win)
+    : null
+  const cancelFrame = win !== null && win !== undefined && typeof win.cancelAnimationFrame === 'function'
+    ? win.cancelAnimationFrame.bind(win)
+    : null
+  const setTimer = win !== null && win !== undefined && typeof win.setTimeout === 'function'
+    ? win.setTimeout.bind(win)
+    : null
+  const clearTimer = win !== null && win !== undefined && typeof win.clearTimeout === 'function'
+    ? win.clearTimeout.bind(win)
+    : null
+  const nextFrame = (fn) => {
+    if (disposed) return
+    if (requestFrame !== null) {
+      let id = null
+      id = requestFrame(() => {
+        pendingFrames.delete(id)
+        if (!disposed) fn()
+      })
+      pendingFrames.add(id)
+      return
+    }
+    if (setTimer !== null) {
+      let id = null
+      id = setTimer(() => {
+        pendingTimers.delete(id)
+        if (!disposed) fn()
+      }, 16)
+      pendingTimers.add(id)
+      return
+    }
+    if (typeof setTimeout === 'function') {
+      const id = setTimeout(() => {
+        pendingTimers.delete(id)
+        if (!disposed) fn()
+      }, 16)
+      pendingTimers.add(id)
+    }
+  }
+  const cancelPending = () => {
+    if (cancelFrame !== null) {
+      for (const id of pendingFrames) {
+        try { cancelFrame(id) } catch {  }
+      }
+    }
+    pendingFrames.clear()
+    for (const id of pendingTimers) {
+      try {
+        if (clearTimer !== null) clearTimer(id)
+        else clearTimeout(id)
+      } catch {  }
+    }
+    pendingTimers.clear()
+  }
+  const rowsByPrefix = (prefix) => {
+    if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return []
+    try {
+      const rows = doc.querySelectorAll(`[role="treeitem"][data-row-key^="${prefix}"]`)
+      return rows === null || rows === undefined ? [] : Array.from(rows)
+    } catch {
+      return []
+    }
+  }
+  const findRow = (prefix, key) => {
+    for (const row of rowsByPrefix(prefix)) {
+      if (row !== null && row !== undefined && typeof row.getAttribute === 'function' && row.getAttribute('data-row-key') === key) return row
+    }
+    return null
+  }
+  const findWorkspaceRow = (workspaceId) => findRow('workspace:', `workspace:${workspaceId}`)
+  const findSessionRow = (sessionId) => findRow('session:', `session:${sessionId}`)
+  const chainForSession = (sessionId, sources, mode) => {
+    const workspaces = sources !== null && sources !== undefined && Array.isArray(sources.workspaces) ? sources.workspaces : []
+    const owner = workspaces.find((workspace) =>
+      workspace !== null && workspace !== undefined && typeof workspace === 'object' &&
+      Array.isArray(workspace.sessionIds) && workspace.sessionIds.includes(sessionId)
+    )
+    if (owner === undefined) return []
+    const chain = [owner.workspaceId]
+    if (mode === 'tree') {
+      const parents = parentWorkspaceMap(workspaces)
+      const seen = new Set(chain)
+      let parent = parents.get(owner.workspaceId)
+      while (parent !== undefined && !seen.has(parent)) {
+        seen.add(parent)
+        chain.unshift(parent)
+        parent = parents.get(parent)
+      }
+    }
+    return chain
+  }
+  const revealRow = (sessionId, openByClick) => {
+    if (disposed) return
+    const row = findSessionRow(sessionId)
+    if (openByClick && row !== null && typeof row.click === 'function') {
+      try { row.click() } catch {  }
+    }
+    const current = findSessionRow(sessionId)
+    if (current !== null && typeof current.scrollIntoView === 'function') {
+      try { current.scrollIntoView({ block: 'nearest' }) } catch {  }
+    }
+  }
+  const expandChain = (chain, sessionId, openByClick) => {
+    let index = 0
+    const attempted = new Set()
+    const step = () => {
+      if (disposed) return
+      let clicked = false
+      while (index < chain.length) {
+        const workspaceId = chain[index]
+        const row = findWorkspaceRow(workspaceId)
+        index += 1
+        if (row !== null && row.getAttribute('aria-expanded') === 'false') {
+
+          if (attempted.has(workspaceId)) continue
+          attempted.add(workspaceId)
+          try { if (typeof row.click === 'function') row.click() } catch {  }
+          clicked = true
+          break
+        }
+      }
+      if (clicked || index < chain.length) {
+        nextFrame(step)
+        return
+      }
+      nextFrame(() => revealRow(sessionId, openByClick))
+    }
+    nextFrame(step)
+  }
+  return {
+    reveal (sessionId) {
+      if (disposed || typeof sessionId !== 'string' || sessionId === '') return false
+      cancelPending()
+      const sources = getSources()
+      const mode = getMode()
+      const chain = chainForSession(sessionId, sources, mode)
+      let opened = false
+      if (openSession !== null) {
+        try { opened = openSession(sessionId) === true } catch { opened = false }
+      }
+      expandChain(chain, sessionId, !opened)
+      return opened
+    },
+    dispose () {
+      disposed = true
+      cancelPending()
+    },
+  }
+}
+
+function installSessionTriage (options = {}) {
+  const doc = options.document
+  const win = options.window
+  const storage = options.storage ?? null
+  const noop = {
+    update () {},
+    clearSources () {},
+    refresh () {},
+    jump () { return false },
+    jumpPrimary () { return false },
+    dispose () {},
+  }
+  if (
+    doc === null || doc === undefined ||
+    doc.documentElement === null || doc.documentElement === undefined ||
+    typeof doc.querySelector !== 'function' || typeof doc.createElement !== 'function'
+  ) return noop
+  let sources = null
+
+  let mode
+  let triage = EMPTY_TRIAGE
+  let bar = null
+  let lastKey = ''
+  let disposed = false
+  const lastJump = { warning: null, ongoing: null, unread: null, failed: null }
+  const addListener = win !== null && win !== undefined && typeof win.addEventListener === 'function' ? win.addEventListener.bind(win) : null
+  const removeListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function' ? win.removeEventListener.bind(win) : null
+  const revealer = createSessionRevealer({
+    document: doc,
+    window: win,
+    openSession: options.openSession,
+    getSources: () => sources,
+    getMode: () => mode === undefined ? null : mode,
+  })
+  const recompute = () => {
+    if (sources === null) {
+      triage = EMPTY_TRIAGE
+      return
+    }
+    try {
+      triage = collectSessionTriage(sources, mode === undefined ? null : mode)
+    } catch {
+      triage = EMPTY_TRIAGE
+    }
+  }
+  const syncMode = () => {
+    let next = null
+    try { next = workspaceStatusMode(storage) } catch { next = null }
+    if (next === mode) return false
+    mode = next
+    recompute()
+    return true
+  }
+  function onClick (event) {
+    if (disposed) return
+    const chip = closestWithAttr(event?.target, TRIAGE_JUMP_ATTR, bar)
+    if (chip === null) return
+    if (chip.disabled === true || chip.getAttribute('disabled') !== null) return
+    const status = chip.getAttribute(TRIAGE_JUMP_ATTR)
+    if (!TRIAGE_STATUSES.includes(status)) return
+    jump(status)
+  }
+  const ensureMounted = () => {
+    if (disposed) return null
+    let root = null
+    try {
+      const header = doc.querySelector('[data-sidebar-workspace-header]')
+      if (header !== null && header !== undefined && header.parentElement !== null && header.parentElement !== undefined) root = header.parentElement
+      if (root === null) {
+        const listArea = doc.querySelector('[data-sidebar-list-area]')
+        if (listArea !== null && listArea !== undefined && listArea.parentElement !== null && listArea.parentElement !== undefined) root = listArea.parentElement
+      }
+    } catch {
+      root = null
+    }
+    if (root === null) return null
+    if (bar === null) {
+      try {
+        bar = doc.createElement('div')
+        bar.setAttribute(TRIAGE_ATTR, '')
+        bar.className = 'ef-triage'
+        bar.setAttribute('role', 'group')
+        bar.setAttribute('aria-keyshortcuts', 'Alt+]')
+        bar.addEventListener('click', onClick)
+      } catch {
+        bar = null
+        return null
+      }
+    }
+    if (bar.parentNode !== root) {
+      try { root.appendChild(bar) } catch { return null }
+    }
+    return bar
+  }
+  const build = (copy, counts) => {
+    while (bar.firstChild) bar.removeChild(bar.firstChild)
+    const inner = doc.createElement('div')
+    inner.className = 'ef-triage-bar'
+    const visibleStatuses = TRIAGE_STATUSES.filter((status) => status !== 'failed' || (counts.failed ?? 0) > 0)
+    visibleStatuses.forEach((status, index) => {
+      if (index > 0) {
+        const sep = doc.createElement('span')
+        sep.className = 'ef-triage-sep'
+        sep.setAttribute('aria-hidden', 'true')
+        inner.appendChild(sep)
+      }
+      const count = counts[status] ?? 0
+      const name = copy.ariaName[status]
+      const label = count > 0 ? copy.jumpTitle(name, count) : copy.jumpEmpty(name)
+      const button = doc.createElement('button')
+      button.type = 'button'
+      button.className = 'ef-triage-chip'
+      button.setAttribute(TRIAGE_JUMP_ATTR, status)
+      button.setAttribute('aria-label', label)
+      button.title = label
+      if (count === 0) {
+        button.disabled = true
+        button.setAttribute('aria-disabled', 'true')
+      }
+      const mark = doc.createElement('span')
+      const markKind = status === 'unread' ? 'done' : status === 'failed' ? 'error' : status
+      mark.className = `ef-triage-mark ef-triage-mark-${markKind}`
+      mark.setAttribute('aria-hidden', 'true')
+      const text = doc.createElement('span')
+      text.className = 'ef-triage-label'
+      text.textContent = copy.chip[status]
+      const counter = doc.createElement('span')
+      counter.className = 'ef-triage-count'
+      counter.textContent = String(count)
+      button.appendChild(mark)
+      button.appendChild(text)
+      button.appendChild(counter)
+      inner.appendChild(button)
+    })
+    bar.appendChild(inner)
+  }
+  const render = () => {
+    const el = ensureMounted()
+    if (el === null) return
+    const counts = triage.counts
+    const total = counts.warning + counts.ongoing + counts.unread + counts.failed
+    const chinese = documentIsChinese(doc)
+    const copy = triageCopy(chinese)
+    const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
+    el.setAttribute('aria-label', copy.groupLabel)
+    if (total === 0) {
+      if (el.getAttribute('hidden') === null) el.setAttribute('hidden', '')
+      lastKey = key
+      return
+    }
+    if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
+    if (key === lastKey) return
+    lastKey = key
+    try { build(copy, counts) } catch {  }
+  }
+  function jump (status) {
+    if (disposed || !TRIAGE_STATUSES.includes(status)) return false
+    syncMode()
+    recompute()
+    const summaries = sources !== null && sources !== undefined && sources.sessions !== null && sources.sessions !== undefined && sources.sessions.byId !== null && sources.sessions.byId !== undefined
+      ? sources.sessions.byId
+      : null
+    const active = summaries !== null ? currentRowSessionId(summaries) : undefined
+    const target = nextTriageTarget(triage, status, { lastJumpId: lastJump[status], activeSessionId: active ?? null })
+    if (target === null) return false
+    lastJump[status] = target
+    revealer.reveal(target)
+    return true
+  }
+  function jumpPrimary () {
+    if (disposed) return false
+    syncMode()
+    recompute()
+    for (const status of TRIAGE_SHORTCUT_ORDER) {
+      if ((triage.counts[status] ?? 0) > 0) return jump(status)
+    }
+    return false
+  }
+  function onKeyDown (event) {
+    if (disposed || event === null || event === undefined) return
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const key = event.key
+    const code = event.code
+    if (key !== ']' && code !== 'BracketRight') return
+    if (typeof event.defaultPrevented === 'boolean' && event.defaultPrevented) return
+    if (event.repeat === true) return
+    if (!jumpPrimary()) return
+    if (typeof event.preventDefault === 'function') event.preventDefault()
+    if (typeof event.stopPropagation === 'function') event.stopPropagation()
+  }
+  if (addListener !== null) {
+    try { addListener('keydown', onKeyDown, true) } catch {  }
+  }
+  return {
+    update (next) {
+      if (disposed) return
+      sources = next ?? null
+      syncMode()
+      recompute()
+      render()
+    },
+    clearSources () {
+      if (disposed) return
+      sources = null
+      triage = EMPTY_TRIAGE
+      render()
+    },
+    refresh () {
+      if (disposed) return
+      syncMode()
+      render()
+    },
+    jump,
+    jumpPrimary,
+    dispose () {
+      if (disposed) return
+      disposed = true
+      revealer.dispose()
+      if (removeListener !== null) {
+        try { removeListener('keydown', onKeyDown, true) } catch {  }
+      }
+      if (bar !== null) {
+        try {
+          if (bar.parentNode !== null && bar.parentNode !== undefined && typeof bar.parentNode.removeChild === 'function') bar.parentNode.removeChild(bar)
+        } catch {  }
+        bar = null
+      }
+      lastKey = ''
+    },
+  }
+}
+
+  return { TRIAGE_ATTR, TRIAGE_JUMP_ATTR, TRIAGE_STATUSES, TRIAGE_SHORTCUT_ORDER, TRIAGE_SPIN, collectSessionTriage, nextTriageTarget, sessionTriageStyles, createSessionRevealer, installSessionTriage }
+})()
+
+// ---------------------------------------------------------------- src/workspace-preview.js
+const __mod_19_workspace_preview_js = (() => {
+  const { WORKSPACE_METRICS_ATTR, WORKSPACE_PREVIEW_ATTR, workspacePreviewItems, workspaceStatusMode } = __mod_17_workspace_tree_js
+  const { createSessionRevealer } = __mod_18_session_triage_js
+
+const PREVIEW_ATTR = 'data-everforest-workspace-preview'
+
+const PREVIEW_ITEM_ATTR = 'data-everforest-preview-session'
+
+const PREVIEW_OPEN_ATTR = 'data-everforest-preview-open'
+
+const PREVIEW_WIDTH = 288
+
+const PREVIEW_GAP = 8
+
+const PREVIEW_CLOSE_DELAY = 160
+
+const PREVIEW_SPIN = 'everforest-preview-spin'
+
+function previewCopy (chinese) {
+  return chinese
+    ? {
+        label: '折叠工作区预览',
+        jump: '跳转 →',
+        count: (n) => `${n} 个会话`,
+        states: { warning: '待确认', ongoing: '运行中', error: '失败', done: '已完成未读' },
+      }
+    : {
+        label: 'Folded workspace preview',
+        jump: 'Open →',
+        count: (n) => `${n} sessions`,
+        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread' },
+      }
+}
+
+function documentIsChinese (doc) {
+  try {
+    let lang = ''
+    const root = doc !== null && doc !== undefined ? doc.documentElement : null
+    if (root !== null && root !== undefined) {
+      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
+      if (lang === '' && typeof root.lang === 'string') lang = root.lang
+    }
+    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
+    return /^zh/i.test(lang)
+  } catch {
+    return false
+  }
+}
+
+function closestWithAttr (node, attr) {
+  let current = node
+  while (current !== null && current !== undefined) {
+    if (typeof current.getAttribute === 'function' && current.getAttribute(attr) !== null) return current
+    current = current.parentNode
+  }
+  return null
+}
+
+function workspaceRowFor (node) {
+  let current = node
+  while (current !== null && current !== undefined) {
+    if (typeof current.getAttribute === 'function' && current.getAttribute('role') === 'treeitem') {
+      const key = current.getAttribute('data-row-key') ?? ''
+      return key.startsWith('workspace:') ? current : null
+    }
+    current = current.parentNode
+  }
+  return null
+}
+
+function containsNode (container, node) {
+  let current = node
+  while (current !== null && current !== undefined) {
+    if (current === container) return true
+    current = current.parentNode
+  }
+  return false
+}
+
+function workspacePreviewStyles () {
+  return `[${PREVIEW_ATTR}] {
+  position: fixed;
+  z-index: 9000;
+  box-sizing: border-box;
+  width: ${PREVIEW_WIDTH}px;
+  max-width: calc(100vw - 16px);
+  max-height: min(360px, calc(100vh - 16px));
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l4, var(--dsw-alias-border-l3));
+  border-radius: 10px;
+  background-color: var(--dsw-alias-hovercard-bg, var(--dsw-alias-bg-layer-2));
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l4), var(--dsw-shadow-lv3, 0 8px 24px rgba(0, 0, 0, 0.18));
+  font-size: 12.5px;
+  line-height: 1.45;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px) scale(0.985);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+[${PREVIEW_ATTR}].ef-preview-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+html[${PREVIEW_OPEN_ATTR}="on"] div:has(> [class*="hoverContent"]) {
+  display: none !important;
+}
+
+.ef-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ef-preview-header-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ef-preview-header-count {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ef-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  transition: background-color 0.12s ease;
+}
+
+.ef-preview-item:hover {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+}
+
+.ef-preview-item:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: -2px;
+}
+
+.ef-preview-mark {
+  display: inline-block;
+  flex: none;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 9999px;
+  box-sizing: border-box;
+}
+
+.ef-preview-mark-warning { background-color: var(--everforest-wt-island-warning); }
+.ef-preview-mark-error { background-color: var(--everforest-wt-island-error); }
+.ef-preview-mark-done { background-color: var(--everforest-wt-island-done); }
+.ef-preview-mark-ongoing {
+  width: 10px;
+  height: 10px;
+  background-color: transparent;
+  border: 1.75px solid color-mix(in srgb, var(--everforest-wt-island-ongoing) 28%, transparent);
+  border-top-color: var(--everforest-wt-island-ongoing);
+  animation: ${PREVIEW_SPIN} 0.9s linear infinite;
+}
+
+.ef-preview-main {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+.ef-preview-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.ef-preview-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.ef-preview-action {
+  flex: none;
+  font-size: 11px;
+  color: var(--dsw-alias-state-success-primary);
+}
+
+@keyframes ${PREVIEW_SPIN} {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-preview-mark-ongoing {
+    animation: none !important;
+  }
+}
+`
+}
+
+function installWorkspacePreview (options = {}) {
+  const doc = options.document
+  const win = options.window
+  const storage = options.storage ?? null
+  const noop = { update () {}, clearSources () {}, refresh () {}, close () {}, dispose () {} }
+  if (
+    doc === null || doc === undefined || doc.body === null || doc.body === undefined ||
+    doc.documentElement === null || doc.documentElement === undefined ||
+    typeof doc.createElement !== 'function' || typeof doc.addEventListener !== 'function'
+  ) return noop
+  const addListener = typeof doc.addEventListener === 'function' ? doc.addEventListener.bind(doc) : null
+  const removeDocListener = typeof doc.removeEventListener === 'function' ? doc.removeEventListener.bind(doc) : null
+  const addWinListener = win !== null && win !== undefined && typeof win.addEventListener === 'function' ? win.addEventListener.bind(win) : null
+  const removeWinListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function' ? win.removeEventListener.bind(win) : null
+  const setTimer = win !== null && win !== undefined && typeof win.setTimeout === 'function' ? win.setTimeout.bind(win) : (typeof setTimeout === 'function' ? setTimeout : null)
+  const clearTimer = win !== null && win !== undefined && typeof win.clearTimeout === 'function' ? win.clearTimeout.bind(win) : (typeof clearTimeout === 'function' ? clearTimeout : null)
+  let sources = null
+  let mode = undefined
+  let activeWsId = null
+  let activeAnchor = null
+  let activeSignature = ''
+  let isOpen = false
+  let closeTimer = null
+  let disposed = false
+  const popover = doc.createElement('div')
+  popover.setAttribute(PREVIEW_ATTR, '')
+  popover.className = 'ef-preview'
+  popover.setAttribute('role', 'dialog')
+  popover.setAttribute('aria-hidden', 'true')
+  try {
+    doc.body.appendChild(popover)
+  } catch {
+    return noop
+  }
+  try {
+    doc.documentElement.setAttribute(WORKSPACE_PREVIEW_ATTR, 'on')
+  } catch {  }
+  const revealer = createSessionRevealer({
+    document: doc,
+    window: win,
+    openSession: options.openSession,
+    getSources: () => sources,
+    getMode: () => mode === undefined ? null : mode,
+  })
+  const syncMode = () => {
+    let next = null
+    try { next = workspaceStatusMode(storage) } catch { next = null }
+    if (next === mode) return false
+    mode = next
+    return true
+  }
+  const itemsFor = (workspaceId) => {
+    try {
+      if (sources === null) return []
+      return workspacePreviewItems(sources, workspaceId, { nested: mode === 'tree' })
+    } catch {
+      return []
+    }
+  }
+  const signatureOf = (items) => items.map((item) => `${item.sessionId}:${item.state}:${item.title}:${item.workspaceTitle}`).join('|')
+  const workspaceTitleFor = (workspaceId) => {
+    if (sources === null || sources === undefined || !Array.isArray(sources.workspaces)) return workspaceId
+    const workspace = sources.workspaces.find((item) => item !== null && item !== undefined && item.workspaceId === workspaceId)
+    if (workspace === undefined) return workspaceId
+    if (typeof workspace.title === 'string' && workspace.title.trim() !== '') return workspace.title
+    if (typeof workspace.path === 'string' && workspace.path !== '') return workspace.path
+    return workspaceId
+  }
+  const anchorFor = (workspaceId) => {
+    if (typeof doc.querySelectorAll !== 'function') return null
+    let islands
+    try { islands = doc.querySelectorAll(`[${WORKSPACE_METRICS_ATTR}]`) } catch { return null }
+    if (islands === null || islands === undefined) return null
+    for (const island of islands) {
+      const row = workspaceRowFor(island)
+      if (row === null) continue
+      const key = row.getAttribute('data-row-key') ?? ''
+      if (key === `workspace:${workspaceId}`) return island
+    }
+    return null
+  }
+  const isFoldedRow = (row) => row !== null && row !== undefined && row.getAttribute('aria-expanded') === 'false'
+  const renderContent = (workspaceId, items, chinese) => {
+    const copy = previewCopy(chinese)
+    popover.setAttribute('aria-label', copy.label)
+    while (popover.firstChild) popover.removeChild(popover.firstChild)
+    const header = doc.createElement('div')
+    header.className = 'ef-preview-header'
+    const title = doc.createElement('span')
+    title.className = 'ef-preview-header-title'
+    title.textContent = workspaceTitleFor(workspaceId)
+    const count = doc.createElement('span')
+    count.className = 'ef-preview-header-count'
+    count.textContent = copy.count(items.length)
+    header.appendChild(title)
+    header.appendChild(count)
+    popover.appendChild(header)
+    const list = doc.createElement('div')
+    list.className = 'ef-preview-list'
+    for (const item of items) {
+      const button = doc.createElement('button')
+      button.type = 'button'
+      button.className = 'ef-preview-item'
+      button.setAttribute(PREVIEW_ITEM_ATTR, item.sessionId)
+      button.title = item.title
+      const mark = doc.createElement('span')
+      mark.className = `ef-preview-mark ef-preview-mark-${item.state}`
+      mark.setAttribute('aria-hidden', 'true')
+      const main = doc.createElement('span')
+      main.className = 'ef-preview-main'
+      const titleEl = doc.createElement('span')
+      titleEl.className = 'ef-preview-title'
+      titleEl.textContent = item.title
+      const meta = doc.createElement('span')
+      meta.className = 'ef-preview-meta'
+      meta.textContent = `${item.workspaceTitle} · ${copy.states[item.state]}`
+      main.appendChild(titleEl)
+      main.appendChild(meta)
+      const action = doc.createElement('span')
+      action.className = 'ef-preview-action'
+      action.setAttribute('aria-hidden', 'true')
+      action.textContent = copy.jump
+      button.appendChild(mark)
+      button.appendChild(main)
+      button.appendChild(action)
+      list.appendChild(button)
+    }
+    popover.appendChild(list)
+  }
+  const position = (anchor) => {
+    let rect = null
+    try { rect = anchor.getBoundingClientRect() } catch { rect = null }
+    if (rect === null || rect === undefined) return
+    let width = PREVIEW_WIDTH
+    let height = 0
+    try {
+      width = popover.offsetWidth || PREVIEW_WIDTH
+      height = popover.offsetHeight || 0
+    } catch { height = 0 }
+    let viewWidth = 1024
+    let viewHeight = 768
+    try {
+      if (win !== null && win !== undefined && typeof win.innerWidth === 'number') viewWidth = win.innerWidth
+      if (win !== null && win !== undefined && typeof win.innerHeight === 'number') viewHeight = win.innerHeight
+      if ((win === null || win === undefined || typeof win.innerWidth !== 'number') && doc.documentElement) viewWidth = doc.documentElement.clientWidth || viewWidth
+      if ((win === null || win === undefined || typeof win.innerHeight !== 'number') && doc.documentElement) viewHeight = doc.documentElement.clientHeight || viewHeight
+    } catch {  }
+    let left = rect.right + PREVIEW_GAP
+    if (left + width > viewWidth - PREVIEW_GAP) left = rect.left - width - PREVIEW_GAP
+    left = Math.max(PREVIEW_GAP, Math.min(left, viewWidth - width - PREVIEW_GAP))
+    let top = rect.top - 6
+    if (top + height > viewHeight - PREVIEW_GAP) top = viewHeight - height - PREVIEW_GAP
+    top = Math.max(PREVIEW_GAP, Math.min(top, Math.max(PREVIEW_GAP, viewHeight - height - PREVIEW_GAP)))
+    try {
+      popover.style.left = `${Math.round(left)}px`
+      popover.style.top = `${Math.round(top)}px`
+    } catch {  }
+  }
+  const cancelClose = () => {
+    if (closeTimer === null) return
+    try {
+      if (clearTimer !== null) clearTimer(closeTimer)
+      else clearTimeout(closeTimer)
+    } catch {  }
+    closeTimer = null
+  }
+  function close () {
+    cancelClose()
+    activeWsId = null
+    activeAnchor = null
+    activeSignature = ''
+    isOpen = false
+    try {
+      popover.classList.remove('ef-preview-open')
+      popover.setAttribute('aria-hidden', 'true')
+      if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.removeAttribute === 'function') {
+        doc.documentElement.removeAttribute(PREVIEW_OPEN_ATTR)
+      }
+    } catch {  }
+  }
+  function scheduleClose () {
+    if (disposed || !isOpen) return
+    cancelClose()
+    const run = () => {
+      closeTimer = null
+      if (!disposed) close()
+    }
+    try {
+      closeTimer = setTimer !== null ? setTimer(run, PREVIEW_CLOSE_DELAY) : setTimeout(run, PREVIEW_CLOSE_DELAY)
+    } catch {
+      run()
+    }
+  }
+  const openFor = (workspaceId, anchor) => {
+    if (disposed) return
+    const items = itemsFor(workspaceId)
+    if (items.length === 0) {
+      close()
+      return
+    }
+    const chinese = documentIsChinese(doc)
+    const signature = `${chinese ? 'zh' : 'en'}|${signatureOf(items)}`
+    activeWsId = workspaceId
+    activeAnchor = anchor
+    isOpen = true
+    if (signature !== activeSignature) {
+      activeSignature = signature
+      try { renderContent(workspaceId, items, chinese) } catch {  }
+    }
+    position(anchor)
+    try {
+      popover.classList.add('ef-preview-open')
+      popover.removeAttribute('aria-hidden')
+      if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.setAttribute === 'function') {
+        doc.documentElement.setAttribute(PREVIEW_OPEN_ATTR, 'on')
+      }
+    } catch {  }
+  }
+  const refresh = () => {
+    if (disposed || activeWsId === null) return
+    const anchor = anchorFor(activeWsId)
+    if (anchor === null) {
+      close()
+      return
+    }
+    const items = itemsFor(activeWsId)
+    if (items.length === 0) {
+      close()
+      return
+    }
+    activeAnchor = anchor
+    const chinese = documentIsChinese(doc)
+    const signature = `${chinese ? 'zh' : 'en'}|${signatureOf(items)}`
+    if (signature !== activeSignature) {
+      activeSignature = signature
+      try { renderContent(activeWsId, items, chinese) } catch {  }
+    }
+    position(anchor)
+  }
+  function onClick (event) {
+    if (disposed) return
+    const target = event !== null && event !== undefined ? event.target : null
+    if (containsNode(popover, target)) return
+    const island = closestWithAttr(target, WORKSPACE_METRICS_ATTR)
+    if (island !== null) {
+      const row = workspaceRowFor(island)
+      if (isFoldedRow(row)) {
+        const key = row.getAttribute('data-row-key') ?? ''
+        const workspaceId = key.slice('workspace:'.length)
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        if (typeof event.stopPropagation === 'function') event.stopPropagation()
+        cancelClose()
+        openFor(workspaceId, island)
+        return
+      }
+    }
+    if (isOpen) close()
+  }
+  function onPointerOver (event) {
+    if (disposed) return
+    const target = event !== null && event !== undefined ? event.target : null
+    if (containsNode(popover, target)) {
+      cancelClose()
+      return
+    }
+    const island = closestWithAttr(target, WORKSPACE_METRICS_ATTR)
+    if (island === null) return
+    const row = workspaceRowFor(island)
+    if (!isFoldedRow(row)) return
+    const key = row.getAttribute('data-row-key') ?? ''
+    const workspaceId = key.slice('workspace:'.length)
+    if (typeof event.stopPropagation === 'function') event.stopPropagation()
+    cancelClose()
+    if (isOpen && activeWsId === workspaceId) {
+      position(island)
+      return
+    }
+    openFor(workspaceId, island)
+  }
+  function onPointerOut (event) {
+    if (disposed || !isOpen) return
+    const target = event !== null && event !== undefined ? event.target : null
+    const related = event !== null && event !== undefined ? event.relatedTarget : null
+    const fromIsland = closestWithAttr(target, WORKSPACE_METRICS_ATTR) !== null
+    const fromPopover = containsNode(popover, target)
+    if (!fromIsland && !fromPopover) return
+    if (related !== null && related !== undefined) {
+      if (containsNode(popover, related)) return
+      if (closestWithAttr(related, WORKSPACE_METRICS_ATTR) !== null) return
+    }
+    scheduleClose()
+  }
+  function onPopoverClick (event) {
+    if (disposed) return
+    const item = closestWithAttr(event !== null && event !== undefined ? event.target : null, PREVIEW_ITEM_ATTR)
+    if (item === null || !containsNode(popover, item)) return
+    const sessionId = item.getAttribute(PREVIEW_ITEM_ATTR)
+    close()
+    if (typeof sessionId === 'string' && sessionId !== '') revealer.reveal(sessionId)
+  }
+  function onKeyDown (event) {
+    if (disposed || !isOpen) return
+    if (event !== null && event !== undefined && (event.key === 'Escape' || event.key === 'Esc')) close()
+  }
+  function onScroll () {
+    if (disposed || !isOpen) return
+    close()
+  }
+  function onResize () {
+    if (disposed || !isOpen) return
+    close()
+  }
+  try {
+    popover.addEventListener('click', onPopoverClick)
+    if (addListener !== null) {
+      addListener('click', onClick, true)
+      addListener('pointerover', onPointerOver, true)
+      addListener('pointerout', onPointerOut, true)
+      addListener('scroll', onScroll, true)
+    }
+    if (addWinListener !== null) {
+      addWinListener('keydown', onKeyDown, true)
+      addWinListener('resize', onResize)
+    }
+  } catch {  }
+  return {
+    update (next) {
+      if (disposed) return
+      sources = next ?? null
+      syncMode()
+      if (isOpen) refresh()
+    },
+    clearSources () {
+      if (disposed) return
+      sources = null
+      close()
+    },
+    refresh,
+    close,
+    dispose () {
+      if (disposed) return
+      disposed = true
+      close()
+      revealer.dispose()
+      try {
+        popover.removeEventListener('click', onPopoverClick)
+        if (removeDocListener !== null) {
+          removeDocListener('click', onClick, true)
+          removeDocListener('pointerover', onPointerOver, true)
+          removeDocListener('pointerout', onPointerOut, true)
+          removeDocListener('scroll', onScroll, true)
+        }
+        if (removeWinListener !== null) {
+          removeWinListener('keydown', onKeyDown, true)
+          removeWinListener('resize', onResize)
+        }
+        if (popover.parentNode !== null && popover.parentNode !== undefined && typeof popover.parentNode.removeChild === 'function') popover.parentNode.removeChild(popover)
+        if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.removeAttribute === 'function') doc.documentElement.removeAttribute(WORKSPACE_PREVIEW_ATTR)
+      } catch {  }
+    },
+  }
+}
+
+  return { PREVIEW_ATTR, PREVIEW_ITEM_ATTR, PREVIEW_OPEN_ATTR, PREVIEW_WIDTH, PREVIEW_GAP, PREVIEW_CLOSE_DELAY, PREVIEW_SPIN, workspacePreviewStyles, installWorkspacePreview }
 })()
 
 // ---------------------------------------------------------------- src/turn-rail.js
-const __mod_18_turn_rail_js = (() => {
+const __mod_20_turn_rail_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_5_css_utils_js
 
@@ -4393,7 +5745,7 @@ const TURN_RAIL_REDUCED_MOTION_BLOCKS = 1
 })()
 
 // ---------------------------------------------------------------- src/question-choices.js
-const __mod_19_question_choices_js = (() => {
+const __mod_21_question_choices_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
@@ -4449,7 +5801,7 @@ function questionChoiceStyles () {
 })()
 
 // ---------------------------------------------------------------- src/form-checkbox.js
-const __mod_20_form_checkbox_js = (() => {
+const __mod_22_form_checkbox_js = (() => {
   const { DSH_ANCHORS } = __mod_5_css_utils_js
 
 const FORM_CHECKBOX = `:is(${DSH_ANCHORS.checkbox}, ${DSH_ANCHORS.acknowledgement}) input[type="checkbox"]`
@@ -4519,7 +5871,7 @@ function formCheckboxStyles () {
 })()
 
 // ---------------------------------------------------------------- src/timeline-panel.js
-const __mod_21_timeline_panel_js = (() => {
+const __mod_23_timeline_panel_js = (() => {
   const { DEFAULT_STATE, resolvePalette, SCHEMES } = __mod_0_palette_js
   const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
 
@@ -4562,7 +5914,7 @@ const TIMELINE_PANEL_RULES = SCHEMES.length
 })()
 
 // ---------------------------------------------------------------- src/code-viewer.js
-const __mod_22_code_viewer_js = (() => {
+const __mod_24_code_viewer_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
 
@@ -4635,7 +5987,7 @@ function codeViewerStyles () {
 })()
 
 // ---------------------------------------------------------------- src/hero-title.js
-const __mod_23_hero_title_js = (() => {
+const __mod_25_hero_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
 
@@ -4673,7 +6025,7 @@ function heroTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/ui-accents.js
-const __mod_24_ui_accents_js = (() => {
+const __mod_26_ui_accents_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
@@ -4740,7 +6092,7 @@ function uiAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/plugin-update.js
-const __mod_25_plugin_update_js = (() => {
+const __mod_27_plugin_update_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
@@ -4810,7 +6162,7 @@ function pluginUpdateStyles () {
 })()
 
 // ---------------------------------------------------------------- src/chat-bubble.js
-const __mod_26_chat_bubble_js = (() => {
+const __mod_28_chat_bubble_js = (() => {
   const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
   const { COLOR_MODE_ON } = __mod_4_color_mode_js
@@ -5279,7 +6631,7 @@ function chatBubbleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js
-const __mod_27_work_steps_js = (() => {
+const __mod_29_work_steps_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
   const { mix } = __mod_1_color_js
@@ -5330,7 +6682,7 @@ function workStepStyles () {
 })()
 
 // ---------------------------------------------------------------- src/home-whale.js
-const __mod_28_home_whale_js = (() => {
+const __mod_30_home_whale_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
   const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
 
@@ -5371,7 +6723,7 @@ function homeWhaleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-icon.js
-const __mod_29_nav_icon_js = (() => {
+const __mod_31_nav_icon_js = (() => {
 const NAV_ICON_SLOT = 'settings.section.icon'
 
 const NAV_GLYPH_PATH = 'M8 1.2 3.4 7.6h2.1L2.2 12.4h4.4v2.4h2.8v-2.4h4.4L10.5 7.6h2.1z'
@@ -5399,7 +6751,7 @@ function createSettingsNavIcon ({ h } = {}) {
 })()
 
 // ---------------------------------------------------------------- src/state.js
-const __mod_30_state_js = (() => {
+const __mod_32_state_js = (() => {
   const { DEFAULT_STATE, STRENGTHS } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, normalizeFeatures } = __mod_2_features_js
 
@@ -5538,10 +6890,10 @@ function resetState(storage) {
 })()
 
 // ---------------------------------------------------------------- src/durable.js
-const __mod_31_durable_js = (() => {
+const __mod_33_durable_js = (() => {
   const { DEFAULT_STATE } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, FEATURE_KEYS, isFeatureKey, normalizeFeatures } = __mod_2_features_js
-  const { normalizeStateFields, STATE_VERSION } = __mod_30_state_js
+  const { normalizeStateFields, STATE_VERSION } = __mod_32_state_js
 
 const ENTRY_ID = 'everforest'
 
@@ -5617,7 +6969,7 @@ function bootHintState(hint) {
 })()
 
 // ---------------------------------------------------------------- src/locale.js
-const __mod_32_locale_js = (() => {
+const __mod_34_locale_js = (() => {
 const NS = 'settings.everforest'
 
 const EN = {
@@ -5646,6 +6998,8 @@ const EN = {
   'features.title': 'Features',
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.statusTriage': 'Status jump bar',
+  'feature.islandPreview': 'Folded workspace preview',
   'feature.tableTools': 'Table enhancements',
   'feature.codeColoring': 'Code coloring',
 
@@ -5679,6 +7033,8 @@ const ZH = {
   'features.title': '功能',
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.statusTriage': '全局状态跳转条',
+  'feature.islandPreview': '折叠胶囊悬停预览',
   'feature.tableTools': '表格样式优化',
   'feature.codeColoring': '代码着色',
 
@@ -5690,7 +7046,7 @@ const ZH = {
 })()
 
 // ---------------------------------------------------------------- src/settings-page.js
-const __mod_33_settings_page_js = (() => {
+const __mod_35_settings_page_js = (() => {
   const { FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
 
 const SETTINGS_STYLES = `
@@ -6326,7 +7682,7 @@ function createSettingsComponent(dependencies) {
 })()
 
 // ---------------------------------------------------------------- src/theme-spotlight.js
-const __mod_34_theme_spotlight_js = (() => {
+const __mod_36_theme_spotlight_js = (() => {
 const SPOTLIGHT_DURATION_MS = 400
 
 const SPOTLIGHT_EASING = 'ease-in'
@@ -6498,7 +7854,7 @@ function createThemeSpotlight({
 })()
 
 // ---------------------------------------------------------------- src/client-entry.js
-const __mod_35_client_entry_js = (() => {
+const __mod_37_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_4_color_mode_js
   const { createColumnWidthMemory } = __mod_7_colwidth_store_js
@@ -6512,26 +7868,28 @@ const __mod_35_client_entry_js = (() => {
   const { runningTitleStyles } = __mod_15_running_title_js
   const { runningSpinnerStyles } = __mod_16_running_spinner_js
   const { installWorkspaceTreeStatus, workspaceTreeStyles } = __mod_17_workspace_tree_js
-  const { heroTitleStyles } = __mod_23_hero_title_js
-  const { uiAccentStyles } = __mod_24_ui_accents_js
-  const { pluginUpdateStyles } = __mod_25_plugin_update_js
-  const { chatBubbleStyles } = __mod_26_chat_bubble_js
-  const { workStepStyles } = __mod_27_work_steps_js
-  const { homeWhaleStyles } = __mod_28_home_whale_js
-  const { turnRailStyles } = __mod_18_turn_rail_js
-  const { questionChoiceStyles } = __mod_19_question_choices_js
-  const { formCheckboxStyles } = __mod_20_form_checkbox_js
+  const { installSessionTriage, sessionTriageStyles } = __mod_18_session_triage_js
+  const { installWorkspacePreview, workspacePreviewStyles } = __mod_19_workspace_preview_js
+  const { heroTitleStyles } = __mod_25_hero_title_js
+  const { uiAccentStyles } = __mod_26_ui_accents_js
+  const { pluginUpdateStyles } = __mod_27_plugin_update_js
+  const { chatBubbleStyles } = __mod_28_chat_bubble_js
+  const { workStepStyles } = __mod_29_work_steps_js
+  const { homeWhaleStyles } = __mod_30_home_whale_js
+  const { turnRailStyles } = __mod_20_turn_rail_js
+  const { questionChoiceStyles } = __mod_21_question_choices_js
+  const { formCheckboxStyles } = __mod_22_form_checkbox_js
   const { hoverCardStyles } = __mod_12_hover_card_js
-  const { timelinePanelStyles } = __mod_21_timeline_panel_js
-  const { codeViewerStyles } = __mod_22_code_viewer_js
-  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_29_nav_icon_js
+  const { timelinePanelStyles } = __mod_23_timeline_panel_js
+  const { codeViewerStyles } = __mod_24_code_viewer_js
+  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_31_nav_icon_js
   const { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } = __mod_3_tokens_js
   const { FEATURE_KEYS, isFeatureKey } = __mod_2_features_js
-  const { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } = __mod_30_state_js
-  const { bootHintState, ENTRY_ID, featureSetOps, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToFullSetOps, stateToSetOps, stateToUnsetOps } = __mod_31_durable_js
-  const { EN, NS, ZH } = __mod_32_locale_js
-  const { SETTINGS_STYLES, createSettingsComponent } = __mod_33_settings_page_js
-  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_34_theme_spotlight_js
+  const { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } = __mod_32_state_js
+  const { bootHintState, ENTRY_ID, featureSetOps, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToFullSetOps, stateToSetOps, stateToUnsetOps } = __mod_33_durable_js
+  const { EN, NS, ZH } = __mod_34_locale_js
+  const { SETTINGS_STYLES, createSettingsComponent } = __mod_35_settings_page_js
+  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_36_theme_spotlight_js
 
 const PACKAGE_ID = 'dsh-everforest'
 const LOG_PREFIX = '[everforest]'
@@ -6788,21 +8146,28 @@ function apply(ctx) {
     mountStyleSheet(owner, buildStyles(), label)
   }
 
+  let latestSources = null
   let workspaceTreeController = null
+  let triageController = null
+  let previewController = null
+  let browserStorage = null
+  try {
+    browserStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
+  } catch {
+    browserStorage = null
+  }
   ctx.effect(() => {
     if (typeof document === 'undefined' || !document.documentElement) return undefined
-    let workspaceTreeStorage = null
-    try {
-      workspaceTreeStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
-    } catch {
-      workspaceTreeStorage = null
-    }
     try {
       workspaceTreeController = installWorkspaceTreeStatus({
         document,
         window: typeof window === 'undefined' ? undefined : window,
-        storage: workspaceTreeStorage,
+        storage: browserStorage,
         tray: state.workspaceStatusTray !== false,
+
+        afterApply: () => {
+          if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
+        },
       })
     } catch (error) {
       workspaceTreeController = null
@@ -6842,18 +8207,21 @@ function apply(ctx) {
         if (!workspaceList || !sessionList || !sessionStatus) return undefined
         let sourceWarned = false
         const push = () => {
-          const controller = workspaceTreeController
-          if (controller === null) return
+          if (workspaceTreeController === null && triageController === null && previewController === null) return
           try {
             const workspaceSnapshot = workspaceList.getSnapshot()
             const sessionSnapshot = sessionList.getSnapshot()
             const statusSnapshot = sessionStatus.getSnapshot()
-            controller.update({
+            const snapshot = {
               workspaces: workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : [],
               archivedSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [],
               sessions: sessionSnapshot,
               statuses: statusSnapshot,
-            })
+            }
+            latestSources = snapshot
+            if (workspaceTreeController !== null) workspaceTreeController.update(snapshot)
+            if (triageController !== null) triageController.update(snapshot)
+            if (previewController !== null) previewController.update(snapshot)
           } catch (error) {
             if (!sourceWarned) {
               sourceWarned = true
@@ -6881,7 +8249,10 @@ function apply(ctx) {
 
             }
           }
+          latestSources = null
           if (workspaceTreeController !== null) workspaceTreeController.clearSources()
+          if (triageController !== null) triageController.clearSources()
+          if (previewController !== null) previewController.clearSources()
         }
       })
     } catch (error) {
@@ -6889,7 +8260,84 @@ function apply(ctx) {
     }
   }
 
+  function openSessionById(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId === '') return false
+    try {
+      const uiWorkspace = typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : undefined
+      if (uiWorkspace && typeof uiWorkspace.openSession === 'function') {
+        uiWorkspace.openSession(sessionId)
+        return true
+      }
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} could not open the selected Session; falling back to its row`, error)
+    }
+    return false
+  }
   const featureMounts = {
+    statusTriage() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/session-triage', sessionTriageStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const controller = installSessionTriage({
+          document: doc,
+          window: win,
+          storage: browserStorage,
+          openSession: openSessionById,
+        })
+        triageController = controller
+        if (latestSources !== null) controller.update(latestSources)
+        disposers.push(() => {
+          if (triageController === controller) triageController = null
+          controller.dispose()
+        })
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} status jump bar could not be installed; the sidebar keeps its current look`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+
+          }
+        }
+      }
+    },
+    islandPreview() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/workspace-preview', workspacePreviewStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const controller = installWorkspacePreview({
+          document: doc,
+          window: win,
+          storage: browserStorage,
+          openSession: openSessionById,
+        })
+        previewController = controller
+        if (latestSources !== null) controller.update(latestSources)
+        disposers.push(() => {
+          if (previewController === controller) previewController = null
+          controller.dispose()
+        })
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} folded workspace preview could not be installed; the status pills keep their resting look`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+
+          }
+        }
+      }
+    },
     codeColoring() {
       return installStyleSheet(PACKAGE_ID + '/code-viewer', codeViewerStyles())
     },
@@ -6937,6 +8385,9 @@ function apply(ctx) {
       if (key === 'workspaceStatusTray') {
         if (workspaceTreeController !== null && typeof workspaceTreeController.setTrayEnabled === 'function') {
           workspaceTreeController.setTrayEnabled(enabled)
+        }
+        if (!enabled && previewController !== null && typeof previewController.close === 'function') {
+          previewController.close()
         }
         continue
       }
@@ -7392,6 +8843,6 @@ function apply(ctx) {
   return { name, inject, apply }
 })()
 
-    return __mod_35_client_entry_js
+    return __mod_37_client_entry_js
   },
 })

@@ -4,7 +4,7 @@
  * The palette choice (`light` = Hard/Medium/Soft, `dark` = Hard/Medium/Soft)
  * used to live only in the browser's `localStorage`, so switching browsers or
  * opening the Web host on a fresh random port lost it. Since 2026-12-31 the
- * three feature toggles (`src/features.js`) are durable the same way: one flat
+ * feature toggles (`src/features.js`) are durable the same way: one flat
  * volatile boolean per switch, default `true`. The active profile's
  * `cordis.patch.yml` gets a row
  *

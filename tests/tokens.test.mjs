@@ -296,6 +296,22 @@ test('brand mapping: official statusline1 accent with bg0 foreground, blue link'
   assert.equal(overlay['--shiki-token-keyword'].light, FOREGROUNDS.light.blue)
 })
 
+test('the light·soft link blue is the muted header blue; syntax blue stays with the code palette', () => {
+  // 2026-12-31: after the inline-code chip, the user reported the finished-row
+  // blue and asked for an audit of the same blue. light·soft's UI link role now
+  // takes `header_blue` instead of the saturated palette blue; syntax tokens
+  // (Shiki keyword / JSON-tree keyword) stay on the palette blue because they
+  // are one hue of the code syntax palette, not a UI accent.
+  const soft = tokensFor({ light: 'soft', dark: 'hard' })
+  assert.equal(soft['--dsw-alias-link'].light, FOREGROUNDS.light.headerBlue)
+  assert.equal(soft['--shiki-token-keyword'].light, FOREGROUNDS.light.blue)
+  assert.equal(soft['--dsw-alias-json-tree-keyword'].light, FOREGROUNDS.light.blue)
+  for (const strength of ['hard', 'medium']) {
+    const other = tokensFor({ light: strength, dark: 'hard' })
+    assert.equal(other['--dsw-alias-link'].light, FOREGROUNDS.light.blue, `light-${strength} keeps the palette blue`)
+  }
+})
+
 test('on-color ink stays DSH white on saturated fills', () => {
   // 2026-11-13 user report: in the dark schemes the composer send / stop glyph
   // read tan instead of white. DSH declares --dsw-alias-label-on-color as
@@ -394,25 +410,25 @@ test('inline code is a background chip, not a foreground accent', () => {
   assert.ok(darkChipLuminance < relativeLuminance(darkRamp.bg0), 'dark chip must stay darker than bg0')
 })
 
-test('the light·soft inline chip is raised from white, not washed into the canvas', () => {
-  // 2026-11-15 follow-up: `bg_blue` has no room on the cream canvas. The guard
-  // pulled it to #e6e8da — 1.036:1 from the canvas — and both of its inks landed
-  // exactly on their floors (label 4.50, code 3.00), so it could neither be
-  // deepened nor left as is: next to the hard / medium chips (1.077 / 1.075) it
-  // read as "no background". The chip is raised toward `fg.blue` instead, the
-  // direction every light·soft surface takes.
+test('the light·soft inline chip is soft moss paper, not a cool near-white slab', () => {
+  // 2026-11-15 first raised the chip from white toward `fg.blue` (#eff6fa).
+  // 2026-12-31 the user read that cool near-white slab on the cream canvas as
+  // an HDR highlight. The chip now shares the chat bubble's raised moss paper
+  // (#f1f2e5): warm sage instead of cool white, still above the canvas but a
+  // gentler step (1.060:1 vs 1.098:1).
   const overlay = tokensFor({ light: 'soft', dark: 'soft' })
   const chip = overlay['--dsw-alias-markdown-inline-code'].light
   const canvas = overlay['--dsw-alias-bg-base'].light
   const label = overlay['--dsw-alias-label-primary'].light
-  assert.equal(chip, '#eff6fa')
+  assert.equal(chip, '#f1f2e5')
   assert.ok(relativeLuminance(chip) > relativeLuminance(canvas), 'the raised chip sits above the canvas')
   const step = contrastRatio(chip, canvas)
-  assert.ok(step >= 1.08, `chip / canvas = ${step.toFixed(3)} < 1.08`)
+  assert.ok(step >= 1.05, `chip / canvas = ${step.toFixed(3)} < 1.05`)
+  assert.ok(step < 1.08, `chip / canvas = ${step.toFixed(3)} is brighter than the soft paper allows`)
   assert.ok(contrastRatio(label, chip) >= 4.5, 'label-primary stays AA on the chip')
   assert.ok(
-    contrastRatio(FOREGROUNDS.light.blue, chip) >= 3,
-    'inline-code text keeps its 3:1 floor on the raised chip'
+    contrastRatio(FOREGROUNDS.light.headerBlue, chip) >= 3,
+    'the deepened inline-code ink keeps its 3:1 floor on the soft chip'
   )
 })
 

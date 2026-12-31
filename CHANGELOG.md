@@ -19,6 +19,15 @@
 - 设置页新增三个功能开关：工作区状态胶囊、表格样式优化、代码着色
 - 关闭工作区状态胶囊隐藏整个状态指示（含数字）
 - 关闭表格样式优化恢复原生表格，关闭代码着色恢复代码块与预览原生配色
+- 新增全局状态跳转条
+- 折叠工作区计数胶囊可悬停预览并直达会话
+- 设置页新增两个功能开关
+
+### Changed
+
+- 优化浅色 soft 对话行内代码配色
+- 浅色 soft 的蓝色状态与链接统一调柔
+- 浅色 soft 完成行改为中性灰纸色
 
 ---
 
@@ -30,6 +39,15 @@
 - The Settings page adds three feature switches: workspace status pills, table enhancements and code coloring
 - Turning off workspace status pills hides the whole indicator, count included
 - Turning off table enhancements restores native tables, and turning off code coloring restores native colours for code blocks and previews
+- Add a global status jump bar
+- Hovering a folded workspace's count pill previews its sessions and opens one
+- The Settings page adds two feature switches
+
+### Changed
+
+- Soften inline code colours in light soft mode
+- Soften blue status and link colours in light soft mode
+- Finished rows in light soft use a neutral grey-paper fill
 
 ## [1.7.9] - 2026-12-30
 
