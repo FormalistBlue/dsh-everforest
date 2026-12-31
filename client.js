@@ -4437,7 +4437,7 @@ const TRIAGE_SHORTCUT_ORDER = Object.freeze(['warning', 'failed', 'unread', 'ong
 
 const TRIAGE_TEXT_CONTRAST = 4.5
 
-const TRIAGE_LIGHT_WARNING_INK_CONTRAST = 3
+const TRIAGE_LIGHT_INK_CONTRAST = 3
 
 const TRIAGE_STATUS_VARS = Object.freeze({
   warning: 'warning',
@@ -4553,12 +4553,12 @@ function sessionTriageRoles () {
       for (const key of TRIAGE_COLOR_KEYS) {
         const accentColor = island[key]
         accent[key] = accentColor
-        const warningLight = key === 'warning' && scheme === 'light'
+        const light = scheme === 'light'
         ink[key] = guardedStatusInk(
           accentColor,
           surface,
-          warningLight ? '#000000' : toward,
-          warningLight ? TRIAGE_LIGHT_WARNING_INK_CONTRAST : TRIAGE_TEXT_CONTRAST
+          light && key === 'warning' ? '#000000' : toward,
+          light && key !== 'error' ? TRIAGE_LIGHT_INK_CONTRAST : TRIAGE_TEXT_CONTRAST
         )
         idleLabel[key] = alpha(ink[key], weights.idleLabel)
         idleCount[key] = alpha(ink[key], weights.idleCount)

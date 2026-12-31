@@ -159,7 +159,7 @@ test('sessionTriageRoles keep the status inks legible on every sidebar', () => {
   for (const [variant, role] of Object.entries(roles)) {
     for (const key of ['warning', 'ongoing', 'done', 'error']) {
       const ratio = contrastRatio(role.ink[key], role.surface)
-      const floor = key === 'warning' && variant.startsWith('light-') ? 3 : 4.5
+      const floor = variant.startsWith('light-') && key !== 'error' ? 3 : 4.5
       assert.ok(ratio >= floor, `${variant}.${key}: ink on sidebar = ${ratio.toFixed(2)} < ${floor}`)
       assert.match(role.idleLabel[key], /^#[0-9a-f]{8}$/)
       assert.match(role.idleCount[key], /^#[0-9a-f]{8}$/)

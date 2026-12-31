@@ -66,12 +66,14 @@ export const TRIAGE_SHORTCUT_ORDER = Object.freeze(['warning', 'failed', 'unread
 const TRIAGE_TEXT_CONTRAST = 4.5
 
 /**
- * Light-mode warning ink floor. The bright yellow warning loses its clean hue
- * once guarded to 4.5:1 on the cream sidebar, so it uses the theme's existing
- * 3:1 accent-text floor (the same floor color-mode gives h5/h6, emphasis and
- * links); every other status ink keeps 4.5:1.
+ * Light-mode status ink floor for the non-error states. The bright status hues
+ * lose their clean colour once guarded to 4.5:1 on the cream sidebar (green
+ * turns dark olive, blue turns navy, yellow turns ochre), so warning / ongoing
+ * / done use the theme's existing 3:1 accent-text floor — the same floor
+ * color-mode gives h5/h6, emphasis and links. The failed red and every dark
+ * ink keep 4.5:1.
  */
-const TRIAGE_LIGHT_WARNING_INK_CONTRAST = 3
+const TRIAGE_LIGHT_INK_CONTRAST = 3
 
 /** Status key -> the workspace-tree / token colour key it reuses. */
 const TRIAGE_STATUS_VARS = Object.freeze({
@@ -202,7 +204,7 @@ function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST
 /**
  * The proposal-2 triage colours of the six variants: the state accents (the
  * workspace count-island marks, with the warning yellow), the guarded text
- * inks (AA 4.5, except the light warning's 3:1 accent-text floor), their faint
+ * inks (AA 4.5 in dark; the 3:1 accent-text floor in light), their faint
  * zero-count weights, the hover wash and the bar's hairline.
  * @returns {Record<string, { surface: string, accent: Record<string, string>, ink: Record<string, string>, idleLabel: Record<string, string>, idleCount: Record<string, string>, hover: Record<string, string>, line: string }>}
  */
@@ -227,12 +229,12 @@ export function sessionTriageRoles () {
       for (const key of TRIAGE_COLOR_KEYS) {
         const accentColor = island[key]
         accent[key] = accentColor
-        const warningLight = key === 'warning' && scheme === 'light'
+        const light = scheme === 'light'
         ink[key] = guardedStatusInk(
           accentColor,
           surface,
-          warningLight ? '#000000' : toward,
-          warningLight ? TRIAGE_LIGHT_WARNING_INK_CONTRAST : TRIAGE_TEXT_CONTRAST
+          light && key === 'warning' ? '#000000' : toward,
+          light && key !== 'error' ? TRIAGE_LIGHT_INK_CONTRAST : TRIAGE_TEXT_CONTRAST
         )
         idleLabel[key] = alpha(ink[key], weights.idleLabel)
         idleCount[key] = alpha(ink[key], weights.idleCount)
