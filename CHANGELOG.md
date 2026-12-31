@@ -27,6 +27,7 @@
 - 优化浅色 soft 对话行内代码配色
 - 浅色 soft 的蓝色状态与链接统一调柔
 - 浅色 soft 完成行改为中性灰纸色
+- 提亮深色模式失败会话的红色底色
 
 ---
 
@@ -46,6 +47,7 @@
 - Soften inline code colours in light soft mode
 - Soften blue status and link colours in light soft mode
 - Finished rows in light soft use a neutral grey-paper fill
+- Brighten failed-session row backgrounds in dark mode
 
 ## [1.7.9] - 2026-12-30
 

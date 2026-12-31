@@ -357,6 +357,14 @@ const ROW_ERROR_HOVER_TARGET = 4.1
 const ROW_ERROR_TINT_START = 0.3
 
 /**
+ * How far the dark failed-session row moves from the palette `bg_red` toward
+ * `fg.red`. The dark surface read as a flat maroon, so each dark strength lifts
+ * 7% toward the red accent while staying above the 4.5:1 label gate
+ * (2026-12-31 request: "深色模式，失败的对话的背景色的这个红色，稍微提亮一点").
+ */
+const DARK_ERROR_ROW_LIFT = 0.07
+
+/**
  * Deepen a row fill toward its accent until it is `target` L* away from the
  * sidebar, keeping the last step that still passes the text gate.
  * @param {string} color - guarded palette fill.
@@ -614,7 +622,6 @@ function buildColorModeRoles () {
     const tableHandle = fg.headerAqua
     // Status dots sit on both the canvas and the sidebar.
     const dotWarn = guardTo(fg.orange, [bg, sidebar], DOT_CONTRAST, ink)
-    const dotError = guardTo(fg.red, [bg, sidebar], DOT_CONTRAST, ink)
     /**
      * Session-row fill from the palette's `bg_yellow` / `bg_blue` / `bg_green` / `bg_red`. The light
      * waiting rows are deepened toward their accent when the palette value sits
@@ -688,17 +695,33 @@ function buildColorModeRoles () {
         fg[ramp.accent],
         warn ? ROW_WARN_SEPARATION : ROW_DONE_SEPARATION
       )
-      if (!hovered) return fill
+      if (!hovered) {
+        // Dark failed rows get one gentle step toward the red accent (2026-12-31
+        // request); the guard backs it off if the label gate would break.
+        return state === 'error' && scheme === 'dark'
+          ? safeTint(fill, fg.red, DARK_ERROR_ROW_LIFT, labelPrimary)
+          : fill
+      }
       const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
       return readableRowFill(hoverFill, palette.ramp.bg0, labelPrimary)
     }
     const doneFill = rowFill('done')
     const doneHoverFill = rowFill('doneHover')
+    const errorFill = rowFill('error')
+    const errorHoverFill = rowFill('errorHover')
     // light·soft's done row is tinted, so the done dot also sits on that band
     // (and on its hover step); guard it against all four surfaces there.
     const dotDone = guardTo(
       blueAccent,
       scheme === 'light' && strength === 'soft' ? [bg, sidebar, doneFill, doneHoverFill] : [bg, sidebar],
+      DOT_CONTRAST,
+      ink
+    )
+    // The dark failed row is lifted toward the red accent and carries its dot on
+    // that fill (and the hover step), so guard the dot against those surfaces too.
+    const dotError = guardTo(
+      fg.red,
+      scheme === 'dark' ? [bg, sidebar, errorFill, errorHoverFill] : [bg, sidebar],
       DOT_CONTRAST,
       ink
     )
@@ -739,8 +762,8 @@ function buildColorModeRoles () {
       rowDoneHover: doneHoverFill,
       rowOngoing: rowFill('ongoing'),
       rowOngoingHover: rowFill('ongoingHover'),
-      rowError: rowFill('error'),
-      rowErrorHover: rowFill('errorHover'),
+      rowError: errorFill,
+      rowErrorHover: errorHoverFill,
       // Status dots sit on both the canvas and the sidebar.
       dotWarn,
       dotDone,

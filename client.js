@@ -1139,6 +1139,8 @@ const ROW_ERROR_HOVER_TARGET = 4.1
 
 const ROW_ERROR_TINT_START = 0.3
 
+const DARK_ERROR_ROW_LIFT = 0.07
+
 function liftRowFill (color, sidebar, ink, accent, target) {
   const distance = (fill) => Math.abs(labLightness(fill) - labLightness(sidebar))
   if (distance(color) >= target) return color
@@ -1249,7 +1251,6 @@ function buildColorModeRoles () {
     const tableHandle = fg.headerAqua
 
     const dotWarn = guardTo(fg.orange, [bg, sidebar], DOT_CONTRAST, ink)
-    const dotError = guardTo(fg.red, [bg, sidebar], DOT_CONTRAST, ink)
 
     const rowFill = (preset) => {
       const hovered = preset.endsWith('Hover')
@@ -1309,16 +1310,30 @@ function buildColorModeRoles () {
         fg[ramp.accent],
         warn ? ROW_WARN_SEPARATION : ROW_DONE_SEPARATION
       )
-      if (!hovered) return fill
+      if (!hovered) {
+
+        return state === 'error' && scheme === 'dark'
+          ? safeTint(fill, fg.red, DARK_ERROR_ROW_LIFT, labelPrimary)
+          : fill
+      }
       const hoverFill = mix(fill, fg[ramp.accent], ROW_HOVER_TINT)
       return readableRowFill(hoverFill, palette.ramp.bg0, labelPrimary)
     }
     const doneFill = rowFill('done')
     const doneHoverFill = rowFill('doneHover')
+    const errorFill = rowFill('error')
+    const errorHoverFill = rowFill('errorHover')
 
     const dotDone = guardTo(
       blueAccent,
       scheme === 'light' && strength === 'soft' ? [bg, sidebar, doneFill, doneHoverFill] : [bg, sidebar],
+      DOT_CONTRAST,
+      ink
+    )
+
+    const dotError = guardTo(
+      fg.red,
+      scheme === 'dark' ? [bg, sidebar, errorFill, errorHoverFill] : [bg, sidebar],
       DOT_CONTRAST,
       ink
     )
@@ -1355,8 +1370,8 @@ function buildColorModeRoles () {
       rowDoneHover: doneHoverFill,
       rowOngoing: rowFill('ongoing'),
       rowOngoingHover: rowFill('ongoingHover'),
-      rowError: rowFill('error'),
-      rowErrorHover: rowFill('errorHover'),
+      rowError: errorFill,
+      rowErrorHover: errorHoverFill,
 
       dotWarn,
       dotDone,
