@@ -50,6 +50,7 @@ function runNode(scriptArgs, options = {}) {
 const mockReact = {
   createElement: (type, props, ...children) => ({ type, props, children }),
   useSyncExternalStore: (subscribe, getSnapshot) => getSnapshot(),
+  useRef: (initial) => ({ current: initial }),
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
   useEffect: () => {},
 }

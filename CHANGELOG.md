@@ -11,6 +11,20 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Fixed
+
+- 修复调整窗口大小后主题卡片不显示
+
+---
+
+**English**
+
+### Fixed
+
+- Fix theme cards not showing after resizing the window
+
 ## [1.8.0] - 2026-12-31
 
 **中文**

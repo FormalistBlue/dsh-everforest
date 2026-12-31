@@ -100,10 +100,15 @@ export const SETTINGS_STYLES = `
 }
 
 .everforest-theme-module {
-  overflow: hidden;
   border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
   border-radius: 14px;
   background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+}
+/* One-frame paint nudge (see observeThemeRepaint): the module briefly clips
+   like it used to, which makes Blink record the card grids again without
+   changing layout, scroll position or focus. */
+.everforest-theme-module.everforest-repaint {
+  overflow: clip;
 }
 .everforest-divider {
   border-top: var(--everforest-border-width) solid var(--dsw-alias-border-l1);
@@ -497,6 +502,8 @@ export const SETTINGS_STYLES = `
   justify-content: space-between;
   gap: 10px;
   padding: 10px 16px;
+  border-end-start-radius: 13.5px;
+  border-end-end-radius: 13.5px;
   background: color-mix(in srgb, var(--dsw-alias-bg-base) 38%, var(--dsw-alias-settings-card-fill));
 }
 .everforest-theme-footer-text {
@@ -845,6 +852,89 @@ const APPEARANCE_OPTIONS = ['light', 'dark', 'system']
 
 /** Fallback strength order, used when the palette module is not yet readable. */
 const FALLBACK_STRENGTHS = ['hard', 'medium', 'soft']
+
+/** Class present only for the one-frame repaint nudge. */
+const REPAINT_CLASS = 'everforest-repaint'
+
+/**
+ * Nudge the theme module's paint after a resize or when the card grids come
+ * back into view.
+ *
+ * Chromium 152 (Electron 44, DSH desktop) can leave a subtree unpainted after
+ * the window is resized while it sits outside the scrollport. The module no
+ * longer builds a rounded overflow clip (the footer rounds its own corners),
+ * but the page still lives inside the host's container queries and scroller.
+ * A one-frame clip on the module makes the browser record the card grids
+ * again; it changes no layout, scroll position, focus or selection.
+ *
+ * @param {Element | null} root - the `.everforest-page` element.
+ * @param {object | undefined} [scope] - window-like object; a missing/bare
+ *   scope (unit tests, SSR) returns a no-op disposer.
+ * @returns {() => void} disposer that disconnects observers and clears the
+ *   pending frame.
+ */
+export function observeThemeRepaint(root, scope = typeof window === 'undefined' ? undefined : window) {
+  const module = root && typeof root.querySelector === 'function'
+    ? root.querySelector('.everforest-theme-module')
+    : null
+  if (
+    !module
+    || !module.classList
+    || typeof module.classList.add !== 'function'
+    || typeof module.classList.remove !== 'function'
+    || !scope
+    || typeof scope !== 'object'
+  ) {
+    return () => {}
+  }
+  const schedule = typeof scope.requestAnimationFrame === 'function'
+    ? (callback) => scope.requestAnimationFrame(callback)
+    : (callback) => setTimeout(callback, 16)
+  const cancel = typeof scope.cancelAnimationFrame === 'function'
+    ? (handle) => scope.cancelAnimationFrame(handle)
+    : (handle) => clearTimeout(handle)
+  let pending = null
+  const finish = () => {
+    pending = null
+    module.classList.remove(REPAINT_CLASS)
+  }
+  const nudge = () => {
+    if (pending !== null) return
+    module.classList.add(REPAINT_CLASS)
+    // Stay on for one painted frame, then drop the clip again.
+    pending = schedule(() => { pending = schedule(finish) })
+  }
+  const disposers = []
+  if (typeof scope.ResizeObserver === 'function') {
+    const observer = new scope.ResizeObserver(nudge)
+    observer.observe(module)
+    disposers.push(() => observer.disconnect())
+  }
+  if (typeof scope.IntersectionObserver === 'function' && typeof root.querySelectorAll === 'function') {
+    const observer = new scope.IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry && entry.isIntersecting) {
+          nudge()
+          break
+        }
+      }
+    })
+    for (const grid of root.querySelectorAll('.everforest-theme-cards')) observer.observe(grid)
+    disposers.push(() => observer.disconnect())
+  }
+  if (typeof scope.addEventListener === 'function') {
+    scope.addEventListener('resize', nudge, { passive: true })
+    disposers.push(() => {
+      if (typeof scope.removeEventListener === 'function') scope.removeEventListener('resize', nudge)
+    })
+  }
+  return () => {
+    for (const dispose of disposers) dispose()
+    if (pending !== null) cancel(pending)
+    pending = null
+    module.classList.remove(REPAINT_CLASS)
+  }
+}
 
 /** Sample rows for the workspace status tray preview. */
 const WORKSPACE_PREVIEW_ROWS = [
@@ -1639,6 +1729,10 @@ export function createSettingsComponent(dependencies) {
     const embedded = inject.embedded === true
     const snapshot = useSnapshot(store)
     const [tableColumns, setTableColumns] = React.useState(() => ({ ...DEFAULT_TABLE_COLUMNS }))
+    const rootRef = React.useRef(null)
+    // Re-record the theme module's paint when the window resizes or the card
+    // grids scroll back into view (Chromium 152 can leave them unpainted).
+    React.useEffect(() => observeThemeRepaint(rootRef.current), [])
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
     const strengths = strengthList()
@@ -1672,7 +1766,7 @@ export function createSettingsComponent(dependencies) {
         resetButton,
       ])
 
-    return el('div', { className: 'everforest-page' }, [
+    return el('div', { className: 'everforest-page', ref: rootRef }, [
       header,
       renderThemeModule(state, theme, t, store, strengths, defaults),
       renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns),

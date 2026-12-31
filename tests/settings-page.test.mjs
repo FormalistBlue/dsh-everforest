@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 import * as palette from '../src/palette.js'
 import { EN, NS, ZH } from '../src/locale.js'
-import { SETTINGS_STYLES, createSettingsComponent } from '../src/settings-page.js'
+import { SETTINGS_STYLES, createSettingsComponent, observeThemeRepaint } from '../src/settings-page.js'
 import { workspaceTreeRoles } from '../src/workspace-tree.js'
 import { sessionTriageRoles } from '../src/session-triage.js'
 import { tableToolsRoles } from '../src/table-tools.js'
@@ -42,6 +42,9 @@ function createMockReact(options = {}) {
   const withUseSyncExternalStore = options.withUseSyncExternalStore !== false
   const React = {
     createElement,
+    useRef(initial) {
+      return { current: initial }
+    },
     useState(initial) {
       return [typeof initial === 'function' ? initial() : initial, () => {}]
     },
@@ -64,6 +67,12 @@ function createStatefulReact() {
   let root = null
   const React = {
     createElement,
+    useRef(initial) {
+      const index = cursor
+      cursor += 1
+      if (!(index in hooks)) hooks[index] = { current: initial }
+      return hooks[index]
+    },
     useState(initial) {
       const index = cursor
       cursor += 1
@@ -383,6 +392,116 @@ test('preview interaction and stable-height styles are present', () => {
   // Triage preview tabs show the hand cursor; table header dividers show col-resize.
   assert.match(SETTINGS_STYLES, /\.everforest-preview-triage-tab\s*\{[^}]*cursor:\s*pointer;/)
   assert.match(SETTINGS_STYLES, /\.everforest-table-resizer\s*\{[^}]*cursor:\s*col-resize;/)
+})
+
+test('theme module keeps the card grids out of a rounded overflow clip', () => {
+  // The module used to clip with `overflow: hidden` so its footer background
+  // followed the rounded corners. In Chromium 152 (Electron 44, DSH desktop)
+  // that clip layer could stop painting both card grids after the window was
+  // resized while they sat outside the scrollport, until an ancestor style
+  // change forced a repaint. The footer now rounds its own bottom corners, so
+  // no descendant is clipped by the module.
+  const moduleBlock = SETTINGS_STYLES.match(/\.everforest-theme-module\s*\{([^}]*)\}/)
+  assert.ok(moduleBlock, 'theme module rule missing')
+  assert.doesNotMatch(moduleBlock[1], /overflow\s*:/, 'theme module must not clip its children')
+  const footerBlock = SETTINGS_STYLES.match(/\.everforest-theme-footer\s*\{([^}]*)\}/)
+  assert.ok(footerBlock, 'theme footer rule missing')
+  assert.match(footerBlock[1], /border-end-start-radius:\s*13\.5px;/)
+  assert.match(footerBlock[1], /border-end-end-radius:\s*13\.5px;/)
+})
+
+test('observeThemeRepaint nudges the module on resize and when the card grids re-enter view', () => {
+  const classes = new Set()
+  const module = {
+    classList: {
+      add(name) { classes.add(name) },
+      remove(name) { classes.delete(name) },
+      contains(name) { return classes.has(name) },
+    },
+  }
+  const grids = [{}, {}]
+  const root = {
+    querySelector(selector) { return selector === '.everforest-theme-module' ? module : null },
+    querySelectorAll(selector) { return selector === '.everforest-theme-cards' ? grids : [] },
+  }
+  const frames = []
+  const resizeObservers = []
+  const intersectionObservers = []
+  const listeners = new Map()
+  class FakeResizeObserver {
+    constructor(callback) { this.callback = callback; this.observed = []; this.disconnected = false; resizeObservers.push(this) }
+    observe(target) { this.observed.push(target) }
+    disconnect() { this.disconnected = true }
+  }
+  class FakeIntersectionObserver {
+    constructor(callback) { this.callback = callback; this.observed = []; this.disconnected = false; intersectionObservers.push(this) }
+    observe(target) { this.observed.push(target) }
+    disconnect() { this.disconnected = true }
+  }
+  const scope = {
+    ResizeObserver: FakeResizeObserver,
+    IntersectionObserver: FakeIntersectionObserver,
+    requestAnimationFrame(callback) { frames.push(callback); return frames.length },
+    cancelAnimationFrame(handle) { frames[handle - 1] = null },
+    addEventListener(type, handler) { listeners.set(type, handler) },
+    removeEventListener(type, handler) { if (listeners.get(type) === handler) listeners.delete(type) },
+  }
+
+  const dispose = observeThemeRepaint(root, scope)
+  assert.equal(resizeObservers.length, 1, 'module resize must be observed')
+  assert.deepEqual(resizeObservers[0].observed, [module])
+  assert.equal(intersectionObservers.length, 1, 'card grids must be observed')
+  assert.deepEqual(intersectionObservers[0].observed, grids)
+  assert.equal(typeof listeners.get('resize'), 'function')
+
+  // A module resize clips the module for exactly one painted frame.
+  resizeObservers[0].callback([])
+  assert.equal(classes.has('everforest-repaint'), true)
+  assert.equal(frames.length, 1)
+  resizeObservers[0].callback([])
+  assert.equal(frames.length, 1, 'nudges during the pending frame coalesce')
+  frames[0]()
+  assert.equal(classes.has('everforest-repaint'), true, 'the clip must survive until the frame is painted')
+  assert.equal(frames.length, 2)
+  frames[1]()
+  assert.equal(classes.has('everforest-repaint'), false)
+
+  // Off-screen entries do nothing; scrolling a grid back into view nudges.
+  intersectionObservers[0].callback([{ isIntersecting: false }])
+  assert.equal(frames.length, 2)
+  intersectionObservers[0].callback([{ isIntersecting: true }])
+  assert.equal(frames.length, 3)
+  assert.equal(classes.has('everforest-repaint'), true)
+  // A window resize during the pending frame coalesces too.
+  listeners.get('resize')()
+  assert.equal(frames.length, 3)
+
+  dispose()
+  assert.equal(resizeObservers[0].disconnected, true)
+  assert.equal(intersectionObservers[0].disconnected, true)
+  assert.equal(listeners.has('resize'), false)
+  assert.equal(classes.has('everforest-repaint'), false, 'disposing clears the pending clip')
+  assert.equal(frames[2], null, 'disposing cancels the pending frame')
+})
+
+test('observeThemeRepaint is a no-op without a root, module or scope', () => {
+  assert.equal(typeof observeThemeRepaint(null, undefined), 'function')
+  assert.equal(typeof observeThemeRepaint(null, { requestAnimationFrame: () => 1 }), 'function')
+  const bareModule = { classList: { add() {}, remove() {} } }
+  const root = { querySelector: () => bareModule }
+  const dispose = observeThemeRepaint(root, {})
+  assert.equal(typeof dispose, 'function')
+  dispose()
+  assert.equal(typeof observeThemeRepaint(root, { requestAnimationFrame: () => 1 }), 'function')
+})
+
+test('the settings page root carries the ref used by the repaint observer', () => {
+  const host = createMockReact()
+  const Component = createSettingsComponent({ React: host, h: host.createElement, palette })
+  const tree = Component({ t: (key) => key, store: createMockStore() })
+  assert.equal(tree.type, 'div')
+  assert.equal(tree.props.className, 'everforest-page')
+  assert.ok(tree.props.ref && typeof tree.props.ref === 'object' && 'current' in tree.props.ref)
 })
 
 test('locale dictionaries are complete and mirrored', () => {
