@@ -28,6 +28,7 @@
 - 浅色 soft 的蓝色状态与链接统一调柔
 - 浅色 soft 完成行改为中性灰纸色
 - 提亮深色模式失败会话的红色底色
+- 工作区状态胶囊显示在最深的可见子工作区
 
 ---
 
@@ -48,6 +49,7 @@
 - Soften blue status and link colours in light soft mode
 - Finished rows in light soft use a neutral grey-paper fill
 - Brighten failed-session row backgrounds in dark mode
+- Workspace status pills show on the deepest visible sub-workspace
 
 ## [1.7.9] - 2026-12-30
 

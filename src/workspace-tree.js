@@ -29,8 +29,13 @@
 //   3. Write two data attributes on the matching Workspace rows
 //      (`data-everforest-workspace-status` = the highest-priority state,
 //      `data-everforest-workspace-count` = active Session count).  The stylesheet
-//      only paints a row while `aria-expanded="false"`; expanding the row hands
-//      the state back to the visible Session rows (the B plan's "展开退静").
+//      paints the status fill / ink while `aria-expanded="false"` (the B plan's
+//      "展开退静"); the count tray follows the visible Workspace tree: in the
+//      Workspace Tree grouping only the deepest visible Workspace row of each
+//      branch shows its tray (whether collapsed or an expanded leaf), while
+//      expanded ancestors show none. The flat Workspace grouping shows the
+//      tray on every marked row regardless of expansion (2026-12-31 request
+//      and screenshot clarification).
 //   4. Append one trailing metrics cluster ("canvas island") to each marked row
 //      (`data-everforest-workspace-metrics`) holding one item per non-zero
 //      state: warning / ongoing / error / done.  The cluster is a plain foreign child
@@ -69,6 +74,15 @@
 // the theme uses; light·soft's row reuses that variant's documented sub-4.5
 // trade-off (4.2 / 4.1) because its cream sidebar leaves the green wash only
 // 0.04 L* away from the column.
+//
+// 2026-12-31 request + clarification: the count tray is no longer tied to
+// `aria-expanded`, but in the Workspace Tree it sits only on the deepest
+// visible sub-Workspace of each branch ("展示到能见的最子工作区的位置"): a
+// Workspace row that still has a visible child Workspace row shows no tray,
+// while the deepest visible row — collapsed, or an expanded leaf — shows the
+// merged subtree counts.  The coloured row fill / ink stays collapsed-only
+// ("展开退静"). The flat grouping has no visible nesting and shows every
+// marked row. The nested aggregation itself is unchanged.
 //
 // 2026-12-30 current-path marking: the controller also resolves the open
 // Session's Workspace (and its registered ancestors in tree mode, self only in
@@ -126,6 +140,14 @@ export const WORKSPACE_BREAKDOWN_ATTR = 'data-everforest-workspace-breakdown'
 
 /** Marks a marked row while the count tray switch is off (hides dot and total too). */
 export const WORKSPACE_NO_TRAY_ATTR = 'data-everforest-workspace-no-tray'
+
+/**
+ * Marks a marked row whose tray is currently shown.  In the Workspace Tree
+ * only the deepest visible Workspace row of each branch carries it (2026-12-31
+ * clarification: the pill stays at the deepest visible sub-Workspace; expanded
+ * ancestors show no pill); the flat grouping marks every marked row.
+ */
+export const WORKSPACE_TRAY_ATTR = 'data-everforest-workspace-tray'
 
 /** Injected trailing cluster holding the per-state count chips. */
 export const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
@@ -1053,13 +1075,15 @@ export function workspaceTreeStyles () {
   ], [
     ['content', 'none'],
   ]))
-  // The tray is shown only on folded Workspace rows in both groupings; both
-  // also get the coloured fill / ink above.  Only the running Session row
-  // surface stays tree-only.
-  const traySelectors = [
-    `${collapsedBases[0]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
-    `${collapsedBases[1]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+  // The tray is shown on every marked Workspace row in both groupings, whether
+  // the row is expanded or collapsed (2026-12-31 request).  Only the coloured
+  // fill / ink above stays collapsed-only; the running Session row surface
+  // stays tree-only.
+  const trayBases = [
+    `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}`,
   ]
+  const traySelectors = trayBases.map((base) => `${base}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
   const tray = traySelectors.join(',\n')
   const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')
   // The injected cluster exists on every marked row (so a later expand/collapse
@@ -1095,9 +1119,9 @@ export function workspaceTreeStyles () {
   // pointer-transparent behaviour (a click falls through to the row) for hosts
   // where the preview switch is off or its controller never mounted.
   const previewTraySelectors = [
-    collapsedBases[0].replace(`html[${WORKSPACE_TREE_ATTR}="on"]`, `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
-    collapsedBases[1].replace(`html[${WORKSPACE_FLAT_ATTR}="on"]`, `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
-  ].map((base) => `${base}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
+    trayBases[0].replace(`html[${WORKSPACE_TREE_ATTR}="on"]`, `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+    trayBases[1].replace(`html[${WORKSPACE_FLAT_ATTR}="on"]`, `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+  ].map((base) => `${base}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
   rules.push(cssRule(previewTraySelectors, [
     ['pointer-events', 'auto'],
     ['cursor', 'pointer'],
@@ -1286,9 +1310,10 @@ function clusterMatches (cluster, states, counts, label) {
 /**
  * Ensure the row's trailing metrics cluster shows exactly the non-zero state
  * counts, rebuilding it only when something changed.  The cluster is a plain
- * `<span>` appended after React's static row children and hidden by the
- * stylesheet unless the row is folded; when it cannot be built the old dot +
- * total fallback stays in charge.
+ * `<span>` appended after React's static row children and shown by the
+ * stylesheet on the rows whose tray is shown (every marked row in the flat
+ * grouping, the deepest visible row of each branch in the tree grouping);
+ * when it cannot be built the old dot + total fallback stays in charge.
  * @param {object} row
  * @param {object} doc
  * @param {{ warning: number, ongoing: number, error: number, done: number }} aggregate
@@ -1341,15 +1366,24 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
  * @param {Map<string, WorkspaceAggregate>} aggregates
  * @param {'tree' | 'flat' | null | boolean} mode - the active grouping mode
  *   (`true` is accepted as the legacy tree-mode flag).
- * @param {{ tray?: boolean }} [options] - `tray: false` disables the per-state
+ * @param {{ tray?: boolean, parents?: Map<string, string | undefined> }} [options] - `tray: false` disables the per-state
  *   count tray (`workspaceStatusTray`): the folded-row fills, the status marker
  *   and the current-path marking all stay, while the tray and the fallback
  *   status dot / total paint nothing (the row carries the no-tray marker).
+ *   `parents` (the `parentWorkspaceMap()` output) lets the Workspace Tree show
+ *   the tray only on the deepest visible Workspace row of each branch: any
+ *   visible Workspace row that has a visible descendant Workspace row loses its
+ *   tray, while the deepest visible row (collapsed or an expanded leaf) keeps
+ *   it.  Without `parents` every marked row keeps its tray.
  */
 export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
   const tray = options === null || typeof options !== 'object' || options.tray !== false
+  const nested = mode === 'tree' || mode === true
+  const parents = nested && options !== null && typeof options === 'object' && options.parents instanceof Map
+    ? options.parents
+    : null
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
-  const active = mode === 'tree' || mode === 'flat' || mode === true
+  const active = nested || mode === 'flat'
   // The counts' accessible label follows the document language; the optional
   // host locale service is not needed for it (and may never arrive).
   let chinese = false
@@ -1372,6 +1406,28 @@ export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     return
   }
   if (rows === null || rows === undefined) return
+  // Which Workspace rows are visible right now, and which of them still have a
+  // visible sub-Workspace below them (their pills belong to that deeper row).
+  const visible = new Set()
+  if (parents !== null) {
+    for (const row of rows) {
+      if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
+      const rowKey = row.getAttribute('data-row-key') ?? ''
+      if (rowKey.startsWith('workspace:')) visible.add(rowKey.slice('workspace:'.length))
+    }
+  }
+  const hasVisibleChild = new Set()
+  if (parents !== null) {
+    for (const id of visible) {
+      const seen = new Set([id])
+      let parent = parents.get(id)
+      while (parent !== undefined && !seen.has(parent)) {
+        seen.add(parent)
+        if (visible.has(parent)) hasVisibleChild.add(parent)
+        parent = parents.get(parent)
+      }
+    }
+  }
   for (const row of rows) {
     if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
     const rowKey = row.getAttribute('data-row-key') ?? ''
@@ -1382,6 +1438,7 @@ export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
         row.removeAttribute(WORKSPACE_COUNT_ATTR)
         row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
+        row.removeAttribute(WORKSPACE_TRAY_ATTR)
       }
       clearWorkspaceBreakdown(row)
       continue
@@ -1401,8 +1458,15 @@ export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     if (tray) {
       if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
       syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+      const showTray = !hasVisibleChild.has(key)
+      if (showTray) {
+        if (row.getAttribute(WORKSPACE_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_TRAY_ATTR, '')
+      } else if (row.getAttribute(WORKSPACE_TRAY_ATTR) !== null) {
+        row.removeAttribute(WORKSPACE_TRAY_ATTR)
+      }
     } else {
       if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_NO_TRAY_ATTR, '')
+      if (row.getAttribute(WORKSPACE_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_TRAY_ATTR)
       clearWorkspaceBreakdown(row)
     }
   }
@@ -1471,6 +1535,8 @@ export function installWorkspaceTreeStatus (options = {}) {
   let aggregates = new Map()
   /** @type {Map<string, 'self' | 'ancestor'>} */
   let currentPath = new Map()
+  /** @type {Map<string, string | undefined>} */
+  let parents = new Map()
   /** @type {'tree' | 'flat' | null} */
   let mode = null
   /** Whether the per-state count tray is enabled (the `workspaceStatusTray` switch). */
@@ -1511,14 +1577,17 @@ export function installWorkspaceTreeStatus (options = {}) {
     if (sources === null || mode === null) {
       aggregates = new Map()
       currentPath = new Map()
+      parents = new Map()
       return
     }
     try {
       aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
       currentPath = currentWorkspacePath(sources, { nested: mode === 'tree' })
+      parents = mode === 'tree' ? parentWorkspaceMap(sources.workspaces) : new Map()
     } catch (error) {
       aggregates = new Map()
       currentPath = new Map()
+      parents = new Map()
       if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
         warned = true
         console.warn('[everforest] workspace status aggregation failed; the Workspace rows stay unmarked', error)
@@ -1539,7 +1608,7 @@ export function installWorkspaceTreeStatus (options = {}) {
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled })
+    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled, parents })
     markWorkspaceCurrentRows(doc, currentPath)
     if (typeof options.afterApply === 'function') {
       try {
@@ -1636,6 +1705,7 @@ export function installWorkspaceTreeStatus (options = {}) {
       sources = null
       aggregates = new Map()
       currentPath = new Map()
+      parents = new Map()
       apply()
     },
     refresh,

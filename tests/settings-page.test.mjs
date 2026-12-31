@@ -459,7 +459,7 @@ test('locale dictionaries are complete and mirrored', () => {
   assert.match(ZH['appearance.actual'], /实际界面/)
   assert.match(ZH['current.summary'], /当前配对/)
   assert.match(ZH['reset'], /恢复默认/)
-  assert.match(ZH['feature.workspaceStatusTray.desc'], /折叠工作区/)
+  assert.match(ZH['feature.workspaceStatusTray.desc'], /工作区右侧/)
   assert.match(ZH['feature.statusTriage.off'], /不显示跳转条/)
   assert.match(ZH['feature.tableTools.desc'], /边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化/)
   assert.match(EN['appearance.title'], /Theme & appearance/)
@@ -1099,7 +1099,7 @@ test('Simplified Chinese renders translated copy and labels', () => {
   assert.deepEqual(titles.map(textContent), ['工作区状态胶囊', '全局状态跳转条', '表格样式优化'])
   const descs = findAll(tree, byClass('everforest-feature-desc'))
   assert.deepEqual(descs.map(textContent), [
-    '在折叠工作区右侧展示各状态计数；关闭后仅保留行底色',
+    '在工作区右侧展示各状态计数；关闭后仅保留行底色',
     '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
     '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
   ])

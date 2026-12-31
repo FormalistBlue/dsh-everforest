@@ -3249,6 +3249,8 @@ const WORKSPACE_BREAKDOWN_ATTR = 'data-everforest-workspace-breakdown'
 
 const WORKSPACE_NO_TRAY_ATTR = 'data-everforest-workspace-no-tray'
 
+const WORKSPACE_TRAY_ATTR = 'data-everforest-workspace-tray'
+
 const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
 
 const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
@@ -3890,10 +3892,11 @@ function workspaceTreeStyles () {
     ['content', 'none'],
   ]))
 
-  const traySelectors = [
-    `${collapsedBases[0]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
-    `${collapsedBases[1]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
+  const trayBases = [
+    `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}`,
+    `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}`,
   ]
+  const traySelectors = trayBases.map((base) => `${base}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
   const tray = traySelectors.join(',\n')
   const trayWith = (tail) => traySelectors.map((selector) => `${selector}${tail}`).join(',\n')
 
@@ -3923,9 +3926,9 @@ function workspaceTreeStyles () {
   ]))
 
   const previewTraySelectors = [
-    collapsedBases[0].replace(`html[${WORKSPACE_TREE_ATTR}="on"]`, `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
-    collapsedBases[1].replace(`html[${WORKSPACE_FLAT_ATTR}="on"]`, `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
-  ].map((base) => `${base}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
+    trayBases[0].replace(`html[${WORKSPACE_TREE_ATTR}="on"]`, `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+    trayBases[1].replace(`html[${WORKSPACE_FLAT_ATTR}="on"]`, `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"]`),
+  ].map((base) => `${base}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`)
   rules.push(cssRule(previewTraySelectors, [
     ['pointer-events', 'auto'],
     ['cursor', 'pointer'],
@@ -4105,8 +4108,12 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
 
 function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
   const tray = options === null || typeof options !== 'object' || options.tray !== false
+  const nested = mode === 'tree' || mode === true
+  const parents = nested && options !== null && typeof options === 'object' && options.parents instanceof Map
+    ? options.parents
+    : null
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
-  const active = mode === 'tree' || mode === 'flat' || mode === true
+  const active = nested || mode === 'flat'
 
   let chinese = false
   try {
@@ -4128,6 +4135,27 @@ function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     return
   }
   if (rows === null || rows === undefined) return
+
+  const visible = new Set()
+  if (parents !== null) {
+    for (const row of rows) {
+      if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
+      const rowKey = row.getAttribute('data-row-key') ?? ''
+      if (rowKey.startsWith('workspace:')) visible.add(rowKey.slice('workspace:'.length))
+    }
+  }
+  const hasVisibleChild = new Set()
+  if (parents !== null) {
+    for (const id of visible) {
+      const seen = new Set([id])
+      let parent = parents.get(id)
+      while (parent !== undefined && !seen.has(parent)) {
+        seen.add(parent)
+        if (visible.has(parent)) hasVisibleChild.add(parent)
+        parent = parents.get(parent)
+      }
+    }
+  }
   for (const row of rows) {
     if (row === null || row === undefined || typeof row.getAttribute !== 'function') continue
     const rowKey = row.getAttribute('data-row-key') ?? ''
@@ -4138,6 +4166,7 @@ function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
         row.removeAttribute(WORKSPACE_COUNT_ATTR)
         row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
+        row.removeAttribute(WORKSPACE_TRAY_ATTR)
       }
       clearWorkspaceBreakdown(row)
       continue
@@ -4154,8 +4183,15 @@ function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     if (tray) {
       if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
       syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+      const showTray = !hasVisibleChild.has(key)
+      if (showTray) {
+        if (row.getAttribute(WORKSPACE_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_TRAY_ATTR, '')
+      } else if (row.getAttribute(WORKSPACE_TRAY_ATTR) !== null) {
+        row.removeAttribute(WORKSPACE_TRAY_ATTR)
+      }
     } else {
       if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_NO_TRAY_ATTR, '')
+      if (row.getAttribute(WORKSPACE_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_TRAY_ATTR)
       clearWorkspaceBreakdown(row)
     }
   }
@@ -4203,6 +4239,8 @@ function installWorkspaceTreeStatus (options = {}) {
 
   let currentPath = new Map()
 
+  let parents = new Map()
+
   let mode = null
 
   let trayEnabled = options.tray !== false
@@ -4242,14 +4280,17 @@ function installWorkspaceTreeStatus (options = {}) {
     if (sources === null || mode === null) {
       aggregates = new Map()
       currentPath = new Map()
+      parents = new Map()
       return
     }
     try {
       aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
       currentPath = currentWorkspacePath(sources, { nested: mode === 'tree' })
+      parents = mode === 'tree' ? parentWorkspaceMap(sources.workspaces) : new Map()
     } catch (error) {
       aggregates = new Map()
       currentPath = new Map()
+      parents = new Map()
       if (!warned && typeof console !== 'undefined' && typeof console.warn === 'function') {
         warned = true
         console.warn('[everforest] workspace status aggregation failed; the Workspace rows stay unmarked', error)
@@ -4270,7 +4311,7 @@ function installWorkspaceTreeStatus (options = {}) {
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled })
+    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled, parents })
     markWorkspaceCurrentRows(doc, currentPath)
     if (typeof options.afterApply === 'function') {
       try {
@@ -4363,6 +4404,7 @@ function installWorkspaceTreeStatus (options = {}) {
       sources = null
       aggregates = new Map()
       currentPath = new Map()
+      parents = new Map()
       apply()
     },
     refresh,
@@ -4416,7 +4458,7 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentRowSessionId, currentWorkspacePath, listedSession, aggregateWorkspaceStatuses, orderedListedSessionIds, workspacePreviewItems, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentRowSessionId, currentWorkspacePath, listedSession, aggregateWorkspaceStatuses, orderedListedSessionIds, workspacePreviewItems, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
 })()
 
 // ---------------------------------------------------------------- src/session-triage.js
@@ -5089,13 +5131,13 @@ const PREVIEW_SPIN = 'everforest-preview-spin'
 function previewCopy (chinese) {
   return chinese
     ? {
-        label: '折叠工作区预览',
+        label: '工作区预览',
         jump: '跳转 →',
         count: (n) => `${n} 个会话`,
         states: { warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成' },
       }
     : {
-        label: 'Folded workspace preview',
+        label: 'Workspace preview',
         jump: 'Open →',
         count: (n) => `${n} sessions`,
         states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
@@ -7043,7 +7085,7 @@ const EN = {
   'features.title': 'Features',
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
-  'feature.workspaceStatusTray.desc': 'Show per-status counts to the right of folded workspaces; off keeps only the row fill',
+  'feature.workspaceStatusTray.desc': 'Show per-status counts to the right of workspaces; off keeps only the row fill',
   'feature.statusTriage': 'Status jump bar',
   'feature.statusTriage.desc': 'A persistent status summary at the top of the sidebar; click a status to jump to it',
   'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
@@ -7098,7 +7140,7 @@ const ZH = {
   'features.title': '功能',
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
-  'feature.workspaceStatusTray.desc': '在折叠工作区右侧展示各状态计数；关闭后仅保留行底色',
+  'feature.workspaceStatusTray.desc': '在工作区右侧展示各状态计数；关闭后仅保留行底色',
   'feature.statusTriage': '全局状态跳转条',
   'feature.statusTriage.desc': '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
   'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',

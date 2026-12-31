@@ -1,7 +1,7 @@
-// Everforest A2: hover / click preview for a folded Workspace's count pill.
+// Everforest A2: hover / click preview for a Workspace's count pill.
 //
 // The 2026-12-31 evaluation prototype (Desktop test.html, feature A2) turns the
-// folded Workspace row's count tray (the A1/workspace-status island appended by
+// Workspace row's count tray (the A1/workspace-status island appended by
 // src/workspace-tree.js) into a preview trigger: hovering or clicking the tray
 // opens a floating card listing every listed, status-bearing Session in that
 // Workspace subtree, ordered warning > ongoing > error > done.  Choosing a row
@@ -57,13 +57,13 @@ export const PREVIEW_SPIN = 'everforest-preview-spin'
 function previewCopy (chinese) {
   return chinese
     ? {
-        label: '折叠工作区预览',
+        label: '工作区预览',
         jump: '跳转 →',
         count: (n) => `${n} 个会话`,
         states: { warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成' },
       }
     : {
-        label: 'Folded workspace preview',
+        label: 'Workspace preview',
         jump: 'Open →',
         count: (n) => `${n} sessions`,
         states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },

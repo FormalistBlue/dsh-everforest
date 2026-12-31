@@ -21,6 +21,7 @@ import {
   WORKSPACE_FLAT_SCOPE,
   WORKSPACE_METRICS_ATTR,
   WORKSPACE_NO_TRAY_ATTR,
+  WORKSPACE_PREVIEW_ATTR,
   WORKSPACE_STATUS_ATTR,
   WORKSPACE_STATUS_SPIN,
   WORKSPACE_TREE_ATTR,
@@ -28,6 +29,7 @@ import {
   WORKSPACE_TREE_ROW,
   WORKSPACE_TREE_SCOPE,
   WORKSPACE_TREE_STORAGE_PREFIX,
+  WORKSPACE_TRAY_ATTR,
   WORKSPACE_CURRENT_WARNING_CONTRAST,
   WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST,
   aggregateWorkspaceStatuses,
@@ -414,21 +416,26 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   // With the switch off, the row's fallback dot / total are hidden in both groupings too.
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_NO_TRAY_ATTR}]::before`))
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_NO_TRAY_ATTR}]::after`))
-  const treeTray = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
+  const treeTrayBase = `${WORKSPACE_TREE_SCOPE} ${WORKSPACE_TREE_ROW}`
+  const flatTrayBase = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}`
+  const treeTray = `${treeTrayBase}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`
   const flatRowBase = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}]`
   const flatRow = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}]`
-  const flatTray = `${flatRow} [${WORKSPACE_METRICS_ATTR}]`
+  const flatTray = `${flatTrayBase}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`
   assert.ok(css.includes(`${flatRow}[${WORKSPACE_NO_TRAY_ATTR}]::before`))
   assert.ok(css.includes(`${flatRow}[${WORKSPACE_NO_TRAY_ATTR}]::after`))
   const tray = [treeTray, flatTray].join(',\n')
   const trayWith = (tail) => [treeTray, flatTray].map((selector) => `${selector}${tail}`).join(',\n')
   assert.ok(
     css.includes(`[${WORKSPACE_METRICS_ATTR}] {\n  display: none;`),
-    'the injected cluster is hidden by default, so an expanded row never shows raw counts',
+    'the injected cluster is hidden by default until a scoped tray rule matches',
   )
-  assert.ok(css.includes(`${tray} {\n  display: inline-flex;`), 'the tray is emitted for folded rows in both groupings')
-  assert.ok(treeTray.includes('[aria-expanded="false"]'))
-  assert.ok(flatTray.includes('[aria-expanded="false"]'), 'flat Workspace rows show the tray only while collapsed')
+  assert.ok(css.includes(`${tray} {\n  display: inline-flex;`), 'the tray is emitted for every marked row in both groupings')
+  assert.ok(!treeTray.includes('aria-expanded'), 'tree Workspace rows show the tray whether expanded or collapsed')
+  assert.ok(!flatTray.includes('aria-expanded'), 'flat Workspace rows show the tray whether expanded or collapsed')
+  const treePreviewTray = `html[${WORKSPACE_TREE_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"] body ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`
+  const flatPreviewTray = `html[${WORKSPACE_FLAT_ATTR}="on"][${WORKSPACE_PREVIEW_ATTR}="on"] body ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}][${WORKSPACE_TRAY_ATTR}] [${WORKSPACE_METRICS_ATTR}]`
+  assert.ok(css.includes(`${treePreviewTray},\n${flatPreviewTray} {\n  pointer-events: auto;`), 'the preview target is not tied to the collapsed state either')
   assert.ok(css.includes('background-color: var(--everforest-wt-island-surface);'), 'the tray uses the clean canvas surface')
   assert.ok(css.includes('color: var(--everforest-wt-island-ink);'), 'the numbers use the tray ink')
   assert.ok(css.includes('border: 1px solid var(--everforest-wt-island-border);'))
@@ -464,7 +471,7 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(!css.includes('!important'))
   assert.ok(!css.includes('wnFoaW'), 'no hashed CSS-module prefix')
   // The base rule and its hover fill are shared by the folded rows of both
-  // groupings; an expanded row gets nothing from this sheet.
+  // groupings; the tray above is the only part that also matches expanded rows.
   assert.ok(css.includes(`${collapsed},\n${flatRow} {\n  background-color: var(--everforest-wt-fill);`))
   assert.ok(css.includes(`${collapsed}:hover,\n${flatRow}:hover {\n  background-color: var(--everforest-wt-fill-hover);`))
   assert.ok(css.includes(`${flatRow}:not([${WORKSPACE_CURRENT_ATTR}]) > [class*="folder"]`), 'the flat grouping repaints the folded folder glyph ink')
@@ -502,6 +509,7 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   assert.equal(root.children.length, 1, 'one cluster per marked row')
   const first = root.children[0]
   assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
+  assert.equal(root.getAttribute(WORKSPACE_TRAY_ATTR), '', 'a marked row without visible child Workspaces shows its tray')
   assert.equal(first.getAttribute(WORKSPACE_METRICS_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(first.getAttribute('role'), 'img')
   assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，已失败 1，已完成 1')
@@ -512,6 +520,7 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   )
   assert.equal(web.children.length, 0, 'an idle subtree gets no cluster')
   assert.equal(web.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(web.getAttribute(WORKSPACE_TRAY_ATTR), null)
   assert.deepEqual(
     other.children[0].children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent]),
     [['ongoing', '1']],
@@ -545,7 +554,40 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
     assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
     assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
     assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+    assert.equal(row.getAttribute(WORKSPACE_TRAY_ATTR), null)
     assert.equal(row.children.length, 0, 'leaving the grouping modes removes every injected chip')
+  }
+})
+
+test('markWorkspaceStatusRows shows the tree tray only on the deepest visible Workspace', () => {
+  const input = fixture()
+  const parents = parentWorkspaceMap(input.workspaces)
+  const aggregates = aggregateWorkspaceStatuses(input)
+  const build = (ids) => {
+    const rows = ids.map(fakeWorkspaceRow)
+    markWorkspaceStatusRows(fakeDocument(rows, 'zh-CN'), aggregates, 'tree', { parents })
+    return new Map(rows.map((row) => [row.getAttribute('data-row-key').slice('workspace:'.length), row]))
+  }
+
+  const all = build(['root', 'api', 'v2', 'web', 'other'])
+  assert.equal(all.get('root').getAttribute(WORKSPACE_TRAY_ATTR), null, 'expanded root has visible api / web below it')
+  assert.equal(all.get('api').getAttribute(WORKSPACE_TRAY_ATTR), null, 'expanded api has visible v2 below it')
+  assert.equal(all.get('v2').getAttribute(WORKSPACE_TRAY_ATTR), '', 'v2 is the deepest visible Workspace of the api branch')
+  assert.equal(all.get('other').getAttribute(WORKSPACE_TRAY_ATTR), '', 'a leaf Workspace shows its tray')
+  assert.equal(all.get('root').children.length, 1, 'the hidden ancestor keeps its cluster ready for collapse')
+
+  const collapsed = build(['root', 'api', 'web', 'other'])
+  assert.equal(collapsed.get('api').getAttribute(WORKSPACE_TRAY_ATTR), '', 'a collapsed api shows the merged subtree tray')
+  assert.equal(collapsed.get('root').getAttribute(WORKSPACE_TRAY_ATTR), null, 'root still has visible Workspaces below it')
+  assert.equal(collapsed.get('api').getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1', 'the collapsed row aggregates v2 again')
+
+  const rootOnly = build(['root'])
+  assert.equal(rootOnly.get('root').getAttribute(WORKSPACE_TRAY_ATTR), '', 'the collapsed root is the deepest visible row')
+
+  const flatRows = ['root', 'api', 'v2'].map(fakeWorkspaceRow)
+  markWorkspaceStatusRows(fakeDocument(flatRows, 'zh-CN'), aggregateWorkspaceStatuses(input, { nested: false }), 'flat', { parents })
+  for (const row of flatRows) {
+    assert.equal(row.getAttribute(WORKSPACE_TRAY_ATTR), '', 'the flat grouping shows every marked Workspace row, nested paths or not')
   }
 })
 
@@ -684,6 +726,52 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   assert.equal(row.children.length, 0, 'disposing removes the injected chips')
   assert.equal(cleared.length, 1)
   assert.equal(listeners.size, 0)
+})
+
+test('installWorkspaceTreeStatus moves the tree tray with the visible Workspace rows and keeps all flat rows', () => {
+  const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
+  const htmlAttributes = new Map()
+  let rows = ['root', 'api', 'v2', 'web', 'other'].map(fakeWorkspaceRow)
+  const rowFor = (id) => rows.find((row) => row.getAttribute('data-row-key') === `workspace:${id}`)
+  const doc = {
+    documentElement: {
+      lang: 'zh-CN',
+      getAttribute: (name) => htmlAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
+      removeAttribute: (name) => { htmlAttributes.delete(name) },
+    },
+    querySelectorAll: () => rows,
+    createElement: (tag) => fakeElement(tag),
+  }
+  const windowStub = {
+    setInterval: () => 1,
+    clearInterval: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const controller = installWorkspaceTreeStatus({ document: doc, window: windowStub, storage })
+  controller.update(fixture())
+  assert.equal(rowFor('root').getAttribute(WORKSPACE_TRAY_ATTR), null, 'root has visible Workspaces below it')
+  assert.equal(rowFor('api').getAttribute(WORKSPACE_TRAY_ATTR), null, 'api has visible v2 below it')
+  assert.equal(rowFor('v2').getAttribute(WORKSPACE_TRAY_ATTR), '', 'v2 is the deepest visible row')
+
+  rows = ['root', 'api', 'web', 'other'].map(fakeWorkspaceRow)
+  controller.refresh()
+  assert.equal(rowFor('api').getAttribute(WORKSPACE_TRAY_ATTR), '', 'collapsing v2 moves the api tray onto api')
+  assert.equal(rowFor('root').getAttribute(WORKSPACE_TRAY_ATTR), null, 'root still has visible api / web below it')
+
+  rows = ['root'].map(fakeWorkspaceRow)
+  controller.refresh()
+  assert.equal(rowFor('root').getAttribute(WORKSPACE_TRAY_ATTR), '', 'collapsing everything shows the root tray')
+
+  rows = ['root', 'api', 'v2'].map(fakeWorkspaceRow)
+  storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
+  controller.refresh()
+  for (const id of ['root', 'api', 'v2']) {
+    assert.equal(rowFor(id).getAttribute(WORKSPACE_TRAY_ATTR), '', 'the flat grouping shows every marked Workspace row')
+  }
+  controller.dispose()
 })
 
 test('the 500ms grouping poll repaints only when the grouping actually changed', () => {
@@ -875,6 +963,7 @@ test('markWorkspaceStatusRows with tray off keeps fills but hides the whole indi
   assert.equal(root.children.length, 0, 'no tray cluster is injected')
   assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
   assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), '', 'the no-tray marker hides the fallback dot + total')
+  assert.equal(root.getAttribute(WORKSPACE_TRAY_ATTR), null, 'a hidden tray carries no tray marker')
   assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'warning', 'the row fill marker stays')
   assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '6', 'the count attribute stays for CSS / scraping')
 
@@ -882,6 +971,7 @@ test('markWorkspaceStatusRows with tray off keeps fills but hides the whole indi
   assert.equal(root.children.length, 1, 'turning the tray back on injects the cluster')
   assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), null, 'the no-tray marker is removed with the tray back on')
+  assert.equal(root.getAttribute(WORKSPACE_TRAY_ATTR), '', 'the tray marker returns with the tray')
   assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '6')
 
