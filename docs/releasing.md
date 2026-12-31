@@ -191,6 +191,14 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 > - **验收口径**：`node --test` **448/448**；palette / build / contrast 三项 `--check` 全绿；`release-notes --version 1.7.9 --check` 510 字节（中文 + English 合计）；`npm pack --dry-run` 16 个文件（96,908 字节 packed / 381,602 字节 unpacked，shasum `e0b12a14de7a16a23047d1f7f959c4613c8ac5a9`）。
 > - **2026-12-30 已发布**：tag `v1.7.9`（commit `b59e589`，功能 commit `b878aad` / `33efe2c` / `74ed2d6`）→ publish run `52692846562` → npm `latest` = 1.7.9（`dist.shasum` `e0b12a14de7a16a23047d1f7f959c4613c8ac5a9`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4644432346`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.7.9>，正文取自 CHANGELOG 1.7.9 小节，510 字节，与本地 `release-notes` 输出一致）；verify run `52692846211` 成功（Ubuntu / Windows × Node 20/22/24 六格）。registry 传播约 2 分钟：发布瞬间 `1.7.9` 版本端点短暂 404、`latest` 仍为 1.7.8，约 06:15 UTC 复核 `latest: 1.7.9`、`dist.shasum` 与本地一致，tarball 200。
 
+> **1.8.0 发布注意（已发布，2026-12-31）**
+>
+> - **只改 Client 半部，升级不需要重启 DSH**：本版修复① 工作区状态胶囊预览：展开的叶子 / 平铺胶囊可正常悬停与点击预览且不再折叠行，父行展开隐藏胶囊时预览关闭，分组模式切换后预览列表与跳转立即使用新模式；② 设置页表格预览列宽拖动不再超过 100%（第 4 列保底 14%）；③ 深色 soft 失败行 hover 恢复可见提亮，并修正 CHANGELOG 与状态跳转条注释。Host 半部（`index.js` / `src/host-config.js`）与 `Config` schema 未变，刷新页面即可（HMR 会热替换 `client.js`）。
+> - **升级版本必须重建 `client.js`**：`scripts/build.mjs` 把 `package.json#version` 写进 `client.js` 第一行注释；本次已在发布提交 `ba5365c` 里重建（344,314 字节 / 9,916 行）。
+> - **token / API 契约不变**：颜色 token 仍为 **248** 条（82 static + 142 alias + 13 specific + 11 shiki），`docs/reference/contrast.md` 因 dark·soft `rowError` 由 `#674c52` 调为 `#624a50` 重新生成；`engines.dsh` 仍为 `>=0.2.1-rc.2`（不设上限）。
+> - **验收口径**：`node --test` **508/508**；palette / build / contrast 三项 `--check` 全绿；`release-notes --version 1.8.0 --check` 1,378 字节（中文 + English 合计）；`npm pack --dry-run` 17 个文件（119.8 kB packed / 497.1 kB unpacked，shasum `d4124b5a8fa7b954bcf35ab1f246153b1c16cc54`）。
+> - **2026-12-31 已发布**：tag `v1.8.0`（commit `ba5365c`，功能 commit `d092e7d`）→ publish run `52992908937` → npm `latest` = 1.8.0（`dist.shasum` `d4124b5a8fa7b954bcf35ab1f246153b1c16cc54`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4672871920`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.8.0>，正文取自 CHANGELOG 1.8.0 小节，1,378 字节，与本地 `release-notes` 输出一致）；verify run `52992889693` 成功（Ubuntu / Windows × Node 20/22/24 六格）。registry 传播约 4 分钟：发布瞬间 `1.8.0` 版本端点短暂 404、`latest` 仍为 1.7.9，约 15:47 UTC 复核 `latest: 1.8.0`、`dist.shasum` 与本地一致，tarball 200。
+
 ## 0. 发布前必须确认
 
 - npm 账号已注册并**验证邮箱**；为账号启用 **2FA**（发布时要求 OTP 或使用自动化 token）。
