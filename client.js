@@ -1129,7 +1129,8 @@ const QUOTE_TINT = 0.08
 const ROW_RAMP = {
   warn: { fill: 'bgYellow', accent: 'yellow' },
   done: { fill: 'bgBlue', accent: 'blue' },
-  ongoing: { fill: 'bgGreen', accent: 'green' }
+  ongoing: { fill: 'bgGreen', accent: 'green' },
+  error: { fill: 'bgRed', accent: 'red' }
 }
 
 const ROW_HOVER_TINT = 0.16
@@ -1151,6 +1152,11 @@ const ROW_ONGOING_TINT_TARGET = 4.2
 const ROW_ONGOING_HOVER_TARGET = 4.1
 
 const ROW_ONGOING_TINT_START = 0.3
+
+const ROW_ERROR_TINT_TARGET = 4.2
+const ROW_ERROR_HOVER_TARGET = 4.1
+
+const ROW_ERROR_TINT_START = 0.3
 
 function liftRowFill (color, sidebar, ink, accent, target) {
   const distance = (fill) => Math.abs(labLightness(fill) - labLightness(sidebar))
@@ -1222,6 +1228,10 @@ function ongoingRowTint (green, ink, target) {
   return safeTint('#ffffff', green, ROW_ONGOING_TINT_START, ink, target)
 }
 
+function errorRowTint (red, ink, target) {
+  return safeTint('#ffffff', red, ROW_ERROR_TINT_START, ink, target)
+}
+
 function buildColorModeRoles () {
   const roles = {}
   for (const variant of VARIANT_NAMES) {
@@ -1255,10 +1265,17 @@ function buildColorModeRoles () {
 
     const dotWarn = guardTo(fg.orange, [bg, sidebar], DOT_CONTRAST, ink)
     const dotDone = guardTo(fg.blue, [bg, sidebar], DOT_CONTRAST, ink)
+    const dotError = guardTo(fg.red, [bg, sidebar], DOT_CONTRAST, ink)
 
     const rowFill = (preset) => {
       const hovered = preset.endsWith('Hover')
-      const state = preset.startsWith('warn') ? 'warn' : preset.startsWith('done') ? 'done' : 'ongoing'
+      const state = preset.startsWith('warn')
+        ? 'warn'
+        : preset.startsWith('done')
+          ? 'done'
+          : preset.startsWith('error')
+            ? 'error'
+            : 'ongoing'
       const warn = state === 'warn'
       const ramp = ROW_RAMP[state]
       if (warn && scheme === 'dark') {
@@ -1291,6 +1308,13 @@ function buildColorModeRoles () {
           fg.green,
           labelPrimary,
           hovered ? ROW_ONGOING_HOVER_TARGET : ROW_ONGOING_TINT_TARGET
+        )
+      }
+      if (state === 'error' && scheme === 'light' && strength === 'soft') {
+        return errorRowTint(
+          fg.red,
+          labelPrimary,
+          hovered ? ROW_ERROR_HOVER_TARGET : ROW_ERROR_TINT_TARGET
         )
       }
       const paletteFill = readableRowFill(palette.ramp[ramp.fill], palette.ramp.bg0, labelPrimary)
@@ -1338,9 +1362,12 @@ function buildColorModeRoles () {
       rowDoneHover: rowFill('doneHover'),
       rowOngoing: rowFill('ongoing'),
       rowOngoingHover: rowFill('ongoingHover'),
+      rowError: rowFill('error'),
+      rowErrorHover: rowFill('errorHover'),
 
       dotWarn,
-      dotDone
+      dotDone,
+      dotError
     })
   }
   return Object.freeze(roles)
@@ -1408,10 +1435,13 @@ const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} li.task-list-item:has(input[type="checkbox"]:checked)`, 'color', 'faint'],
   [`${COLOR_MODE_ON} [data-state="warning"]`, 'color', 'dotWarn'],
   [`${COLOR_MODE_ON} [data-state="done"]`, 'color', 'dotDone'],
+  [`${COLOR_MODE_ON} [data-state="error"]`, 'color', 'dotError'],
   [sessionRow('warning'), 'background-color', 'rowWarn'],
   [sessionRowHover('warning'), 'background-color', 'rowWarnHover'],
   [sessionRow('done'), 'background-color', 'rowDone'],
-  [sessionRowHover('done'), 'background-color', 'rowDoneHover']
+  [sessionRowHover('done'), 'background-color', 'rowDoneHover'],
+  [sessionRow('error'), 'background-color', 'rowError'],
+  [sessionRowHover('error'), 'background-color', 'rowErrorHover']
 ]
 
 const LITERAL_RULES = [
@@ -3217,13 +3247,13 @@ const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
 
 const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
-const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
 
 const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
 const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', done: '已完成未读', separator: '，' }),
-  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', done: 'Unread', separator: ', ' }),
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '报错', done: '已完成未读', separator: '，' }),
+  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread', separator: ', ' }),
 })
 
 const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
@@ -3323,7 +3353,7 @@ function sessionPrimaryState (status) {
   if (status === null || status === undefined || typeof status !== 'object') return null
   if (status.pendingInteraction !== undefined && status.pendingInteraction !== null) return 'warning'
   if (status.running === true) return 'ongoing'
-  if (status.completionUnread === true) return 'done'
+  if (status.completionUnread === true) return status.completionFailed === true ? 'error' : 'done'
   return null
 }
 
@@ -3400,7 +3430,7 @@ function aggregateWorkspaceStatuses (input = {}, options = {}) {
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
   const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
   const nested = !(options !== null && options !== undefined && options.nested === false)
-  const empty = () => ({ warning: 0, ongoing: 0, done: 0 })
+  const empty = () => ({ warning: 0, ongoing: 0, error: 0, done: 0 })
 
   const countSession = (counts, sessionId) => {
     if (!listedSession(sessionId, summaries, archived)) return
@@ -3461,6 +3491,7 @@ function aggregateWorkspaceStatuses (input = {}, options = {}) {
       const sub = compute(child, visiting)
       total.warning += sub.warning
       total.ongoing += sub.ongoing
+      total.error += sub.error
       total.done += sub.done
     }
     visiting.delete(workspaceId)
@@ -3482,12 +3513,14 @@ function summarize (counts) {
   let primary = null
   if (counts.warning > 0) primary = 'warning'
   else if (counts.ongoing > 0) primary = 'ongoing'
+  else if (counts.error > 0) primary = 'error'
   else if (counts.done > 0) primary = 'done'
   return Object.freeze({
     warning: counts.warning,
     ongoing: counts.ongoing,
+    error: counts.error,
     done: counts.done,
-    total: counts.warning + counts.ongoing + counts.done,
+    total: counts.warning + counts.ongoing + counts.error + counts.done,
     primary,
   })
 }
@@ -3521,6 +3554,7 @@ function workspaceTreeRoles () {
       ? inverted
       : mixToMeet(base.dotWarn, [base.rowWarn, base.rowWarnHover], 3, ink)
     const doneDot = mixToMeet(base.dotDone, [base.rowDone, base.rowDoneHover], 3, ink)
+    const errorDot = mixToMeet(base.dotError, [base.rowError, base.rowErrorHover], 3, ink)
     const ongoingSurfaces = [base.rowOngoing, base.rowOngoingHover]
     const toward = scheme === 'light' ? '#000000' : '#ffffff'
 
@@ -3542,6 +3576,7 @@ function workspaceTreeRoles () {
     const islandWarning = mixToMeet(base.dotWarn, [islandSurface], 3, toward)
     const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
     const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
+    const islandError = mixToMeet(base.dotError, [islandSurface], 3, toward)
     const islandBorder = mix(islandSurface, islandInk, 0.14)
 
     const currentWarning = scheme === 'dark'
@@ -3550,6 +3585,7 @@ function workspaceTreeRoles () {
     return Object.freeze({
       warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
       ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
+      error: Object.freeze({ fill: base.rowError, fillHover: base.rowErrorHover, ink, dot: errorDot }),
       done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
       runningRest,
       runningBand,
@@ -3560,6 +3596,7 @@ function workspaceTreeRoles () {
         border: islandBorder,
         warning: islandWarning,
         ongoing: islandOngoing,
+        error: islandError,
         done: islandDone,
       }),
     })
@@ -3588,6 +3625,10 @@ function rowVariables (role) {
     ['--everforest-wt-ongoing-fill-hover', role.ongoing.fillHover],
     ['--everforest-wt-ongoing-ink', role.ongoing.ink],
     ['--everforest-wt-ongoing-dot', role.ongoing.dot],
+    ['--everforest-wt-error-fill', role.error.fill],
+    ['--everforest-wt-error-fill-hover', role.error.fillHover],
+    ['--everforest-wt-error-ink', role.error.ink],
+    ['--everforest-wt-error-dot', role.error.dot],
     ['--everforest-wt-done-fill', role.done.fill],
     ['--everforest-wt-done-fill-hover', role.done.fillHover],
     ['--everforest-wt-done-ink', role.done.ink],
@@ -3603,6 +3644,7 @@ function islandVariables (role) {
     ['--everforest-wt-island-border', role.island.border],
     ['--everforest-wt-island-warning', role.island.warning],
     ['--everforest-wt-island-ongoing', role.island.ongoing],
+    ['--everforest-wt-island-error', role.island.error],
     ['--everforest-wt-island-done', role.island.done],
   ]
 }
@@ -3889,7 +3931,7 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
     clearWorkspaceBreakdown(row)
     return
   }
-  const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, done: aggregate.done }
+  const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, error: aggregate.error, done: aggregate.done }
   const states = WORKSPACE_STATUS_STATES.filter((state) => counts[state] > 0)
   const signature = states.map((state) => `${state}:${counts[state]}`).join(' ')
   const label = workspaceStatusSummary(counts, chinese)

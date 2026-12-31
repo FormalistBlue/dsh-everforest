@@ -68,7 +68,7 @@ function fixture () {
     { workspaceId: 'root', path: 'C:\\work\\repo', sessionIds: ['s-root-idle', 's-root-done', 's-root-archived'] },
     { workspaceId: 'api', path: 'C:\\work\\repo\\api', sessionIds: ['s-a-warn', 's-a-run', 's-a-dup', 's-a-dup'] },
     { workspaceId: 'web', path: 'C:\\work\\repo\\web', sessionIds: ['s-b-sub', 's-b-blank', 's-b-arch'] },
-    { workspaceId: 'v2', path: 'C:\\work\\repo\\api\\v2', sessionIds: ['s-g-done', 's-g-run'] },
+    { workspaceId: 'v2', path: 'C:\\work\\repo\\api\\v2', sessionIds: ['s-g-error', 's-g-run'] },
     { workspaceId: 'other', path: 'D:\\other', sessionIds: ['s-o-run'] },
   ]
   const byId = {
@@ -81,7 +81,7 @@ function fixture () {
     's-b-sub': summary({ origin: 'subagent' }),
     's-b-blank': summary({ blank: true }),
     's-b-arch': summary(),
-    's-g-done': summary(),
+    's-g-error': summary(),
     's-g-run': summary(),
     's-o-run': summary(),
     's-stray-run': summary(),
@@ -97,7 +97,7 @@ function fixture () {
     ['s-b-sub', { running: true }],
     ['s-b-blank', { running: true }],
     ['s-b-arch', { running: true }],
-    ['s-g-done', { completionUnread: true, completionFailed: true }],
+    ['s-g-error', { completionUnread: true, completionFailed: true }],
     ['s-g-run', { running: true }],
     ['s-o-run', { running: true }],
     ['s-stray-run', { running: true }],
@@ -110,7 +110,7 @@ function fixture () {
         's-root-idle', 's-root-done', 's-root-archived',
         's-a-warn', 's-a-run', 's-a-dup',
         's-b-sub', 's-b-blank', 's-b-arch',
-        's-g-done', 's-g-run', 's-o-run',
+        's-g-error', 's-g-run', 's-o-run',
         's-stray-run', 's-stray-arch',
       ],
       byId,
@@ -224,20 +224,22 @@ test('parentWorkspaceMap picks the nearest registered ancestor', () => {
 test('sessionPrimaryState follows pending > running > unread precedence', () => {
   assert.equal(sessionPrimaryState({ pendingInteraction: { kind: 'question' }, running: true, completionUnread: true }), 'warning')
   assert.equal(sessionPrimaryState({ running: true, completionUnread: true }), 'ongoing')
-  assert.equal(sessionPrimaryState({ running: false, completionUnread: true, completionFailed: true }), 'done')
+  assert.equal(sessionPrimaryState({ running: true, completionUnread: true, completionFailed: true }), 'ongoing')
+  assert.equal(sessionPrimaryState({ running: false, completionUnread: true, completionFailed: true }), 'error')
   assert.equal(sessionPrimaryState({ running: false, completionUnread: true }), 'done')
+  assert.equal(sessionPrimaryState({ running: false, completionUnread: false, completionFailed: true }), null, 'a read failure leaves no reminder')
   assert.equal(sessionPrimaryState({}), null)
   assert.equal(sessionPrimaryState(null), null)
 })
 
 test('aggregateWorkspaceStatuses follows Workspace Tree nesting and visible Sessions', () => {
   const aggregates = aggregateWorkspaceStatuses(fixture())
-  assert.deepEqual(aggregates.get('root'), { warning: 1, ongoing: 3, done: 2, total: 6, primary: 'warning' })
-  assert.deepEqual(aggregates.get('api'), { warning: 1, ongoing: 3, done: 1, total: 5, primary: 'warning' })
-  assert.deepEqual(aggregates.get('v2'), { warning: 0, ongoing: 1, done: 1, total: 2, primary: 'ongoing' })
-  assert.deepEqual(aggregates.get('web'), { warning: 0, ongoing: 0, done: 0, total: 0, primary: null }, 'archived / subagent / blank Sessions are not listed')
-  assert.deepEqual(aggregates.get('other'), { warning: 0, ongoing: 1, done: 0, total: 1, primary: 'ongoing' })
-  assert.deepEqual(aggregates.get(''), { warning: 0, ongoing: 1, done: 0, total: 1, primary: 'ongoing' }, 'ungrouped bucket')
+  assert.deepEqual(aggregates.get('root'), { warning: 1, ongoing: 3, error: 1, done: 1, total: 6, primary: 'warning' })
+  assert.deepEqual(aggregates.get('api'), { warning: 1, ongoing: 3, error: 1, done: 0, total: 5, primary: 'warning' })
+  assert.deepEqual(aggregates.get('v2'), { warning: 0, ongoing: 1, error: 1, done: 0, total: 2, primary: 'ongoing' })
+  assert.deepEqual(aggregates.get('web'), { warning: 0, ongoing: 0, error: 0, done: 0, total: 0, primary: null }, 'archived / subagent / blank Sessions are not listed')
+  assert.deepEqual(aggregates.get('other'), { warning: 0, ongoing: 1, error: 0, done: 0, total: 1, primary: 'ongoing' })
+  assert.deepEqual(aggregates.get(''), { warning: 0, ongoing: 1, error: 0, done: 0, total: 1, primary: 'ongoing' }, 'ungrouped bucket')
 })
 
 test('aggregateWorkspaceStatuses does not double-count duplicate members and tolerates empty input', () => {
@@ -250,26 +252,41 @@ test('aggregateWorkspaceStatuses does not double-count duplicate members and tol
   assert.equal(aggregateWorkspaceStatuses({ workspaces: null, sessions: null, statuses: null }).get('').total, 0)
 })
 
+test('aggregateWorkspaceStatuses ranks a failed unread completion above an ordinary unread one', () => {
+  const aggregates = aggregateWorkspaceStatuses({
+    workspaces: [{ workspaceId: 'only', path: 'C:\\only', sessionIds: ['s-error', 's-done'] }],
+    sessions: {
+      ids: ['s-error', 's-done'],
+      byId: { 's-error': summary(), 's-done': summary() },
+    },
+    statuses: new Map([
+      ['s-error', { completionUnread: true, completionFailed: true }],
+      ['s-done', { completionUnread: true }],
+    ]),
+  })
+  assert.deepEqual(aggregates.get('only'), { warning: 0, ongoing: 0, error: 1, done: 1, total: 2, primary: 'error' })
+})
+
 test('aggregateWorkspaceStatuses counts only own Sessions in the flat Workspace grouping', () => {
   const flat = aggregateWorkspaceStatuses(fixture(), { nested: false })
-  assert.deepEqual(flat.get('root'), { warning: 0, ongoing: 0, done: 1, total: 1, primary: 'done' }, 'a parent Workspace does not absorb its children in flat mode')
-  assert.deepEqual(flat.get('api'), { warning: 1, ongoing: 2, done: 0, total: 3, primary: 'warning' })
-  assert.deepEqual(flat.get('v2'), { warning: 0, ongoing: 1, done: 1, total: 2, primary: 'ongoing' })
-  assert.deepEqual(flat.get('web'), { warning: 0, ongoing: 0, done: 0, total: 0, primary: null })
-  assert.deepEqual(flat.get('other'), { warning: 0, ongoing: 1, done: 0, total: 1, primary: 'ongoing' })
-  assert.deepEqual(flat.get(''), { warning: 0, ongoing: 1, done: 0, total: 1, primary: 'ongoing' }, 'the ungrouped bucket still collects stray Sessions')
+  assert.deepEqual(flat.get('root'), { warning: 0, ongoing: 0, error: 0, done: 1, total: 1, primary: 'done' }, 'a parent Workspace does not absorb its children in flat mode')
+  assert.deepEqual(flat.get('api'), { warning: 1, ongoing: 2, error: 0, done: 0, total: 3, primary: 'warning' })
+  assert.deepEqual(flat.get('v2'), { warning: 0, ongoing: 1, error: 1, done: 0, total: 2, primary: 'ongoing' })
+  assert.deepEqual(flat.get('web'), { warning: 0, ongoing: 0, error: 0, done: 0, total: 0, primary: null })
+  assert.deepEqual(flat.get('other'), { warning: 0, ongoing: 1, error: 0, done: 0, total: 1, primary: 'ongoing' })
+  assert.deepEqual(flat.get(''), { warning: 0, ongoing: 1, error: 0, done: 0, total: 1, primary: 'ongoing' }, 'the ungrouped bucket still collects stray Sessions')
   assert.deepEqual(
     aggregateWorkspaceStatuses(fixture()).get('root'),
-    { warning: 1, ongoing: 3, done: 2, total: 6, primary: 'warning' },
+    { warning: 1, ongoing: 3, error: 1, done: 1, total: 6, primary: 'warning' },
     'the default stays the nested tree rollup',
   )
   assert.equal(aggregateWorkspaceStatuses({ workspaces: null, sessions: null, statuses: null }, { nested: false }).get('').total, 0)
 })
 
 test('workspaceStatusSummary names only the non-zero states in the UI language', () => {
-  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, done: 3 }, true), '待确认 2，运行中 1，已完成未读 3')
+  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，报错 2，已完成未读 3')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 2, done: 0 }, true), '运行中 2')
-  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, done: 2 }, false), 'Waiting 1, Unread 2')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, error: 1, done: 2 }, false), 'Waiting 1, Failed 1, Unread 2')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 0, done: 0 }, true), '')
   assert.equal(workspaceStatusSummary(undefined, false), '')
 })
@@ -288,17 +305,21 @@ test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks leg
     assert.equal(row.warning.fillHover, base[variant].rowWarnHover)
     assert.equal(row.ongoing.fill, base[variant].rowOngoing)
     assert.equal(row.ongoing.fillHover, base[variant].rowOngoingHover)
+    assert.equal(row.error.fill, base[variant].rowError)
+    assert.equal(row.error.fillHover, base[variant].rowErrorHover)
     assert.equal(row.done.fill, base[variant].rowDone)
     assert.equal(row.done.fillHover, base[variant].rowDoneHover)
     assert.equal(row.warning.ink, scheme === 'dark' ? inverted : label)
     assert.equal(row.ongoing.ink, label)
+    assert.equal(row.error.ink, label)
     assert.equal(row.done.ink, label)
     const floors = {
       warning: variant === 'light-soft' ? 4.1 : 4.5,
       ongoing: variant === 'light-soft' ? 4.1 : 4.5,
+      error: variant === 'light-soft' ? 4.1 : 4.5,
       done: variant === 'light-soft' ? 4.2 : 4.5,
     }
-    for (const state of ['warning', 'ongoing', 'done']) {
+    for (const state of ['warning', 'ongoing', 'error', 'done']) {
       for (const surface of [row[state].fill, row[state].fillHover]) {
         assert.ok(
           contrastRatio(row[state].ink, surface) >= floors[state],
@@ -310,6 +331,8 @@ test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks leg
     assert.ok(contrastRatio(row.warning.dot, row.warning.fillHover) >= 3, `${variant}: warning dot on the hovered folded fill`)
     assert.ok(contrastRatio(row.done.dot, row.done.fill) >= 3, `${variant}: done dot on the folded fill`)
     assert.ok(contrastRatio(row.done.dot, row.done.fillHover) >= 3, `${variant}: done dot on the hovered folded fill`)
+    assert.ok(contrastRatio(row.error.dot, row.error.fill) >= 3, `${variant}: error dot on the folded fill`)
+    assert.ok(contrastRatio(row.error.dot, row.error.fillHover) >= 3, `${variant}: error dot on the hovered folded fill`)
     // The count island is a clean canvas tray: label-primary numbers on bg-base,
     // with the three state marks guarded to 3:1 on that same surface.
     const island = row.island
@@ -317,7 +340,7 @@ test('workspaceTreeRoles reuse the colour-mode row fills and keep their inks leg
     assert.equal(island.ink, label)
     assert.ok(contrastRatio(island.ink, island.surface) >= 4.5, `${variant}: island numbers on the canvas = ${contrastRatio(island.ink, island.surface).toFixed(2)}`)
     assert.match(island.border, /^#[0-9a-f]{6}$/i)
-    for (const state of ['warning', 'ongoing', 'done']) {
+    for (const state of ['warning', 'ongoing', 'error', 'done']) {
       assert.ok(
         contrastRatio(island[state], island.surface) >= 3,
         `${variant}: island ${state} mark on the canvas = ${contrastRatio(island[state], island.surface).toFixed(2)}`
@@ -407,15 +430,15 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(css.includes('color: var(--everforest-wt-island-ink);'), 'the numbers use the tray ink')
   assert.ok(css.includes('border: 1px solid var(--everforest-wt-island-border);'))
   assert.ok(css.includes('padding: 3.5px 7px;'))
-  // collapsed dot + tray + one chip dot per status rule (warning / ongoing / done)
-  assert.equal((css.match(/corner-shape: round;/g) ?? []).length, 5, 'the collapsed dot, the tray and the chip dots opt out of the global superellipse')
+  // collapsed dot + tray + one chip dot per status rule (warning / ongoing / error / done)
+  assert.equal((css.match(/corner-shape: round;/g) ?? []).length, 6, 'the collapsed dot, the tray and the chip dots opt out of the global superellipse')
   assert.ok(css.includes('font-size: 11.5px;'))
   assert.ok(css.includes('box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);'))
   assert.ok(css.includes('pointer-events: none;'))
   assert.ok(css.includes(`${trayWith(` [${WORKSPACE_CHIP_ATTR}]`)} {\n  display: inline-flex;`), 'the island items share one layout')
   assert.ok(css.includes(`${trayWith(` [${WORKSPACE_CHIP_ATTR}] + [${WORKSPACE_CHIP_ATTR}]`)} {\n  margin-left: 7px;`), 'adjacent items are separated by a hairline')
   assert.ok(css.includes('border-left: 1px solid color-mix(in srgb, var(--everforest-wt-island-ink) 22%, transparent);'))
-  for (const status of ['warning', 'ongoing', 'done']) {
+  for (const status of ['warning', 'ongoing', 'error', 'done']) {
     assert.ok(css.includes(trayWith(` [${WORKSPACE_CHIP_ATTR}="${status}"]::before`)), `${status} chip mark rule in both groupings`)
     assert.ok(css.includes(`background-color: var(--everforest-wt-island-${status});`), `${status} island mark`)
     if (status === 'ongoing') {
@@ -455,10 +478,12 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   // flat grouping never receives the tree title overrides.
   assert.equal((css.match(/--everforest-wt-warning-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-ongoing-fill:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-error-fill:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-island-surface:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-island-border:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-island-warning:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-island-ongoing:/g) ?? []).length, 6)
+  assert.equal((css.match(/--everforest-wt-island-error:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-wt-island-done:/g) ?? []).length, 6)
   assert.equal((css.match(/--everforest-running-title-rest:/g) ?? []).length, 6)
 })
@@ -473,13 +498,13 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
 
   assert.equal(root.children.length, 1, 'one cluster per marked row')
   const first = root.children[0]
-  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
-  assert.equal(first.getAttribute(WORKSPACE_METRICS_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
+  assert.equal(first.getAttribute(WORKSPACE_METRICS_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(first.getAttribute('role'), 'img')
-  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，已完成未读 2')
+  assert.equal(first.getAttribute('aria-label'), '待确认 1，运行中 3，报错 1，已完成未读 1')
   assert.deepEqual(
     first.children.map((chip) => [chip.getAttribute(WORKSPACE_CHIP_ATTR), chip.textContent, chip.getAttribute('aria-hidden')]),
-    [['warning', '1', 'true'], ['ongoing', '3', 'true'], ['done', '2', 'true']],
+    [['warning', '1', 'true'], ['ongoing', '3', 'true'], ['error', '1', 'true'], ['done', '1', 'true']],
     'the chips follow the state precedence and hide their raw digits from the accessible name',
   )
   assert.equal(web.children.length, 0, 'an idle subtree gets no cluster')
@@ -496,7 +521,7 @@ test('markWorkspaceStatusRows appends per-state chips and keeps them in sync', (
   assert.equal(root.children[0], first, 'an unchanged aggregate reuses the same cluster without DOM churn')
 
   const updated = new Map(aggregates)
-  updated.set('root', { warning: 0, ongoing: 2, done: 1, total: 3, primary: 'ongoing' })
+  updated.set('root', { warning: 0, ongoing: 2, error: 0, done: 1, total: 3, primary: 'ongoing' })
   markWorkspaceStatusRows(doc, updated, 'tree')
   assert.equal(root.children.length, 1, 'a changed aggregate replaces the old cluster instead of stacking')
   assert.notEqual(root.children[0], first)
@@ -576,7 +601,7 @@ test('markWorkspaceStatusRows writes only while a grouping mode is active and cl
     assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
     assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
   }
-  markWorkspaceStatusRows(doc, new Map([['root', { warning: 0, ongoing: 0, done: 0, total: 0, primary: null }]]), 'tree')
+  markWorkspaceStatusRows(doc, new Map([['root', { warning: 0, ongoing: 0, error: 0, done: 0, total: 0, primary: null }]]), 'tree')
   assert.equal(rows[0].getAttribute(WORKSPACE_STATUS_ATTR), null)
 })
 
@@ -615,7 +640,7 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '6')
   assert.equal(row.children.length, 1)
-  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1', '3', '2'])
+  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1', '3', '1', '1'])
 
   storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
   controller.refresh()
@@ -642,7 +667,7 @@ test('installWorkspaceTreeStatus follows the mode, updates rows and disposes cle
   assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning', 'returning to tree mode re-applies the cached aggregate')
   assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '6')
   assert.equal(row.children.length, 1, 'returning to tree mode rebuilds the chips from the cached aggregate')
-  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1', '3', '2'])
+  assert.deepEqual(row.children[0].children.map((chip) => chip.textContent), ['1', '3', '1', '1'])
 
   storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
   controller.refresh()
@@ -852,7 +877,7 @@ test('markWorkspaceStatusRows with tray off keeps fills but hides the whole indi
 
   markWorkspaceStatusRows(doc, aggregates, 'tree', { tray: true })
   assert.equal(root.children.length, 1, 'turning the tray back on injects the cluster')
-  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), null, 'the no-tray marker is removed with the tray back on')
   assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
   assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '6')
@@ -904,7 +929,7 @@ test('installWorkspaceTreeStatus starts with the tray switch and toggles it at r
   controller.setTrayEnabled(true)
   assert.ok(queries > settledQueries, 'a real change repaints the rows')
   assert.equal(row.children.length, 1, 'setTrayEnabled(true) injects the cluster')
-  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 error:1 done:1')
   assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), null)
 
   controller.setTrayEnabled(false)

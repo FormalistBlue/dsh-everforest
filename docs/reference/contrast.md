@@ -23,9 +23,9 @@
 10. 色彩模式（中彩）`marker` / `quote` / `hr` / `check` 对 `bg-base` ≥ 3.0:1（6 档）；未勾选的任务框是同一支绿的 68% 描边 + 10% 淡底，已勾选框是实底 + 画布 `bg-base` 勾（深色档即深板岩，对绿实底 5.62–6.88:1，见 design §51）；
 11. 色彩模式（中彩）表头色带上的 `label-primary` ≥ 4.5:1（6 档）；
 12. 色彩模式（中彩）斑马纹 / 行 hover / 引用块淡底上的 `label-primary` ≥ 4.5:1（6 档）；
-13. 色彩模式（中彩）会话行底色（待确认 / 已完成，含 `:hover`）上的 `label-primary` ≥ 4.5:1（6 档；light·soft 的「已完成」行按 §35 记 4.2 下限，实测 4.39 / 4.25:1；「待确认」行按 §37 记 4.1 下限，实测 4.24 / 4.13:1）；
-14. 色彩模式（中彩）状态点（待确认 / 已完成）对 `bg-base` 与 `sidebar-fill` 都 ≥ 3.0:1（6 档）；
-15. 色彩模式（中彩）全部 25 个角色色值是合法 `#RRGGBB`（6 档）；
+13. 色彩模式（中彩）会话行底色（待确认 / 已完成 / 运行中 / 报错，含 `:hover`）上的 `label-primary` ≥ 4.5:1（6 档；light·soft 的「已完成」行按 §35 记 4.2 下限，实测 4.39 / 4.25:1；「待确认」与「运行中 / 报错」行记 4.1 下限）；
+14. 色彩模式（中彩）状态点（待确认 / 已完成 / 报错）对 `bg-base` 与 `sidebar-fill` 都 ≥ 3.0:1（6 档）；
+15. 色彩模式（中彩）全部 31 个角色色值是合法 `#RRGGBB`（6 档）；
 16. 色彩模式（中彩）强调文字（h5 / h6 / emphasis / 内部链接 / 行内 code）对其可能落到的每个 markdown 表面 ≥ 3.0:1（6 档）：浅色档调色板强调色本身达不到 4.5:1（Enchanted 同类文本约 2.6:1），本实现抬到 3.0:1 并保留色相，正文 `label-primary` 仍保持 4.5:1；
 17. 工作区当前会话行（`src/active-session.js`，常驻、与色彩模式无关）：底色是合法 `#RRGGBB` 的交互强调色 `statusline1`、文字墨色是方案画布 `bg0`（两者都是合法色值，无混色 / 无透明度）；墨色同时覆盖行内灰字与中性的加载 spinner（`[data-state="ongoing"]`，§23.6），语义状态点保持语义色；深色档墨色在其上 ≥ 4.5:1（5.62–6.88:1，取画布 `bg0`），浅色档同取画布 `bg0`（2.00–2.32:1，已记录的 1.95 下限）；6 档实测值见 §2g；
 18. 工作区目录名称（`src/workspace-labels.js`，常驻、与色彩模式无关）：普通目录名回到 DSH 中性 `label-primary`、500 字重；当前打开会话的直属工作区及其父工作区（`[data-everforest-workspace-current]`）用合法 `#RRGGBB` 的**文字绿 `green`**（上游 foreground green，浅色 `#8DA101` 比背景绿 `statusline1` `#93B259` 深一档；深色两者同为 `#A7C080`）+ 700 加粗，折叠铺彩底时仍保持（深色折叠「待确认」改用 G30 守卫的深绿）。G18 仍按 scheme + 表面卡当前路径绿字：深色档静止行 ≥4.5:1（AA 下限，实测 5.00–6.17）、A7 的 50% `bg4` hover 叠加底上 ≥4.0:1（已记录取舍）；浅色档静止行 ≥2.3、hover 底固定 2.1 的已记录下限（文字绿实测下限）；6 档实测值见 §2h；
@@ -117,7 +117,7 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 
 ## 2f. 色彩模式（中彩）角色色值（硬门槛 G9–G16）
 
-`src/color-mode.js` 在 token 层之上派生一套「中彩」内容角色色，自 2026-10-24 起作为默认功能始终生效（设置页开关已移除）。映射参考 Obsidian **Everforest Enchanted** 的 markdown 配色，按 DSH 渲染器实际存在的元素落地：标题 h1–h6 依次 red → orange → yellow → green → blue → purple；strong / em 紫；行内 code 蓝（落在 DSH 的蓝底 chip 上）；内部文件链接 aqua（外链继续用官方 link token）；删除线与已完成任务淡化；引用块绿色淡底（与引用条同色系）；表格表头绿色带 / 斑马纹 / 行 hover；复选框绿（2026-11-15 起深浅档一致，此前为浅色 aqua / 深色蓝）；列表 marker / 引用条 / 分隔线统一取主题绿（2026-11-15 由 aqua 改，见 §43）；表格列宽提示线取 `headerAqua`（§18 的 2px 装饰线，不参与 G9–G16 文本门槛，由 `tests/color-mode.test.mjs` 钉住对表头色带 ≥ 2.5:1）；会话行保持 0.4.0 的整行实色底，2026-10-24 重制版把行底换成 Everforest palette1 的 `bg_yellow`（待确认 / 待审批；用户反馈红色像报错，当日后续由 `bg_red` 改黄）与 `bg_blue`（已完成；2026-11-08 由 `bg_green` 改回蓝色，绿色让给当前会话行，见 §2g；light·soft 的奶油侧栏没有明度余量，2026-11-15 起改取 `fg.blue` 混入白锚的淡染，同日再按要求加深一档到 `#d4e7f2` / hover `#cee4f1`（4.39 / 4.25:1，该档自己的 4.2 下限，见 §35）），浅色档的黄色再向 `fg.yellow` 加深到 3.5 L* 或 4.5:1 门槛为止（light·soft 的黄色和奶油侧栏同色系、没有色相可用，2026-11-15 起改为沿 `bg_yellow` → `fg.yellow` 加深到该档自己的 4.2 / 4.1 下限，落点 `#f0dfb5` / hover `#efdcad`，见 §37）；深色档因为 palette 的 `bg_yellow` 在浅色墨水下只能读作橄榄灰，改为「亮琥珀底 + 深色对比墨」（`--dsw-alias-label-primary-inverted`，标题 / 尾标 / 状态点一起继承，2026-10-24 第二轮反馈「深色档再亮/更黄一点」）。hover 向对应 `fg` 强调色混 16% 后重新守卫；完成行状态点随之改为蓝色（`fg.blue` 守卫到 3:1）。全部由当前变体的 `bg-base` / `sidebar-fill` / `label-primary` / `label-tertiary` / 行内 code chip / 代码块表面和 `fg` 强调色算出：大号标题（h1–h4）与装饰朝 ink 混合到对 `bg-base` 3:1；强调文字对每个可能落到的 markdown 表面 3:1（见门槛 16）；彩色表面把强调色混入底色、权重由 `label-primary` 4.5:1 反推；状态点同时满足 `bg-base` 与 `sidebar-fill` 3:1。元素规则一律以 `html[data-everforest-color-mode="on"]` 开头——该属性恒为 `on`，只作作用域锚点；token 层零差异（与基线一致）。
+`src/color-mode.js` 在 token 层之上派生一套「中彩」内容角色色，自 2026-10-24 起作为默认功能始终生效（设置页开关已移除）。映射参考 Obsidian **Everforest Enchanted** 的 markdown 配色，按 DSH 渲染器实际存在的元素落地：标题 h1–h6 依次 red → orange → yellow → green → blue → purple；strong / em 紫；行内 code 蓝（落在 DSH 的蓝底 chip 上）；内部文件链接 aqua（外链继续用官方 link token）；删除线与已完成任务淡化；引用块绿色淡底（与引用条同色系）；表格表头绿色带 / 斑马纹 / 行 hover；复选框绿（2026-11-15 起深浅档一致，此前为浅色 aqua / 深色蓝）；列表 marker / 引用条 / 分隔线统一取主题绿（2026-11-15 由 aqua 改，见 §43）；表格列宽提示线取 `headerAqua`（§18 的 2px 装饰线，不参与 G9–G16 文本门槛，由 `tests/color-mode.test.mjs` 钉住对表头色带 ≥ 2.5:1）；会话行保持 0.4.0 的整行实色底，2026-10-24 重制版把行底换成 Everforest palette1 的 `bg_yellow`（待确认 / 待审批；用户反馈红色像报错，当日后续由 `bg_red` 改黄）与 `bg_blue`（已完成；2026-11-08 由 `bg_green` 改回蓝色，绿色让给当前会话行，见 §2g；light·soft 的奶油侧栏没有明度余量，2026-11-15 起改取 `fg.blue` 混入白锚的淡染，同日再按要求加深一档到 `#d4e7f2` / hover `#cee4f1`（4.39 / 4.25:1，该档自己的 4.2 下限，见 §35））、`bg_green`（运行中）与 `bg_red`（报错：DSH `completionFailed` / `[data-state="error"]`；浅色档向 `fg.red` 加深，light·soft 用白锚 `fg.red` 淡染到 4.2 / 4.1 下限），浅色档的黄色再向 `fg.yellow` 加深到 3.5 L* 或 4.5:1 门槛为止（light·soft 的黄色和奶油侧栏同色系、没有色相可用，2026-11-15 起改为沿 `bg_yellow` → `fg.yellow` 加深到该档自己的 4.2 / 4.1 下限，落点 `#f0dfb5` / hover `#efdcad`，见 §37）；深色档因为 palette 的 `bg_yellow` 在浅色墨水下只能读作橄榄灰，改为「亮琥珀底 + 深色对比墨」（`--dsw-alias-label-primary-inverted`，标题 / 尾标 / 状态点一起继承，2026-10-24 第二轮反馈「深色档再亮/更黄一点」）。hover 向对应 `fg` 强调色混 16% 后重新守卫；完成行状态点随之改为蓝色（`fg.blue` 守卫到 3:1），报错行状态点为红色（`fg.red` 守卫到 3:1）。全部由当前变体的 `bg-base` / `sidebar-fill` / `label-primary` / `label-tertiary` / 行内 code chip / 代码块表面和 `fg` 强调色算出：大号标题（h1–h4）与装饰朝 ink 混合到对 `bg-base` 3:1；强调文字对每个可能落到的 markdown 表面 3:1（见门槛 16）；彩色表面把强调色混入底色、权重由 `label-primary` 4.5:1 反推；状态点同时满足 `bg-base` 与 `sidebar-fill` 3:1。元素规则一律以 `html[data-everforest-color-mode="on"]` 开头——该属性恒为 `on`，只作作用域锚点；token 层零差异（与基线一致）。
 
 角色色值（自定义属性均为 `--everforest-color-<角色>`，6 档）：
 
@@ -149,8 +149,11 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | row-done-hover | `#dceae8` | `#e0e9e2` | `#cee4f1` | `#40575e` | `#3f575f` | `#415760` |
 | row-ongoing | `#e8ecc1` | `#e7eabf` | `#dee4b5` | `#3C4841` | `#425047` | `#48574e` |
 | row-ongoing-hover | `#e7eabf` | `#eaeac1` | `#dde3b3` | `#4a5749` | `#49574b` | `#49574f` |
+| row-error | `#ffe1d8` | `#fde2d9` | `#fdd8d7` | `#493B40` | `#544146` | `#5d484e` |
+| row-error-hover | `#fee1d7` | `#fde2d4` | `#fdd3d2` | `#62464a` | `#6b4b4f` | `#664d52` |
 | dot-warn | `#d07838` | `#c7773d` | `#b67545` | `#E69875` | `#E69875` | `#E69875` |
 | dot-done | `#3A94C5` | `#3b93c3` | `#408cb6` | `#7FBBB3` | `#7FBBB3` | `#7FBBB3` |
+| dot-error | `#F85552` | `#f05654` | `#dd5957` | `#E67E80` | `#E67E80` | `#E67E80` |
 
 对比度门槛明细（数值为实际比值，✅/❌ 按阈值判定）：
 
@@ -180,12 +183,16 @@ light·hard / medium / soft 的 added 行底对代码画布明度差约 1.15 / 1
 | row-done-hover / label-primary（light·soft 4.2） | 4.5 / 4.2 | 4.52 ✅ | 4.50 ✅ | 4.25 ✅ | 4.53 ✅ | 4.54 ✅ | 4.51 ✅ | ✅ |
 | row-ongoing / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.57 ✅ | 4.50 ✅ | 4.22 ✅ | 5.66 ✅ | 5.03 ✅ | 4.52 ✅ | ✅ |
 | row-ongoing-hover / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.50 ✅ | 4.53 ✅ | 4.18 ✅ | 4.52 ✅ | 4.52 ✅ | 4.50 ✅ | ✅ |
+| row-error / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.53 ✅ | 4.54 ✅ | 4.25 ✅ | 6.27 ✅ | 5.59 ✅ | 4.97 ✅ | ✅ |
+| row-error-hover / label-primary（light·soft 4.1） | 4.5 / 4.1 | 4.51 ✅ | 4.52 ✅ | 4.10 ✅ | 4.98 ✅ | 4.53 ✅ | 4.52 ✅ | ✅ |
 | dot-warn / bg-base | 3 | 3.16 ✅ | 3.17 ✅ | 3.12 ✅ | 5.98 ✅ | 5.41 ✅ | 4.88 ✅ | ✅ |
 | dot-warn / sidebar-fill | 3 | 3.01 ✅ | 3.02 ✅ | 3.02 ✅ | 5.36 ✅ | 4.83 ✅ | 4.34 ✅ | ✅ |
 | dot-done / bg-base | 3 | 3.26 ✅ | 3.17 ✅ | 3.10 ✅ | 6.34 ✅ | 5.74 ✅ | 5.17 ✅ | ✅ |
 | dot-done / sidebar-fill | 3 | 3.11 ✅ | 3.01 ✅ | 3.00 ✅ | 5.68 ✅ | 5.12 ✅ | 4.60 ✅ | ✅ |
+| dot-error / bg-base | 3 | 3.17 ✅ | 3.16 ✅ | 3.11 ✅ | 5.02 ✅ | 4.55 ✅ | 4.10 ✅ | ✅ |
+| dot-error / sidebar-fill | 3 | 3.02 ✅ | 3.01 ✅ | 3.01 ✅ | 4.51 ✅ | 4.06 ✅ | 3.65 ✅ | ✅ |
 
-G15：以上 6 档 × 28 个角色色值全部是合法 `#RRGGBB`。取值公式与期望值来自 2026-10-23 的中彩样张（`.tmp/color-mode-preview`，不入库）、Enchanted 的 markdown 角色映射与 2026-10-24 的状态行重制（行底取 palette1 的 `bg_yellow` / `bg_blue` / `bg_green`，浅色档黄色按可见性下限加深，hover 重新守卫；light·soft 的完成行 2026-11-15 起改取 `fg.blue` 的淡染，见 §34；运行中行 2026-12-29 起取 `bg_green`，light·soft 用 `fg.green` 的白色锚淡染，见 §62），由 `tests/color-mode.test.mjs` 逐值锁定、本报告逐档把关；色彩模式自 2026-10-24 起默认提供、没有设置开关（0.4.x 的开关已随设置页区块移除）；`html` 上的 `data-everforest-color-mode` 恒为 `on`，仅作作用域锚点，只改 `data-everforest-*` 属性、不写任何 token。faint 直接取该档 `label-tertiary`，是刻意的弱化色（删除线 / 已完成任务），不参与门槛。
+G15：以上 6 档 × 31 个角色色值全部是合法 `#RRGGBB`。取值公式与期望值来自 2026-10-23 的中彩样张（`.tmp/color-mode-preview`，不入库）、Enchanted 的 markdown 角色映射与 2026-10-24 的状态行重制（行底取 palette1 的 `bg_yellow` / `bg_blue` / `bg_green` / `bg_red`，浅色档黄色按可见性下限加深，hover 重新守卫；light·soft 的完成行 2026-11-15 起改取 `fg.blue` 的淡染，见 §34；运行中行 2026-12-29 起取 `bg_green`，light·soft 用 `fg.green` 的白色锚淡染，见 §62；报错行取 `bg_red`，light·soft 用 `fg.red` 的白色锚淡染），由 `tests/color-mode.test.mjs` 逐值锁定、本报告逐档把关；色彩模式自 2026-10-24 起默认提供、没有设置开关（0.4.x 的开关已随设置页区块移除）；`html` 上的 `data-everforest-color-mode` 恒为 `on`，仅作作用域锚点，只改 `data-everforest-*` 属性、不写任何 token。faint 直接取该档 `label-tertiary`，是刻意的弱化色（删除线 / 已完成任务），不参与门槛。
 
 ## 2g. 工作区当前会话行（active-session，硬门槛 G17）
 
@@ -394,11 +401,11 @@ DSH 的共享通知条（`ui-workspace` 的 toast 工厂 → `ui-primitives` 的
 
 ## 2t. 工作区树与按工作区平铺的计数（硬门槛 G30）
 
-Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；工作区行仅在自身折叠（`aria-expanded="false"`）时铺最高优先级状态的底色，展开退静；折叠行的底色规则在树模式与「按工作区」平铺模式共用，运行中会话行及其标题扫光只在 `html[data-everforest-workspace-tree="on"]` 下生效。折叠时 DSH 会卸载子工作区与会话，状态由 `src/workspace-tree.js` 从 `workspaces` + `sessions` + `uiSession:sessionStatus` 聚合（按规范路径包含关系递归），主状态优先级为待确认 > 运行中 > 已完成未查看。
+Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；工作区行仅在自身折叠（`aria-expanded="false"`）时铺最高优先级状态的底色，展开退静；折叠行的底色规则在树模式与「按工作区」平铺模式共用，运行中会话行及其标题扫光只在 `html[data-everforest-workspace-tree="on"]` 下生效。折叠时 DSH 会卸载子工作区与会话，状态由 `src/workspace-tree.js` 从 `workspaces` + `sessions` + `uiSession:sessionStatus` 聚合（按规范路径包含关系递归），主状态优先级为待确认 > 运行中 > 报错 > 已完成未查看。
 
-颜色沿用 `colorModeRoles()` 的 warn / done 行底色并新增 `rowOngoing`（`bg_green`，light·soft 为白色锚 `fg.green` 淡染，4.2 / 4.1 记录取舍）；普通折叠行文字与计数改用 `label-primary`（深色待确认行用 inverted），状态点在各自底色上守卫到 3:1；运行会话行的标题扫光与行首 spinner 在 `rowOngoing` / hover 底色上按 G24 / G25 的 2.3 / 4.1（浅）与 4.5 / 7.0（深）重新守卫，浅色 hard / medium 保留原调色板绿。当前会话路径行的目录名与文件夹图标不吃折叠行墨，仍用 `workspace-labels` 的文字绿 + 700 字重；深色待确认行改用向黑混到对 warning 静止 / hover 底均 ≥4.5:1 的深绿（`currentWarning`），浅色保持调色板文字绿（对 warning 底最弱 2.15:1，沿用 G18 浅色 2.1 已记录下限）。
+颜色沿用 `colorModeRoles()` 的 warn / done 行底色并新增 `rowOngoing`（`bg_green`，light·soft 为白色锚 `fg.green` 淡染，4.2 / 4.1 记录取舍）与 `rowError`（`bg_red`，light·soft 为白色锚 `fg.red` 淡染，4.2 / 4.1 记录取舍）；普通折叠行文字与计数改用 `label-primary`（深色待确认行用 inverted），状态点在各自底色上守卫到 3:1；运行会话行的标题扫光与行首 spinner 在 `rowOngoing` / hover 底色上按 G24 / G25 的 2.3 / 4.1（浅）与 4.5 / 7.0（深）重新守卫，浅色 hard / medium 保留原调色板绿。当前会话路径行的目录名与文件夹图标不吃折叠行墨，仍用 `workspace-labels` 的文字绿 + 700 字重；深色待确认行改用向黑混到对 warning 静止 / hover 底均 ≥4.5:1 的深绿（`currentWarning`），浅色保持调色板文字绿（对 warning 底最弱 2.15:1，沿用 G18 浅色 2.1 已记录下限）。
 
-折叠行右侧的三态计数采用「彩色行底 + 统一画布小托盘」：行底仍取主状态，待确认 / 运行中 / 已完成未读三个计数（为 0 不显示）统一画在 `--dsw-alias-bg-base` 的圆角托盘上，数字统一用 `label-primary`（六档 4.66–8.15:1），不再在彩色行底上叠彩色胶囊。状态色只用于数字前的圆点 / 转圈：待确认与已完成沿用画布 / 侧栏上已守卫的 `dotWarn` / `dotDone`，运行中从运行标题绿向黑 / 白混到画布上 ≥3:1（浅色三档因此比标题绿略深，深色三档不变）；托盘描边是画布向墨色混 14%，只作装饰。
+折叠行右侧的四态计数采用「彩色行底 + 统一画布小托盘」：行底仍取主状态，待确认 / 运行中 / 报错 / 已完成未读四个计数（为 0 不显示）统一画在 `--dsw-alias-bg-base` 的圆角托盘上，数字统一用 `label-primary`（六档 4.66–8.15:1），不再在彩色行底上叠彩色胶囊。状态色只用于数字前的圆点 / 转圈：待确认、已完成与报错沿用画布 / 侧栏上已守卫的 `dotWarn` / `dotDone` / `dotError`，运行中从运行标题绿向黑 / 白混到画布上 ≥3:1（浅色三档因此比标题绿略深，深色三档不变）；托盘描边是画布向墨色混 14%，只作装饰。
 
 「按工作区」的平铺分组（`html[data-everforest-workspace-flat="on"]`）与树模式共用折叠行规则：只在工作区收起（`aria-expanded="false"`）时，铺最高优先级状态的整行底色、改行墨，并在标题行右侧显示同一只托盘；展开时二者都隐藏，标题行保持原样。运行中会话行的底色与标题扫光仍只在树模式生效，所以上表的运行标题两列只覆盖树模式；折叠行墨、状态点、当前路径与托盘各列同时覆盖两种分组。当前路径目录名的绿 + 700 由 `workspace-labels` 的当前路径规则同样作用于平铺模式（只标记所属工作区自身，不标记上级），深色待确认底上的深绿例外同样适用于平铺模式。平铺时每个工作区段只列自己的会话，计数也只统计直接属于该工作区的会话（不向上汇总），避免与子工作区的计数重复。「单列表」分组没有工作区行，保持原样。
 
@@ -406,10 +413,10 @@ Issue #1 方案 B（2026-12-29）：运行中会话行铺 `rowOngoing` 底色；
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | light-hard | 4.50 | 3.00 | 2.35 | 5.40 | 3.02 | 2.34 | 4.16 | 墨 4.5；点 3；当前路径 2.1；托盘墨 4.5；托盘标记 3；静止 2.3；光带 4.1 | ✅ |
 | light-medium | 4.50 | 3.00 | 2.35 | 5.18 | 3.03 | 2.34 | 4.16 | 墨 4.5；点 3；当前路径 2.1；托盘墨 4.5；托盘标记 3；静止 2.3；光带 4.1 | ✅ |
-| light-soft | 4.13 | 3.00 | 2.15 | 4.66 | 3.02 | 2.30 | 4.14 | 墨 4.1；点 3；当前路径 2.1；托盘墨 4.5；托盘标记 3；静止 2.3；光带 4.1 | ✅ |
-| dark-hard | 4.52 | 3.52 | 4.60 | 8.15 | 5.98 | 4.51 | 7.03 | 墨 4.5；点 3；当前路径 4.5；托盘墨 4.5；托盘标记 3；静止 4.5；光带 7 | ✅ |
-| dark-medium | 4.52 | 3.53 | 4.59 | 7.38 | 5.41 | 4.51 | 7.04 | 墨 4.5；点 3；当前路径 4.5；托盘墨 4.5；托盘标记 3；静止 4.5；光带 7 | ✅ |
-| dark-soft | 4.50 | 3.50 | 4.52 | 6.65 | 4.88 | 4.50 | 7.01 | 墨 4.5；点 3；当前路径 4.5；托盘墨 4.5；托盘标记 3；静止 4.5；光带 7 | ✅ |
+| light-soft | 4.10 | 3.00 | 2.15 | 4.66 | 3.02 | 2.30 | 4.14 | 墨 4.1；点 3；当前路径 2.1；托盘墨 4.5；托盘标记 3；静止 2.3；光带 4.1 | ✅ |
+| dark-hard | 4.52 | 3.07 | 4.60 | 8.15 | 5.02 | 4.51 | 7.03 | 墨 4.5；点 3；当前路径 4.5；托盘墨 4.5；托盘标记 3；静止 4.5；光带 7 | ✅ |
+| dark-medium | 4.52 | 3.01 | 4.59 | 7.38 | 4.55 | 4.51 | 7.04 | 墨 4.5；点 3；当前路径 4.5；托盘墨 4.5；托盘标记 3；静止 4.5；光带 7 | ✅ |
+| dark-soft | 4.50 | 3.00 | 4.52 | 6.65 | 4.10 | 4.50 | 7.01 | 墨 4.5；点 3；当前路径 4.5；托盘墨 4.5；托盘标记 3；静止 4.5；光带 7 | ✅ |
 
 ## 3. 文本承载表面（label-primary 对比度）
 

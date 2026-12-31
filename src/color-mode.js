@@ -50,8 +50,8 @@
 //       blockquote fill         green tint into bg-base (8%, the marker hue —
 //                            2026-11-15, it was the aqua tint until the
 //                            decoration family moved to the theme green)
-//       session row warn / done / ongoing   solid fill from the palette's own
-//                            bg_yellow / bg_blue / bg_green. The waiting row is the one status surface
+//       session row warn / done / ongoing / error   solid fill from the palette's own
+//                            bg_yellow / bg_blue / bg_green / bg_red. The waiting row is the one status surface
 //                            whose hue sits next to Everforest's warm canvas, so
 //                            on the light strengths it is deepened toward
 //                            fg.yellow until it reads as a band, while the dark
@@ -72,7 +72,7 @@
 //                            light·soft's cream sidebar leaves that wash ~0.04 L*
 //                            away, so it takes a white-anchored fg.green tint at
 //                            its own 4.2 / 4.1 pair.
-//       status dots warn / done orange / blue, guarded on bg-base AND sidebar
+//       status dots warn / done / error orange / blue / red, guarded on bg-base AND sidebar
 //
 //     Thresholds: large/bold headings h1–h4 and the decorations/checkbox accent
 //     are non-body text -> 3:1; accent text (h5/h6, emphasis, inline code,
@@ -194,8 +194,15 @@ export const COLOR_MODE_ATTRS = Object.freeze({
  *   warning and finished rows).
  * @property {string} rowOngoingHover - `rowOngoing` with the fill one step
  *   stronger, re-guarded so `label-primary` keeps the same floors.
+ * @property {string} rowError - failed, not yet opened session row: solid fill
+ *   from the palette's `bg_red`, deepened toward `fg.red` until it separates
+ *   from the sidebar. light·soft takes a white-anchored `fg.red` tint at its
+ *   own 4.2 / 4.1 pair, the same documented trade-off as its warning, finished
+ *   and running rows.
+ * @property {string} rowErrorHover - `rowError` with the fill one step stronger.
  * @property {string} dotWarn - waiting session status dot (orange).
  * @property {string} dotDone - finished session status dot (blue).
+ * @property {string} dotError - failed session status dot (red).
  */
 
 /** Minimum contrast for a large / bold coloured heading or a decoration. */
@@ -242,7 +249,8 @@ const QUOTE_TINT = 0.08
 const ROW_RAMP = {
   warn: { fill: 'bgYellow', accent: 'yellow' },
   done: { fill: 'bgBlue', accent: 'blue' },
-  ongoing: { fill: 'bgGreen', accent: 'green' }
+  ongoing: { fill: 'bgGreen', accent: 'green' },
+  error: { fill: 'bgRed', accent: 'red' }
 }
 
 /** How far a hovered row moves toward its accent (re-guarded to 4.5:1). */
@@ -326,6 +334,18 @@ const ROW_ONGOING_HOVER_TARGET = 4.1
 
 /** Where the light·soft "running" tint starts on the white → `fg.green` line. */
 const ROW_ONGOING_TINT_START = 0.3
+
+/**
+ * Text gates of the light·soft "error" row (`rowError` / `rowErrorHover`).
+ * The palette `bg_red` wash lands 1.94 L* from the cream sidebar, so the pair
+ * mirrors the finished and running rows with a white-anchored `fg.red` tint at
+ * 4.2 / 4.1:1. Every other variant keeps the 4.5:1 surface gate.
+ */
+const ROW_ERROR_TINT_TARGET = 4.2
+const ROW_ERROR_HOVER_TARGET = 4.1
+
+/** Where the light·soft "error" tint starts on the white → `fg.red` line. */
+const ROW_ERROR_TINT_START = 0.3
 
 /**
  * Deepen a row fill toward its accent until it is `target` L* away from the
@@ -508,6 +528,21 @@ function ongoingRowTint (green, ink, target) {
   return safeTint('#ffffff', green, ROW_ONGOING_TINT_START, ink, target)
 }
 
+/**
+ * The light·soft "error" row tint: `fg.red` mixed into the white anchor at up
+ * to `ROW_ERROR_TINT_START` and backed off until `ink` keeps `target`. The
+ * cream sidebar leaves the palette `bg_red` wash almost no lightness room, so
+ * the red hue is carried by a white-anchored tint, exactly like the finished
+ * and running rows.
+ * @param {string} red - the scheme's `fg.red`.
+ * @param {string} ink - the variant's `label-primary`.
+ * @param {number} target - contrast the tint has to keep with `ink`.
+ * @returns {string}
+ */
+function errorRowTint (red, ink, target) {
+  return safeTint('#ffffff', red, ROW_ERROR_TINT_START, ink, target)
+}
+
 /* ------------------------------------------------------------------ *
  * Roles
  * ------------------------------------------------------------------ */
@@ -565,8 +600,9 @@ function buildColorModeRoles () {
     // Status dots sit on both the canvas and the sidebar.
     const dotWarn = guardTo(fg.orange, [bg, sidebar], DOT_CONTRAST, ink)
     const dotDone = guardTo(fg.blue, [bg, sidebar], DOT_CONTRAST, ink)
+    const dotError = guardTo(fg.red, [bg, sidebar], DOT_CONTRAST, ink)
     /**
-     * Session-row fill from the palette's `bg_yellow` / `bg_blue`. The light
+     * Session-row fill from the palette's `bg_yellow` / `bg_blue` / `bg_green` / `bg_red`. The light
      * waiting rows are deepened toward their accent when the palette value sits
      * too close to the sidebar (§13.8.1); the dark waiting rows invert instead —
      * a bright amber surface that carries the scheme's deep contrast ink, because
@@ -582,7 +618,13 @@ function buildColorModeRoles () {
      */
     const rowFill = (preset) => {
       const hovered = preset.endsWith('Hover')
-      const state = preset.startsWith('warn') ? 'warn' : preset.startsWith('done') ? 'done' : 'ongoing'
+      const state = preset.startsWith('warn')
+        ? 'warn'
+        : preset.startsWith('done')
+          ? 'done'
+          : preset.startsWith('error')
+            ? 'error'
+            : 'ongoing'
       const warn = state === 'warn'
       const ramp = ROW_RAMP[state]
       if (warn && scheme === 'dark') {
@@ -615,6 +657,13 @@ function buildColorModeRoles () {
           fg.green,
           labelPrimary,
           hovered ? ROW_ONGOING_HOVER_TARGET : ROW_ONGOING_TINT_TARGET
+        )
+      }
+      if (state === 'error' && scheme === 'light' && strength === 'soft') {
+        return errorRowTint(
+          fg.red,
+          labelPrimary,
+          hovered ? ROW_ERROR_HOVER_TARGET : ROW_ERROR_TINT_TARGET
         )
       }
       const paletteFill = readableRowFill(palette.ramp[ramp.fill], palette.ramp.bg0, labelPrimary)
@@ -666,9 +715,12 @@ function buildColorModeRoles () {
       rowDoneHover: rowFill('doneHover'),
       rowOngoing: rowFill('ongoing'),
       rowOngoingHover: rowFill('ongoingHover'),
+      rowError: rowFill('error'),
+      rowErrorHover: rowFill('errorHover'),
       // Status dots sit on both the canvas and the sidebar.
       dotWarn,
-      dotDone
+      dotDone,
+      dotError
     })
   }
   return Object.freeze(roles)
@@ -748,7 +800,7 @@ const TASK_CHECKBOX = `${MARKDOWN_SCOPE} input[type="checkbox"]`
 /**
  * Session-tree row selector for one state, keyed by the status dot it contains.
  * `:not([aria-selected="true"])` keeps the selected-row highlight intact.
- * @param {'warning' | 'done'} state
+ * @param {'warning' | 'done' | 'error'} state
  * @returns {string}
  */
 function sessionRow (state) {
@@ -758,7 +810,7 @@ function sessionRow (state) {
 /**
  * The `:hover` variant of `sessionRow`; the extra pseudo-class also makes it
  * more specific than the base rule, so the stronger fill wins while hovered.
- * @param {'warning' | 'done'} state
+ * @param {'warning' | 'done' | 'error'} state
  * @returns {string}
  */
 function sessionRowHover (state) {
@@ -806,10 +858,13 @@ const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} li.task-list-item:has(input[type="checkbox"]:checked)`, 'color', 'faint'],
   [`${COLOR_MODE_ON} [data-state="warning"]`, 'color', 'dotWarn'],
   [`${COLOR_MODE_ON} [data-state="done"]`, 'color', 'dotDone'],
+  [`${COLOR_MODE_ON} [data-state="error"]`, 'color', 'dotError'],
   [sessionRow('warning'), 'background-color', 'rowWarn'],
   [sessionRowHover('warning'), 'background-color', 'rowWarnHover'],
   [sessionRow('done'), 'background-color', 'rowDone'],
-  [sessionRowHover('done'), 'background-color', 'rowDoneHover']
+  [sessionRowHover('done'), 'background-color', 'rowDoneHover'],
+  [sessionRow('error'), 'background-color', 'rowError'],
+  [sessionRowHover('error'), 'background-color', 'rowErrorHover']
 ]
 
 /**

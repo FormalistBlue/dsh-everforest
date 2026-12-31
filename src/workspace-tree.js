@@ -33,12 +33,12 @@
 //      the state back to the visible Session rows (the B plan's "展开退静").
 //   4. Append one trailing metrics cluster ("canvas island") to each marked row
 //      (`data-everforest-workspace-metrics`) holding one item per non-zero
-//      state: warning / ongoing / done.  The cluster is a plain foreign child
+//      state: warning / ongoing / error / done.  The cluster is a plain foreign child
 //      appended after React's static row children (folder, chevron, text and
 //      actions never change order), so React keeps reconciling its own nodes;
 //      the app is never asked to render it.  The island itself always paints
 //      on the clean canvas tone (`bg-base`) with label-primary numbers, so the
-//      three counts stay legible on any of the three coloured row fills; only
+//      four counts stay legible on any of the four coloured row fills; only
 //      the leading mark (dot / rotating ring) and the hairline separators
 //      carry the state colours.  The row keeps its highest-priority fill.  While
 //      the cluster is present the row carries
@@ -54,8 +54,9 @@
 //
 // Status precedence follows DSH's `sessionStatuses`: a pending interaction
 // (approval / plan review / question) outranks live work, which outranks an
-// unread completion.  A failed unread completion still counts as "finished,
-// not read" here (the row fill has no separate error state).  Archived,
+// unread completion.  An unread completion that ended with an execution error
+// is its own `error` state (DSH's `completionFailed`, red dot), ranked after
+// live work and before an ordinary unread completion.  Archived,
 // subagent, side and blank Sessions are left out, matching what the sidebar
 // actually lists.  Running subagent *catalogs* are not part of the public
 // status table; a parent Session whose own running flag is false but whose
@@ -136,7 +137,7 @@ export const WORKSPACE_CHIP_ATTR = 'data-everforest-workspace-chip'
 export const WORKSPACE_STATUS_SPIN = 'everforest-workspace-status-spin'
 
 /** Highest priority first, same order as DSH's session row statuses. */
-export const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'done'])
+export const WORKSPACE_STATUS_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
 
 /**
  * The deep-green contrast floor on the dark folded-warning amber (2026-12-30
@@ -153,8 +154,8 @@ export const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
  * arrives, and the counts should still be announced in the UI language.
  */
 const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', done: '已完成未读', separator: '，' }),
-  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', done: 'Unread', separator: ', ' }),
+  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '报错', done: '已完成未读', separator: '，' }),
+  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Unread', separator: ', ' }),
 })
 
 /** Every Workspace row in the DSH sidebar tree. */
@@ -303,15 +304,15 @@ export function parentWorkspaceMap (workspaces) {
 
 /**
  * The primary state of one Session status record, in DSH's precedence:
- * pending interaction > running > unread completion.
- * @param {{ running?: boolean, pendingInteraction?: unknown, completionUnread?: boolean } | null | undefined} status
- * @returns {'warning' | 'ongoing' | 'done' | null}
+ * pending interaction > running > failed unread completion > unread completion.
+ * @param {{ running?: boolean, pendingInteraction?: unknown, completionUnread?: boolean, completionFailed?: boolean } | null | undefined} status
+ * @returns {'warning' | 'ongoing' | 'error' | 'done' | null}
  */
 export function sessionPrimaryState (status) {
   if (status === null || status === undefined || typeof status !== 'object') return null
   if (status.pendingInteraction !== undefined && status.pendingInteraction !== null) return 'warning'
   if (status.running === true) return 'ongoing'
-  if (status.completionUnread === true) return 'done'
+  if (status.completionUnread === true) return status.completionFailed === true ? 'error' : 'done'
   return null
 }
 
@@ -412,7 +413,7 @@ function listedSession (sessionId, summaries, archived) {
 
 /**
  * One aggregate record of a Workspace subtree.
- * @typedef {{ warning: number, ongoing: number, done: number, total: number, primary: 'warning' | 'ongoing' | 'done' | null }} WorkspaceAggregate
+ * @typedef {{ warning: number, ongoing: number, error: number, done: number, total: number, primary: 'warning' | 'ongoing' | 'error' | 'done' | null }} WorkspaceAggregate
  */
 
 /**
@@ -446,8 +447,8 @@ export function aggregateWorkspaceStatuses (input = {}, options = {}) {
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
   const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
   const nested = !(options !== null && options !== undefined && options.nested === false)
-  const empty = () => ({ warning: 0, ongoing: 0, done: 0 })
-  /** @param {{warning: number, ongoing: number, done: number}} counts */
+  const empty = () => ({ warning: 0, ongoing: 0, error: 0, done: 0 })
+  /** @param {{warning: number, ongoing: number, error: number, done: number}} counts */
   const countSession = (counts, sessionId) => {
     if (!listedSession(sessionId, summaries, archived)) return
     const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
@@ -509,6 +510,7 @@ export function aggregateWorkspaceStatuses (input = {}, options = {}) {
       const sub = compute(child, visiting)
       total.warning += sub.warning
       total.ongoing += sub.ongoing
+      total.error += sub.error
       total.done += sub.done
     }
     visiting.delete(workspaceId)
@@ -527,20 +529,22 @@ export function aggregateWorkspaceStatuses (input = {}, options = {}) {
 }
 
 /**
- * Turn one count triple into the frozen aggregate record.
- * @param {{ warning: number, ongoing: number, done: number }} counts
+ * Turn one count record into the frozen aggregate record.
+ * @param {{ warning: number, ongoing: number, error: number, done: number }} counts
  * @returns {WorkspaceAggregate}
  */
 function summarize (counts) {
   let primary = null
   if (counts.warning > 0) primary = 'warning'
   else if (counts.ongoing > 0) primary = 'ongoing'
+  else if (counts.error > 0) primary = 'error'
   else if (counts.done > 0) primary = 'done'
   return Object.freeze({
     warning: counts.warning,
     ongoing: counts.ongoing,
+    error: counts.error,
     done: counts.done,
-    total: counts.warning + counts.ongoing + counts.done,
+    total: counts.warning + counts.ongoing + counts.error + counts.done,
     primary,
   })
 }
@@ -575,7 +579,7 @@ function mixToMeet (color, surfaces, target, toward) {
 
 /**
  * The colours of one variant's workspace-tree surfaces:
- *   - `warning` / `ongoing` / `done`: the folded-row fill, its hover fill, the
+ *   - `warning` / `ongoing` / `error` / `done`: the folded-row fill, its hover fill, the
  *     label ink and the trailing dot colour;
  *   - `runningRest` / `runningBand`: the running title's two colours on the
  *     new running-row surface (the spinner reuses `runningRest`).
@@ -584,11 +588,12 @@ function mixToMeet (color, surfaces, target, toward) {
  * @typedef {object} WorkspaceTreeRoles
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} warning
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} ongoing
+ * @property {{ fill: string, fillHover: string, ink: string, dot: string }} error
  * @property {{ fill: string, fillHover: string, ink: string, dot: string }} done
  * @property {string} runningRest
  * @property {string} runningBand
  * @property {string} currentWarning
- * @property {{ surface: string, ink: string, border: string, warning: string, ongoing: string, done: string }} island
+ * @property {{ surface: string, ink: string, border: string, warning: string, ongoing: string, error: string, done: string }} island
  */
 
 /**
@@ -613,6 +618,7 @@ export function workspaceTreeRoles () {
       ? inverted
       : mixToMeet(base.dotWarn, [base.rowWarn, base.rowWarnHover], 3, ink)
     const doneDot = mixToMeet(base.dotDone, [base.rowDone, base.rowDoneHover], 3, ink)
+    const errorDot = mixToMeet(base.dotError, [base.rowError, base.rowErrorHover], 3, ink)
     const ongoingSurfaces = [base.rowOngoing, base.rowOngoingHover]
     const toward = scheme === 'light' ? '#000000' : '#ffffff'
     // The running title glare is always away from the canvas (light deepens,
@@ -641,6 +647,7 @@ export function workspaceTreeRoles () {
     const islandWarning = mixToMeet(base.dotWarn, [islandSurface], 3, toward)
     const islandOngoing = mixToMeet(title.rest, [islandSurface], 3, toward)
     const islandDone = mixToMeet(base.dotDone, [islandSurface], 3, toward)
+    const islandError = mixToMeet(base.dotError, [islandSurface], 3, toward)
     const islandBorder = mix(islandSurface, islandInk, 0.14)
     // Current-path text / glyph stays the palette text green in light; on the
     // dark folded-warning amber that green is only 1.31–1.36:1, so the dark
@@ -651,6 +658,7 @@ export function workspaceTreeRoles () {
     return Object.freeze({
       warning: Object.freeze({ fill: base.rowWarn, fillHover: base.rowWarnHover, ink: warnInk, dot: warnDot }),
       ongoing: Object.freeze({ fill: base.rowOngoing, fillHover: base.rowOngoingHover, ink, dot: runningRest }),
+      error: Object.freeze({ fill: base.rowError, fillHover: base.rowErrorHover, ink, dot: errorDot }),
       done: Object.freeze({ fill: base.rowDone, fillHover: base.rowDoneHover, ink, dot: doneDot }),
       runningRest,
       runningBand,
@@ -661,6 +669,7 @@ export function workspaceTreeRoles () {
         border: islandBorder,
         warning: islandWarning,
         ongoing: islandOngoing,
+        error: islandError,
         done: islandDone,
       }),
     })
@@ -708,6 +717,10 @@ function rowVariables (role) {
     ['--everforest-wt-ongoing-fill-hover', role.ongoing.fillHover],
     ['--everforest-wt-ongoing-ink', role.ongoing.ink],
     ['--everforest-wt-ongoing-dot', role.ongoing.dot],
+    ['--everforest-wt-error-fill', role.error.fill],
+    ['--everforest-wt-error-fill-hover', role.error.fillHover],
+    ['--everforest-wt-error-ink', role.error.ink],
+    ['--everforest-wt-error-dot', role.error.dot],
     ['--everforest-wt-done-fill', role.done.fill],
     ['--everforest-wt-done-fill-hover', role.done.fillHover],
     ['--everforest-wt-done-ink', role.done.ink],
@@ -717,7 +730,7 @@ function rowVariables (role) {
 }
 
 /**
- * The six CSS custom properties the count tray needs in one variant.
+ * The CSS custom properties the count tray needs in one variant.
  * @param {WorkspaceTreeRoles} role
  * @returns {Array<[string, string]>}
  */
@@ -728,6 +741,7 @@ function islandVariables (role) {
     ['--everforest-wt-island-border', role.island.border],
     ['--everforest-wt-island-warning', role.island.warning],
     ['--everforest-wt-island-ongoing', role.island.ongoing],
+    ['--everforest-wt-island-error', role.island.error],
     ['--everforest-wt-island-done', role.island.done],
   ]
 }
@@ -1007,7 +1021,7 @@ export function writeWorkspaceStatusMode (root, mode) {
 /**
  * The accessible label of the per-state count cluster, in the UI language.
  * Only non-zero states are mentioned, matching the visible island items.
- * @param {{ warning?: number, ongoing?: number, done?: number } | null | undefined} counts
+ * @param {{ warning?: number, ongoing?: number, error?: number, done?: number } | null | undefined} counts
  * @param {boolean} chinese
  * @returns {string}
  */
@@ -1067,7 +1081,7 @@ export function clearWorkspaceBreakdown (row) {
  * Whether one cluster already carries exactly these chips and label.
  * @param {object} cluster
  * @param {readonly string[]} states
- * @param {{ warning: number, ongoing: number, done: number }} counts
+ * @param {{ warning: number, ongoing: number, error: number, done: number }} counts
  * @param {string} label
  * @returns {boolean}
  */
@@ -1093,7 +1107,7 @@ function clusterMatches (cluster, states, counts, label) {
  * total fallback stays in charge.
  * @param {object} row
  * @param {object} doc
- * @param {{ warning: number, ongoing: number, done: number }} aggregate
+ * @param {{ warning: number, ongoing: number, error: number, done: number }} aggregate
  * @param {boolean} chinese
  */
 function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
@@ -1102,7 +1116,7 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
     clearWorkspaceBreakdown(row)
     return
   }
-  const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, done: aggregate.done }
+  const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, error: aggregate.error, done: aggregate.done }
   const states = WORKSPACE_STATUS_STATES.filter((state) => counts[state] > 0)
   const signature = states.map((state) => `${state}:${counts[state]}`).join(' ')
   const label = workspaceStatusSummary(counts, chinese)
