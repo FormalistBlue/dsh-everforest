@@ -4601,6 +4601,8 @@ function sessionTriageStyles () {
   rules.push(cssRule('.ef-triage-mark-warning', [['background-color', 'var(--everforest-triage-warning)']]))
   rules.push(cssRule('.ef-triage-mark-done', [['background-color', 'var(--everforest-triage-done)']]))
   rules.push(cssRule('.ef-triage-mark-error', [['background-color', 'var(--everforest-triage-error)']]))
+
+  rules.push(cssRule('.ef-triage-mark-ongoing-idle', [['background-color', 'var(--everforest-triage-ongoing)']]))
   rules.push(cssRule('.ef-triage-mark-ongoing', [
     ['width', '10px'],
     ['height', '10px'],
@@ -4909,7 +4911,13 @@ function installSessionTriage (options = {}) {
         button.setAttribute('aria-disabled', 'true')
       }
       const mark = doc.createElement('span')
-      const markKind = status === 'unread' ? 'done' : status === 'failed' ? 'error' : status
+      const markKind = status === 'unread'
+        ? 'done'
+        : status === 'failed'
+          ? 'error'
+          : status === 'ongoing' && count === 0
+            ? 'ongoing-idle'
+            : status
       mark.className = `ef-triage-mark ef-triage-mark-${markKind}`
       mark.setAttribute('aria-hidden', 'true')
       const text = doc.createElement('span')
@@ -4929,16 +4937,11 @@ function installSessionTriage (options = {}) {
     const el = ensureMounted()
     if (el === null) return
     const counts = triage.counts
-    const total = counts.warning + counts.ongoing + counts.unread + counts.failed
     const chinese = documentIsChinese(doc)
     const copy = triageCopy(chinese)
     const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
     el.setAttribute('aria-label', copy.groupLabel)
-    if (total === 0) {
-      if (el.getAttribute('hidden') === null) el.setAttribute('hidden', '')
-      lastKey = key
-      return
-    }
+
     if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
     if (key === lastKey) return
     lastKey = key

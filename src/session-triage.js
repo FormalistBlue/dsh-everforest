@@ -4,10 +4,11 @@
 // compact bar above the Workspace browser's list: three status chips (waiting
 // for confirmation / running / unread) with their global counts.  Clicking a
 // chip opens the next Session in that state; `Alt+]` jumps through the
-// highest-priority non-empty state (waiting > unread > running).  The bar only
-// paints while at least one listed Session carries a status, so an idle
-// sidebar stays exactly as it was.  The stylesheet hides it in the collapsed
-// rail (no `[data-sidebar-scrollport]` ancestor).
+// highest-priority non-empty state (waiting > failed > unread > running).  The
+// bar stays visible with zero counts (2026-12-31 request); only the `failed`
+// chip is conditional and appears while at least one failed Session exists.
+// The stylesheet hides the bar in the collapsed rail (no
+// `[data-sidebar-scrollport]` ancestor).
 //
 // Data comes from the same public snapshots the workspace-tree status module
 // already receives: `workspaces.list`, `sessions.list`, `uiSession.sessionStatus`
@@ -236,6 +237,9 @@ export function sessionTriageStyles () {
   rules.push(cssRule('.ef-triage-mark-warning', [['background-color', 'var(--everforest-triage-warning)']]))
   rules.push(cssRule('.ef-triage-mark-done', [['background-color', 'var(--everforest-triage-done)']]))
   rules.push(cssRule('.ef-triage-mark-error', [['background-color', 'var(--everforest-triage-error)']]))
+  // The running chip only spins while its count is non-zero; at zero it keeps
+  // the same green as a static dot so an idle bar has no pointless motion.
+  rules.push(cssRule('.ef-triage-mark-ongoing-idle', [['background-color', 'var(--everforest-triage-ongoing)']]))
   rules.push(cssRule('.ef-triage-mark-ongoing', [
     ['width', '10px'],
     ['height', '10px'],
@@ -558,7 +562,13 @@ export function installSessionTriage (options = {}) {
         button.setAttribute('aria-disabled', 'true')
       }
       const mark = doc.createElement('span')
-      const markKind = status === 'unread' ? 'done' : status === 'failed' ? 'error' : status
+      const markKind = status === 'unread'
+        ? 'done'
+        : status === 'failed'
+          ? 'error'
+          : status === 'ongoing' && count === 0
+            ? 'ongoing-idle'
+            : status
       mark.className = `ef-triage-mark ef-triage-mark-${markKind}`
       mark.setAttribute('aria-hidden', 'true')
       const text = doc.createElement('span')
@@ -578,16 +588,13 @@ export function installSessionTriage (options = {}) {
     const el = ensureMounted()
     if (el === null) return
     const counts = triage.counts
-    const total = counts.warning + counts.ongoing + counts.unread + counts.failed
     const chinese = documentIsChinese(doc)
     const copy = triageCopy(chinese)
     const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
     el.setAttribute('aria-label', copy.groupLabel)
-    if (total === 0) {
-      if (el.getAttribute('hidden') === null) el.setAttribute('hidden', '')
-      lastKey = key
-      return
-    }
+    // The bar stays mounted and visible even when every count is zero (the
+    // user asked for it on 2026-12-31): an empty state still reads as
+    // 待确认 0 / 运行 0 / 未读 0, with the failed chip omitted.
     if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
     if (key === lastKey) return
     lastKey = key

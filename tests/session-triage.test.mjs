@@ -138,6 +138,7 @@ test('sessionTriageStyles scopes the bar, the guarded marks and reduced motion',
   assert.ok(css.includes('--everforest-triage-error'))
   assert.ok(css.includes('--everforest-triage-done'))
   assert.ok(css.includes('.ef-triage-mark-error'))
+  assert.ok(css.includes('.ef-triage-mark-ongoing-idle'))
   assert.ok(css.includes('[data-sidebar-scrollport]'))
   assert.ok(css.includes(TRIAGE_SPIN))
   assert.ok(css.includes('prefers-reduced-motion: reduce'))
@@ -162,7 +163,7 @@ function createSidebarDom ({ groupBy = 'workspace-tree' } = {}) {
   return { dom, document, window, scrollport, root, header, listArea, storage: fakeStorage(groupBy) }
 }
 
-test('installSessionTriage mounts the bar, renders counts and hides when idle', () => {
+test('installSessionTriage mounts the bar, renders counts and stays visible when idle', () => {
   const { document, window, root, storage } = createSidebarDom()
   const opened = []
   const controller = installSessionTriage({
@@ -183,12 +184,19 @@ test('installSessionTriage mounts the bar, renders counts and hides when idle', 
   assert.deepEqual(buttons.map((button) => button.children[2].textContent), ['1', '5', '1', '1'])
   assert.deepEqual(buttons.map((button) => button.children[1].textContent), ['待确认', '运行', '未读', '失败'])
   assert.ok(buttons[3].children[0].className.includes('ef-triage-mark-error'))
+  assert.ok(buttons[1].children[0].className.split(' ').includes('ef-triage-mark-ongoing'))
+  assert.equal(buttons[1].children[0].className.split(' ').includes('ef-triage-mark-ongoing-idle'), false)
   assert.equal(buttons.every((button) => button.disabled === false), true)
 
-  // All-zero statuses hide the whole bar until a status appears again.
+  // All-zero statuses keep the bar visible with 0 counts.
   const idle = { ...fixture(), statuses: new Map() }
   controller.update(idle)
-  assert.notEqual(bar.getAttribute('hidden'), null)
+  assert.equal(bar.getAttribute('hidden'), null)
+  const idleButtons = bar.querySelectorAll(`[${TRIAGE_JUMP_ATTR}]`)
+  assert.deepEqual(idleButtons.map((button) => button.getAttribute(TRIAGE_JUMP_ATTR)), ['warning', 'ongoing', 'unread'])
+  assert.deepEqual(idleButtons.map((button) => button.children[2].textContent), ['0', '0', '0'])
+  assert.deepEqual(idleButtons.map((button) => button.disabled), [true, true, true])
+  assert.ok(idleButtons[1].children[0].className.split(' ').includes('ef-triage-mark-ongoing-idle'))
   controller.update(fixture())
   assert.equal(bar.getAttribute('hidden'), null)
 
@@ -200,6 +208,9 @@ test('installSessionTriage mounts the bar, renders counts and hides when idle', 
   assert.deepEqual(updated.map((button) => button.getAttribute(TRIAGE_JUMP_ATTR)), ['warning', 'ongoing', 'unread'])
   assert.deepEqual(updated.map((button) => button.disabled), [false, true, true])
   assert.deepEqual(updated.map((button) => button.children[2].textContent), ['1', '0', '0'])
+  // With zero running Sessions the running chip is a static green dot, not a spinner.
+  assert.ok(updated[1].children[0].className.split(' ').includes('ef-triage-mark-ongoing-idle'))
+  assert.equal(updated[1].children[0].className.split(' ').includes('ef-triage-mark-ongoing'), false)
 
   // The failed chip is rendered only while at least one failed Session exists.
   const onlyFailed = fixture()
