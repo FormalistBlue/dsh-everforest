@@ -42,7 +42,11 @@
 //                            the frame / column hairlines around and inside the
 //                            table come from the neutral border ramp instead of
 //                            a colour (a coloured 3:1 border desaturates into
-//                            grey-green, so the ramp is the honest choice)
+//                            grey-green, so the ramp is the honest choice). The
+//                            role values stay here (the contrast gate and the
+//                            table-tools sheet consume them), but the table
+//                            rules themselves moved to `src/table-tools.js` on
+//                            2026-12-31 so the `tableTools` switch owns them.
 //       blockquote fill         green tint into bg-base (8%, the marker hue —
 //                            2026-11-15, it was the aqua tint until the
 //                            decoration family moved to the theme green)
@@ -80,11 +84,14 @@
 //     and Enchanted paints them near 2.6:1. Primary body text keeps 4.5:1 on
 //     every tinted surface; the tint weights are the maximum that text can
 //     afford, so light strengths settle lower than dark ones.
-//   - `colorModeStyles()` — the complete static stylesheet for those roles: six
+//   - `colorModeStyles()` — the static stylesheet for those roles: six
 //     custom-property blocks (light scheme = `body:not([data-ds-dark-theme])`,
 //     dark scheme = `body[data-ds-dark-theme]`, the attribute DSH's ui-theme boot
 //     row puts on `<body>`) plus the element rules that consume the variables and
-//     the literal rules (heading emphasis, blockquote shape, table frame/grid).
+//     the literal rules (heading emphasis, blockquote shape, task checkbox).
+//     The table rules live in `src/table-tools.js`; the inline-code chip token and
+//     text colour rule stay with the theme (they style prose inside the
+//     conversation) and are not part of the `codeColoring` switch.
 //
 // The formulas and expected values are the ones validated by the 2026-10-23
 // "中彩" preview (`.tmp/color-mode-preview`); the role colours are pinned by
@@ -718,11 +725,23 @@ const MARKDOWN_CONTAINER = '[class*="markdown"]:not([data-markdown-variant="comp
 export const MARKDOWN_SCOPE = `${COLOR_MODE_ON} ${MARKDOWN_CONTAINER}`
 
 /**
- * The horizontal-scroll wrapper DSH wraps around every markdown table. It is
- * the frame that carries the table's outer border (a collapsed table cannot
- * paint a rounded outer border itself) and keeps the scroller's clipping.
+ * `html` attribute the Client mirrors the `codeColoring` switch onto
+ * (src/features.js). It is a state marker only: the switch's colour changes
+ * live in the token layer (`tokensFor()` strips the code tokens) and the
+ * CodeMirror syntax sheet (mounted/unmounted by the Client entry). Inline code
+ * inside conversation prose keeps the theme chip and ink regardless of the
+ * switch (2026-12-31 user request), so no stylesheet rule is gated by it.
  */
-const TABLE_FRAME = `${MARKDOWN_SCOPE} [class*="tableScroll"]`
+export const CODE_COLORING_ATTR = 'data-everforest-code-coloring'
+
+/**
+ * The table treatment (header band / zebra / row hover, frame, column rules,
+ * header type step, scrollbar track) used to live in this sheet. It now ships
+ * as its own `src/table-tools.js` stylesheet behind the `tableTools` feature, so
+ * turning that switch off leaves DSH's native tables; `colorModeRoles()` still
+ * computes the `band` / `zebra` / `tableHover` / `tableHandle` role values for
+ * that sheet and for the contrast gate.
+ */
 
 /**
  * The task-list checkbox. DSH renders every task-list item's box as
@@ -767,9 +786,9 @@ const DARK_WARN_ROW = `${COLOR_MODE_ON} body[data-ds-dark-theme] [role="treeitem
 
 /**
  * [selector, CSS property, role key] for every variable-driven element rule.
- * Order matters where two rules can hit the same element: the table-row hover
- * rule must follow the zebra rule, and each session-row hover fill must follow
- * its base fill.
+ * Order matters where two rules can hit the same element: each session-row hover
+ * fill must follow its base fill. (The table-row hover / zebra order is pinned
+ * in `src/table-tools.js`.)
  */
 const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} h1`, 'color', 'h1'],
@@ -792,9 +811,6 @@ const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} blockquote::before`, 'background-color', 'quote'],
   [`${MARKDOWN_SCOPE} blockquote`, 'background-color', 'quoteBg'],
   [`${MARKDOWN_SCOPE} hr`, 'background-color', 'hr'],
-  [`${MARKDOWN_SCOPE} thead th`, 'background-color', 'band'],
-  [`${MARKDOWN_SCOPE} tbody tr:nth-child(even) > td`, 'background-color', 'zebra'],
-  [`${MARKDOWN_SCOPE} tbody tr:hover > td`, 'background-color', 'tableHover'],
   [`${TASK_CHECKBOX}:checked`, 'background-color', 'check'],
   [`${TASK_CHECKBOX}:checked`, 'border-color', 'check'],
   [`${MARKDOWN_SCOPE} li.task-list-item:has(input[type="checkbox"]:checked)`, 'color', 'faint'],
@@ -864,96 +880,6 @@ const LITERAL_RULES = [
     ['border-width', '0 1.5px 1.5px 0'],
     ['transform', 'rotate(42deg)']
   ]],
-  // Table frame and column rules. DSH's table only draws horizontal cell rules,
-  // so without them a table reads as a list of loose rows. Fill tables are 100%
-  // wide, so their scroll wrapper can carry the outer border (and clip it to a
-  // rounded rectangle). Wide tables are different: DSH deliberately "bleeds"
-  // `.md-table-wide` over the chat scroll area (`width: 100% + lead + spare`,
-  // negative margin-left plus an equal padding-left so the table content stays
-  // aligned with the text column) and hides the horizontal scrollbar until the
-  // pointer hovers the wrapper. Re-box the wrapper onto the table so it becomes
-  // a plain `overflow-x: auto` viewport of the text column: `width: max-content`
-  // hugs a fitting table, `max-width: 100%` pins the right edge to the text
-  // column's right edge, `margin-left: 0` / `padding-left: 0` drop the bleed
-  // padding, and `overflow-x: auto` / `padding-bottom: 0` replace DSH's
-  // hover-only scrollbar with one that appears exactly when the table is wider
-  // than the column. The columns keep their natural widths and the wrapper
-  // scrolls instead of wrapping them (2026-10-28 report: Element-style fixed
-  // columns with a horizontal scrollbar). Width, margin-left and padding-left
-  // move together; overriding any of them alone slides the table off the text
-  // column (2026-10-27 misalignment report). The frame stays on the `<table>`: a
-  // wrapper border would draw around the bleed area, not around the table.
-  // The frame takes the stronger `l3` step and the inner column rules the `l2`
-  // step so the outer edge stays readable over the header band and zebra fills;
-  // both are hairlines, like DSH's own cell rules. DSH's 16px cell padding reads
-  // a little loose once the frame is drawn, so every cell gets a 12px left inset
-  // (2026-10-30 request); the last cell's right padding that DSH zeroes for its
-  // borderless look is restored to 16px so text does not touch the frame, and
-  // the last row drops its bottom rule because the frame already draws it.
-  // DSH also floors every cell at `min-width: 100px` (content box), which the
-  // 12/16px padding turns into a ~128px column: even a one-digit `#` column
-  // could not get narrower than that (2026-11-04 report). The plugin's own
-  // minimum is the 64px border-box width its drag stops at, so the content
-  // floor is 64 - 12 - 16 = 36px, kept as a calc so it follows the padding; the
-  // `max-width: min(30vw, 320px)` cap is untouched, so long cells wrap exactly
-  // where they used to and a table still keeps its natural widths and scrolls.
-  [`${TABLE_FRAME}.md-table-wide`, [
-    ['width', 'max-content'],
-    ['max-width', '100%'],
-    ['margin-left', '0'],
-    ['padding-left', '0'],
-    ['overflow-x', 'auto'],
-    ['padding-bottom', '0']
-  ]],
-  [`${TABLE_FRAME}:not(.md-table-wide)`, [['border', '.5px solid var(--dsw-alias-border-l3)'], ['border-radius', 'var(--dsw-radius-sm)']]],
-  [`${TABLE_FRAME}.md-table-wide > table`, [['border', '.5px solid var(--dsw-alias-border-l3)']]],
-  [`${TABLE_FRAME} th, ${TABLE_FRAME} td`, [
-    ['padding-left', '12px'],
-    ['border-right', '.5px solid var(--dsw-alias-border-l2)'],
-    ['min-width', 'calc(64px - 12px - 16px)']
-  ]],
-  [`${TABLE_FRAME} th:last-child, ${TABLE_FRAME} td:last-child`, [['border-right', '0']]],
-  [`${TABLE_FRAME} tbody tr:last-child > td`, [['border-bottom', '0']]],
-  [`${TABLE_FRAME} td:last-child`, [['padding-right', '16px']]],
-  // The table header gets one type step above the cell text and bold (2026-10-30
-  // request: "字体加大一号，粗体"). DSH renders `th` with the secondary markdown
-  // step (13px at the default content size) at weight 500, which reads as just
-  // another data row once the frame is drawn. The size rides DSH's own content
-  // axis (`--dsh-content-font-size`, so the Settings font size still scales it)
-  // and the line height stays DSH's table-head line, so the row height does not
-  // change.
-  [`${TABLE_FRAME} th`, [['font-size', 'var(--dsh-content-font-size, 14px)'], ['font-weight', '700']]],
-  // Horizontal scrollbar of a scrolled table (2026-10-29 request: "make it
-  // thicker on hover, easier to grab", then "add a transition animation").
-  // The visible thumb stays the same 5px pill DSH paints, sitting directly under
-  // the table, but the reserved track is 10px: the thumb box (and with it the
-  // grab target) spans the whole track, and a transparent bottom border insets
-  // the painted pill to 5px at the top of the track. The track height never
-  // changes, so the pill grows downward without moving the table or the content
-  // below it. The inset is a custom property because the hover transition is
-  // driven by `src/table-scrollbar.js`: Chromium never runs a CSS transition or
-  // animation on a scrollbar pseudo-element (a 10s `transition` is parsed but no
-  // Web Animation starts and the paint jumps to the end state, verified
-  // 2026-10-29), while pointer events over the native scrollbar are delivered to
-  // this element and this property is inherited by the scrollbar
-  // pseudo-element — so the module animates the inset frame by frame. Colours
-  // stay DSH's (`--dsh-scrollbar-thumb` / `--dsh-scrollbar-thumb-hover` through
-  // the theme token layer), and `background-clip: content-box` is re-asserted so
-  // the transparent border is not painted over.
-  [`${TABLE_FRAME}::-webkit-scrollbar`, [['height', '10px']]],
-  [`${TABLE_FRAME}::-webkit-scrollbar-thumb`, [['border-top', '0'], ['border-bottom', 'var(--everforest-table-scrollbar-inset, 5px) solid transparent'], ['background-clip', 'content-box']]],
-  // The wide table's outer frame is drawn on the `<table>` (§18.1), so its
-  // horizontal scrollbar sits below that frame with nothing under it. Draw the
-  // missing bottom rule on the scrollbar's own track: the track only exists
-  // while the table really overflows, so the rule appears exactly when the bar
-  // is painted — no JS, no layout space, nothing to restore. Fill tables keep
-  // their wrapper frame, so the rule is scoped to the wide re-boxing. A `.5px`
-  // border rasterizes like the rest of the plugin's hairlines (1px at DPR 1,
-  // one device pixel at DPR 2); a `.5px` background-gradient stop does not
-  // paint at DPR 1 (verified 2026-11-10), hence a border rather than a
-  // background image. The thumb's transparent bottom inset lets the rule show
-  // through under the resting pill.
-  [`${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, [['border-bottom', '.5px solid var(--dsw-alias-border-l3)']]],
   // Dark waiting rows: deep contrast ink on the amber surface (design §13.8.1).
   // The row actions that appear on hover (the "…" menu, archive, pin) carry
   // `label-tertiary` / `label-primary` and would vanish on the amber fill, so

@@ -18,18 +18,22 @@
  *    `unavailable`).
  *
  * Color mode is no longer part of this state: since 2026-10-24 it ships as a
- * default feature with no switch (see docs/design.md §13), so the stored shape
- * is back to the two strengths. A 0.4.x payload still carrying a `colorMode`
- * field stays valid — unknown fields are ignored on read and dropped by the
- * next write (the 0.3.x → 0.4.x compatibility rule in the other direction:
- * 0.4.x reads a payload without the field as "color mode on", which is exactly
- * what this version renders).
+ * default feature with no switch (see docs/design.md §13), so a 0.4.x payload
+ * still carrying a `colorMode` field stays valid — unknown fields are ignored
+ * on read and dropped by the next write.
+ *
+ * Since 2026-12-31 the payload also carries the three feature toggles
+ * (`src/features.js`: workspaceStatusTray / tableTools / codeColoring). Each is
+ * validated independently and a missing key resolves to its shipped default
+ * (`true`), so a pre-2026-12-31 cache without them stays valid and is not
+ * rewritten; the first write adds them. This is the same additive-field
+ * compatibility rule the retired `colorMode` key used.
  *
  * Storage rules (design §3.2 / §7):
  *
  *  - a missing key, unreadable storage, malformed JSON, an unknown `version`,
  *    or an invalid strength all fall back to the default state (light = hard,
- *    dark = soft, i.e. Everforest Enchanted's pairing);
+ *    dark = soft, i.e. Everforest Enchanted's pairing; every feature on);
  *  - invalid stored data is rewritten with the default so the next read is
  *    clean, but a failing write never throws (private mode / quota);
  *  - reading and writing never throw: the preference silently degrades to
@@ -40,6 +44,7 @@
  */
 
 import { DEFAULT_STATE, STRENGTHS } from './palette.js'
+import { FEATURE_DEFAULTS, normalizeFeatures } from './features.js'
 
 /** `localStorage` key holding the JSON payload. */
 export const STORAGE_KEY = 'dsh-everforest/v1'
@@ -47,19 +52,21 @@ export const STORAGE_KEY = 'dsh-everforest/v1'
 /**
  * Schema version stored alongside the state.
  *
- * Deliberately still `1`: the payload is `{ version, light, dark }`, which is a
- * prefix of both the 0.3.x payload (same two fields) and the 0.4.x payload
- * (which carried an extra `colorMode` field that this version ignores). Bumping
- * the version would discard every existing cache instead of migrating it.
+ * Deliberately still `1`: the payload is `{ version, light, dark, <features> }`,
+ * which is a prefix of both the 0.3.x payload (same two strengths) and the
+ * 0.4.x payload (which carried an extra `colorMode` field that this version
+ * ignores). The feature fields added on 2026-12-31 are additive: a payload
+ * without them is valid and resolves them to their defaults. Bumping the
+ * version would discard every existing cache instead of migrating it.
  */
 export const STATE_VERSION = 1
 
 /**
- * Build a fresh copy of the default state.
- * @returns {{ light: string, dark: string }}
+ * Build a fresh copy of the default state (Enchanted pairing + every feature on).
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 export function createDefaultState() {
-  return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
+  return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }
 }
 
 /**
@@ -101,12 +108,27 @@ function normalizeStrength(value, fallback) {
  * validated independently so one bad field does not discard the other.
  *
  * @param {unknown} raw - result of `JSON.parse()` or anything else.
- * @returns {{ light: string, dark: string }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 export function normalizeState(raw) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return createDefaultState()
   if (raw.version !== STATE_VERSION) return createDefaultState()
-  return normalizeStrengths(raw)
+  return normalizeStateFields(raw)
+}
+
+/**
+ * Validate an unversioned state record (the Host `Config` section shape and the
+ * boot hint): each strength falls back to the shipped pairing, each feature
+ * toggle to its shipped default.
+ *
+ * Pure: never reads storage, never mutates the input, always returns a new
+ * object. Unknown fields (including the retired `colorMode` flag) are ignored.
+ *
+ * @param {unknown} raw - anything, usually a plain object.
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ */
+export function normalizeStateFields(raw) {
+  return { ...normalizeStrengths(raw), ...normalizeFeatures(raw) }
 }
 
 /**
@@ -122,7 +144,9 @@ export function normalizeState(raw) {
  * @returns {{ light: string, dark: string }}
  */
 export function normalizeStrengths(raw) {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return createDefaultState()
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
+  }
   return {
     light: normalizeStrength(raw.light, DEFAULT_STATE.light),
     dark: normalizeStrength(raw.dark, DEFAULT_STATE.dark),
@@ -137,14 +161,13 @@ export function normalizeStrengths(raw) {
  * Only the two strengths are written; a legacy `colorMode` key is dropped here.
  *
  * @param {{ light: string, dark: string }} state
- * @returns {{ version: number, light: string, dark: string }}
+ * @returns {{ version: number, light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 function serializeState(state) {
   const legal = normalizeState({ version: STATE_VERSION, ...state })
   return {
     version: STATE_VERSION,
-    light: legal.light,
-    dark: legal.dark,
+    ...legal,
   }
 }
 
@@ -172,7 +195,7 @@ function repairStorage(storage) {
  * the same two strengths (no rewrite).
  *
  * @param {Storage} [storage] - defaults to `globalThis.localStorage`.
- * @returns {{ light: string, dark: string }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 export function readState(storage) {
   const target = resolveStorage(storage)
@@ -223,8 +246,13 @@ function isStoredState(parsed) {
  * needs: only a genuine non-default cache is seeded into the Host settings
  * document. Never throws; a missing/unreadable/malformed entry returns `null`.
  *
+ * The reported state carries the normalized features as well: a payload written
+ * before the switches existed reports their shipped defaults, so the migration
+ * still sees "the default pairing, nothing to seed" unless a switch was turned
+ * off.
+ *
  * @param {Storage} [storage] - defaults to `globalThis.localStorage`.
- * @returns {{ version: number, light: string, dark: string } | null}
+ * @returns {{ version: number, light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean } | null}
  */
 export function readStoredState(storage) {
   const target = resolveStorage(storage)
@@ -245,8 +273,7 @@ export function readStoredState(storage) {
   if (!isStoredState(parsed)) return null
   return {
     version: STATE_VERSION,
-    light: parsed.light,
-    dark: parsed.dark,
+    ...normalizeStateFields(parsed),
   }
 }
 
@@ -274,11 +301,11 @@ export function writeState(state, storage) {
 }
 
 /**
- * Restore the default state (Enchanted's dark soft / light hard) and persist
- * it. Returns the state even when the write fails.
+ * Restore the default state (Enchanted's dark soft / light hard, every feature
+ * on) and persist it. Returns the state even when the write fails.
  *
  * @param {Storage} [storage] - defaults to `globalThis.localStorage`.
- * @returns {{ light: string, dark: string }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 export function resetState(storage) {
   const fallback = createDefaultState()

@@ -20,6 +20,7 @@ import vm from 'node:vm'
 
 import { BuildError, composeBundle, parseModule, stripComments, verifySourceInventory } from '../scripts/build.mjs'
 import { CHROME_SCOPE, schemeRoleFor, schemeScope, schemeVarBlocks } from '../src/css-utils.js'
+import { FEATURE_DEFAULTS, FEATURE_KEYS } from '../src/features.js'
 import { DEFAULT_STATE } from '../src/palette.js'
 import { STORAGE_KEY, STATE_VERSION } from '../src/state.js'
 import { tokensFor } from '../src/tokens.js'
@@ -79,7 +80,7 @@ const mockReact = {
  * @param {boolean} [options.deferMutate] - hold writes until `settle()`.
  */
 function createConfigForm(options = {}) {
-  const shipped = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
+  const shipped = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }
   const formState = {
     status: options.status ?? 'loading',
     value: options.value === undefined ? undefined : { ...shipped, ...options.value },
@@ -480,7 +481,11 @@ const COLOR_MODE_CSS_OWNER = `${PACKAGE_ID}/color-mode`
 const DEFAULT_LOCAL_STATE = Object.freeze({
   light: DEFAULT_STATE.light,
   dark: DEFAULT_STATE.dark,
+  ...FEATURE_DEFAULTS,
 })
+
+/** A full state snapshot with the feature defaults and optional overrides. */
+const fullState = (pair, features = {}) => ({ ...pair, ...FEATURE_DEFAULTS, ...features })
 
 /** Let queued Host-write promises settle (the client never blocks apply). */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -571,7 +576,7 @@ test('the published file list covers every runtime import of the Host and Client
       queue.push(match[1].startsWith('src/') ? match[1] : `src/${match[1]}`)
     }
   }
-  assert.deepEqual([...seen].sort(), ['index.js', 'src/color.js', 'src/host-config.js', 'src/palette.js', 'src/state.js', 'src/tokens.js'])
+  assert.deepEqual([...seen].sort(), ['index.js', 'src/color.js', 'src/features.js', 'src/host-config.js', 'src/palette.js', 'src/state.js', 'src/tokens.js'])
   for (const relative of seen) {
     assert.ok(manifest.files.includes(relative), `files whitelist must include ${relative}`)
   }
@@ -917,20 +922,27 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(codeViewerStylesheets[0].textContent.includes('--everforest-code-viewer-keyword'))
   assert.ok(!codeViewerStylesheets[0].textContent.includes('data-everforest-color-mode'))
 
-  // The table column-resize stylesheet and its DOM interaction are mounted with
-  // the token layer, not with the Settings UI.
+  // The table feature (tableTools, default on) mounts its whole treatment as
+  // one unit: the table-tools stylesheet, the column-resize stylesheet + DOM
+  // interaction, and the scrollbar hover controller.
+  const tableToolsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools')
+  assert.equal(tableToolsStylesheets.length, 1, 'table-tools stylesheet was not injected')
+  assert.ok(tableToolsStylesheets[0].textContent.includes('--everforest-table-band'))
+  assert.ok(tableToolsStylesheets[0].textContent.includes('--everforest-table-scrollbar-inset, 5px'))
   const tableResizeStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize')
   assert.equal(tableResizeStylesheets.length, 1, 'table-resize stylesheet was not injected')
   assert.ok(tableResizeStylesheets[0].textContent.includes('data-everforest-resizable'))
   assert.ok(tableResizeStylesheets[0].textContent.includes('--everforest-col-1'))
+  assert.ok(tableResizeStylesheets[0].textContent.includes('--everforest-table-handle'))
 
-  // The scrollbar hover transition has no stylesheet of its own — it animates
-  // the color-mode sheet's `--everforest-table-scrollbar-inset` — but its
-  // controller must be wired in the same always-on layer.
   const effectLabels = recorded.effects.map((entry) => entry.label)
   assert.ok(
-    effectLabels.includes('everforest: table scrollbar hover'),
-    'the table scrollbar hover controller must be mounted with the token layer'
+    effectLabels.includes('everforest: feature toggles'),
+    'the feature toggle disposer must be mounted with the token layer'
+  )
+  assert.ok(
+    !effectLabels.includes('everforest: table scrollbar hover'),
+    'the scrollbar hover controller now lives inside the tableTools feature mount'
   )
   assert.ok(
     effectLabels.includes('everforest: chat bubble paint'),
@@ -977,8 +989,8 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
     'the timeline-panel accent stylesheet must be mounted with the token layer'
   )
   assert.ok(
-    effectLabels.includes('everforest: code viewer syntax'),
-    'the code-viewer syntax stylesheet must be mounted with the token layer'
+    !effectLabels.includes('everforest: code viewer syntax'),
+    'the code-viewer sheet is mounted by the codeColoring feature, not a static ctx.effect'
   )
 
   // Locale dictionaries, page stylesheet, Settings page registration.
@@ -989,7 +1001,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
-  assert.equal(styleTags.length, 23, 'exactly twenty-three <style> elements (color mode + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
+  assert.equal(styleTags.length, 24, 'exactly twenty-four <style> elements (color mode + table tools + table resize + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
   assert.equal(recorded.slotRegistrations.length, 3)
   const settingsRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settingsRegistration, 'the Settings page was not registered')
@@ -1067,7 +1079,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.equal(htmlAttributes.get('data-everforest-color-mode'), 'on')
   assert.equal(htmlAttributes.get('data-everforest-dark'), 'medium')
   assert.equal(recorded.tokenLayers.length, layersBeforeMode + 1, 'a strength change must re-stack exactly once')
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: DEFAULT_STATE.light, dark: 'medium' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: DEFAULT_STATE.light, dark: 'medium' }))
 
   // The appearance control writes the same global preference DSH owns; the
   // store only accepts DSH's three values (no plugin-local appearance state).
@@ -1154,10 +1166,11 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/chat-bubble').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/hero-title').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/work-steps').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 0)
-  assert.equal(styleTags.length, 22)
+  assert.equal(styleTags.length, 23)
   assert.equal(recorded.injectCalls.length, 3)
   assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus'])
   assert.equal(recorded.injectCalls[0].delivered, false)
@@ -1173,7 +1186,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(recorded.slotRegistrations[2].options.name, 'plugins.bundle.config')
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.equal(styleTags.length, 23)
+  assert.equal(styleTags.length, 24)
 
   // Releasing again must not double-register (the router is idempotent).
   harness.releaseUiServices()
@@ -1274,7 +1287,7 @@ test('palette changes made by another window reach this one through the storage 
   // layer and refresh the Settings page.
   storage.setItem(STORAGE_KEY, payload('soft', 'medium'))
   window.dispatchEvent({ type: 'storage', key: STORAGE_KEY })
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'soft', dark: 'medium' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'soft', dark: 'medium' }))
   assert.equal(recorded.tokenLayers.length, 2, 'the token layer was not rebuilt')
   const expected = tokensFor({ light: 'soft', dark: 'medium' })
   assert.equal(
@@ -1287,7 +1300,7 @@ test('palette changes made by another window reach this one through the storage 
   // same pair: no extra layer, the always-on anchor stays on.
   storage.setItem(STORAGE_KEY, JSON.stringify({ version: STATE_VERSION, light: 'soft', dark: 'medium', colorMode: false }))
   window.dispatchEvent({ type: 'storage', key: STORAGE_KEY })
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'soft', dark: 'medium' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'soft', dark: 'medium' }))
   assert.equal(htmlAttributes.get('data-everforest-color-mode'), 'on')
   assert.equal(recorded.tokenLayers.length, 2, 'a legacy flag alone rebuilt the token layer')
 
@@ -1327,7 +1340,7 @@ test('a Host-stored choice is adopted on load and cached for the first frame', a
   const { harness, htmlAttributes } = await mount({ harnessOptions: { form }, loadOptions: { storage } })
   const store = storeOf(harness)
 
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'medium', dark: 'hard' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'medium', dark: 'hard' }))
   assert.equal(harness.recorded.tokenLayers.length, 2, 'the adopted pair must rebuild the token layer')
   assert.equal(htmlAttributes.get('data-everforest-light'), 'medium')
   assert.equal(htmlAttributes.get('data-everforest-dark'), 'hard')
@@ -1353,7 +1366,7 @@ test('a legacy Host section carrying the retired colorMode flag is tolerated and
   const { harness, htmlAttributes } = await mount({ harnessOptions: { form } })
   const store = storeOf(harness)
 
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'medium', dark: 'hard' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'medium', dark: 'hard' }))
   assert.equal(htmlAttributes.get('data-everforest-color-mode'), 'on')
   store.select('light', 'soft')
   await flush()
@@ -1373,7 +1386,7 @@ test('a Host value equal to the cache does not rebuild the token layer', async (
     user: { light: 'medium', dark: 'hard' },
   })
   const { harness } = await mount({ harnessOptions: { form }, loadOptions: { storage } })
-  assert.deepEqual({ ...storeOf(harness).getSnapshot().state }, { light: 'medium', dark: 'hard' })
+  assert.deepEqual({ ...storeOf(harness).getSnapshot().state }, fullState({ light: 'medium', dark: 'hard' }))
   assert.equal(harness.recorded.tokenLayers.length, 1, 'an equal adopt must not re-stack the layer')
 })
 
@@ -1386,19 +1399,22 @@ test('a pre-0.3.0 cache choice is seeded into the Host once', async () => {
   const store = storeOf(harness)
 
   assert.equal(form.record.mutations.length, 1, 'the migration must write exactly once')
+  // The seed writes the whole state: both strengths and every feature toggle,
+  // so a cached switch choice is migrated too.
   assert.deepEqual(form.record.mutations[0].ops, [
     { op: 'set', path: ['light'], value: 'soft' },
     { op: 'set', path: ['dark'], value: 'medium' },
+    ...FEATURE_KEYS.map((key) => ({ op: 'set', path: [key], value: true })),
   ])
   assert.equal(form.record.mutations[0].expectedRevision, 7, 'the seed must fence on the observed revision')
   assert.deepEqual(
     { ...store.getSnapshot().state },
-    { light: 'soft', dark: 'medium' },
+    fullState({ light: 'soft', dark: 'medium' }),
     'the cached choice must survive seeding',
   )
   assert.deepEqual(
     form.state.user,
-    { light: 'soft', dark: 'medium' },
+    fullState({ light: 'soft', dark: 'medium' }),
     'the Host now carries the migrated choice',
   )
   assert.equal(harness.recorded.tokenLayers.length, 1, 'seeding must not repaint the initial cache pair')
@@ -1448,7 +1464,7 @@ test('a card click writes the whole state to the Host in one mutation', async ()
   ])
   assert.equal(form.record.mutations[0].expectedRevision, undefined, 'a user write must not fence on an older revision')
   assert.deepEqual(form.state.user, { light: 'soft', dark: 'soft' })
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'soft', dark: 'soft' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'soft', dark: 'soft' }))
   const cached = JSON.parse(storage.getItem(STORAGE_KEY))
   assert.deepEqual(
     { light: cached.light, dark: cached.dark },
@@ -1467,7 +1483,7 @@ test('restore-defaults clears the Host override with unset ops', async () => {
   const store = storeOf(harness)
   assert.deepEqual(
     { ...store.getSnapshot().state },
-    { light: 'soft', dark: 'hard' },
+    fullState({ light: 'soft', dark: 'hard' }),
   )
   assert.equal(htmlAttributes.get('data-everforest-color-mode'), 'on')
 
@@ -1478,6 +1494,7 @@ test('restore-defaults clears the Host override with unset ops', async () => {
   assert.deepEqual(form.record.mutations[0].ops, [
     { op: 'unset', path: ['light'] },
     { op: 'unset', path: ['dark'] },
+    ...FEATURE_KEYS.map((key) => ({ op: 'unset', path: [key] })),
   ])
   assert.deepEqual(form.state.user, {}, 'the override row must disappear')
   assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
@@ -1502,6 +1519,7 @@ test('restore-defaults clicked while a card write is in flight still clears the 
   assert.deepEqual(form.record.mutations[1].ops, [
     { op: 'unset', path: ['light'] },
     { op: 'unset', path: ['dark'] },
+    ...FEATURE_KEYS.map((key) => ({ op: 'unset', path: [key] })),
   ])
   assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
 
@@ -1531,7 +1549,7 @@ test('a refused Host write falls back to the Host value and warns once', async (
   await flush()
   assert.deepEqual(
     { ...store.getSnapshot().state },
-    { light: 'soft', dark: 'hard' },
+    fullState({ light: 'soft', dark: 'hard' }),
     'the unaccepted value must not stick',
   )
   assert.equal(warnings.length, 1)
@@ -1550,14 +1568,13 @@ test('a pre-0.3.0 host without configForms keeps working from localStorage', asy
 
   assert.doesNotThrow(() => store.select('dark', 'hard'))
   await flush()
-  assert.deepEqual({ ...store.getSnapshot().state }, {
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({
     light: DEFAULT_STATE.light,
     dark: 'hard',
-  })
+  }))
   assert.deepEqual(JSON.parse(storage.getItem(STORAGE_KEY)), {
     version: STATE_VERSION,
-    light: DEFAULT_STATE.light,
-    dark: 'hard',
+    ...fullState({ light: DEFAULT_STATE.light, dark: 'hard' }),
   })
 
   // The color-mode CSS is independent of the Host settings service, so the
@@ -1577,7 +1594,7 @@ test('configForms arriving after apply() is adopted then', async () => {
 
   harness.receiveConfigForms()
   await flush()
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'medium', dark: 'hard' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'medium', dark: 'hard' }))
 })
 
 test('a choice made before configForms arrives is queued and written when it binds', async () => {
@@ -1590,7 +1607,7 @@ test('a choice made before configForms arrives is queued and written when it bin
   assert.equal(form.record.mutations.length, 0, 'nothing can be written while the form is unbound')
   assert.deepEqual(
     { ...store.getSnapshot().state },
-    { light: 'soft', dark: DEFAULT_STATE.dark },
+    fullState({ light: 'soft', dark: DEFAULT_STATE.dark }),
   )
 
   harness.receiveConfigForms()
@@ -1602,7 +1619,7 @@ test('a choice made before configForms arrives is queued and written when it bin
   ])
   assert.deepEqual(
     { ...store.getSnapshot().state },
-    { light: 'soft', dark: DEFAULT_STATE.dark },
+    fullState({ light: 'soft', dark: DEFAULT_STATE.dark }),
   )
 })
 
@@ -1614,15 +1631,261 @@ test('a choice made in another browser is adopted through the Host broadcast', a
   })
   const { harness } = await mount({ harnessOptions: { form } })
   const store = storeOf(harness)
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'soft', dark: 'hard' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'soft', dark: 'hard' }))
 
   form.emit({
     user: { light: 'medium', dark: 'medium' },
     value: { light: 'medium', dark: 'medium' },
     revision: 2,
   })
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'medium', dark: 'medium' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'medium', dark: 'medium' }))
   assert.equal(harness.recorded.tokenLayers.length, 3, 'the broadcast pair must repaint')
+})
+
+test('feature switches are live, cached and persisted as single-field mutations', async () => {
+  const storage = createMemoryStorage()
+  const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 5 })
+  const { harness, styleTags, htmlAttributes } = await mount({ harnessOptions: { form }, loadOptions: { storage } })
+  const store = storeOf(harness)
+  const layersBefore = harness.recorded.tokenLayers.length
+
+  // Shipped defaults: every feature on.
+  assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
+  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
+
+  // Table tools: unmounts the table sheet + resize sheet (and the two
+  // controllers), leaves the token layer and the other sheets untouched.
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.tableTools, false)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 0, 'table-tools sheet must unmount')
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 0, 'table-resize sheet must unmount')
+  assert.equal(harness.recorded.tokenLayers.length, layersBefore, 'tableTools must not rebuild the token layer')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['tableTools'], value: false }])
+  assert.equal(JSON.parse(storage.getItem(STORAGE_KEY)).tableTools, false, 'the first-paint cache must carry the switch')
+
+  // Code coloring: the html gate flips, the CodeMirror sheet unmounts and the
+  // token layer is rebuilt without any code-related token.
+  store.setFeature('codeColoring', false)
+  await flush()
+  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'off')
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 0, 'code-viewer sheet must unmount')
+  assert.equal(harness.recorded.tokenLayers.length, layersBefore + 1)
+  const offTokens = harness.recorded.tokenLayers.at(-1).tokens
+  assert.equal(Object.prototype.hasOwnProperty.call(offTokens, '--shiki-token-keyword'), false, 'syntax tokens are stripped')
+  assert.equal(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-markdown-code-block'), false, 'code-block surface is stripped')
+  assert.equal(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-code-diff-added'), false, 'diff tint is stripped')
+  assert.ok(Object.prototype.hasOwnProperty.call(offTokens, '--dsw-alias-bg-base'), 'theme tokens stay')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['codeColoring'], value: false }])
+
+  // Workspace status tray: only the controller parameter flips; the sheet stays
+  // (folded-row fills and the current-path highlight keep working).
+  store.setFeature('workspaceStatusTray', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.workspaceStatusTray, false)
+  assert.equal(harness.recorded.tokenLayers.length, layersBefore + 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-tree').length, 1, 'workspace-tree sheet stays mounted')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['workspaceStatusTray'], value: false }])
+
+  // Turning them back on restores the sheets, the gate attribute and the code tokens.
+  store.setFeature('tableTools', true)
+  store.setFeature('codeColoring', true)
+  await flush()
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
+  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
+  const onTokens = harness.recorded.tokenLayers.at(-1).tokens
+  assert.ok(Object.prototype.hasOwnProperty.call(onTokens, '--shiki-token-keyword'))
+  assert.ok(Object.prototype.hasOwnProperty.call(onTokens, '--dsw-alias-markdown-code-block'))
+
+  // Restore defaults resets every switch and clears the whole Host override.
+  store.reset()
+  await flush()
+  assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
+  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [
+    { op: 'unset', path: ['light'] },
+    { op: 'unset', path: ['dark'] },
+    ...FEATURE_KEYS.map((key) => ({ op: 'unset', path: [key] })),
+  ])
+})
+
+test('a Host feature change is applied live and a value without switches restores the defaults', async () => {
+  const form = createConfigForm({ status: 'ready', value: {}, user: {} })
+  const { harness, styleTags, htmlAttributes } = await mount({ harnessOptions: { form } })
+  const store = storeOf(harness)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
+
+  form.emit({
+    value: { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, tableTools: false, codeColoring: false },
+    user: { tableTools: false, codeColoring: false },
+    revision: 3,
+  })
+  await flush()
+  assert.equal(store.getSnapshot().state.tableTools, false)
+  assert.equal(store.getSnapshot().state.codeColoring, false)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 0)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 0)
+  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'off')
+
+  // An older Host section without feature keys resolves every switch to its
+  // shipped default (on) and remounts the sheets.
+  form.emit({ value: { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }, user: {}, revision: 4 })
+  await flush()
+  assert.equal(store.getSnapshot().state.tableTools, true)
+  assert.equal(store.getSnapshot().state.codeColoring, true)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
+  assert.equal(htmlAttributes.get('data-everforest-code-coloring'), 'on')
+})
+
+test('a feature switch flipped before configForms arrives is queued and written when it binds', async () => {
+  const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 3 })
+  const { harness, styleTags } = await mount({ harnessOptions: { form, deferConfigForms: true } })
+  const store = storeOf(harness)
+
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 0, 'the local toggle applies immediately')
+  assert.equal(form.record.mutations.length, 0, 'nothing can be written while the form is unbound')
+
+  harness.receiveConfigForms()
+  await flush()
+  assert.equal(form.record.mutations.length, 1, 'the queued switch must be written once')
+  assert.deepEqual(form.record.mutations[0].ops, [{ op: 'set', path: ['tableTools'], value: false }])
+  assert.equal(store.getSnapshot().state.tableTools, false)
+})
+test('a strength choice and a feature toggle made before configForms both reach the Host', async () => {
+  const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 3 })
+  const { harness } = await mount({ harnessOptions: { form, deferConfigForms: true } })
+  const store = storeOf(harness)
+
+  store.select('light', 'soft')
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(form.record.mutations.length, 0, 'nothing can be written while the form is unbound')
+
+  harness.receiveConfigForms()
+  await flush()
+  assert.equal(form.record.mutations.length, 2, 'each queued action reaches the Host')
+  assert.deepEqual(form.record.mutations[0].ops, [
+    { op: 'set', path: ['light'], value: 'soft' },
+    { op: 'set', path: ['dark'], value: DEFAULT_STATE.dark },
+  ])
+  assert.deepEqual(form.record.mutations[1].ops, [{ op: 'set', path: ['tableTools'], value: false }])
+  assert.equal(store.getSnapshot().state.light, 'soft')
+  assert.equal(store.getSnapshot().state.tableTools, false)
+  assert.equal(store.getSnapshot().state.dark, DEFAULT_STATE.dark)
+})
+
+test('restore-defaults before configForms arrives supersedes earlier queued actions', async () => {
+  const form = createConfigForm({
+    status: 'ready',
+    value: { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, tableTools: false },
+    user: { tableTools: false },
+    revision: 2,
+  })
+  const { harness } = await mount({ harnessOptions: { form, deferConfigForms: true } })
+  const store = storeOf(harness)
+
+  store.setFeature('tableTools', false)
+  store.reset()
+  await flush()
+  assert.equal(form.record.mutations.length, 0)
+
+  harness.receiveConfigForms()
+  await flush()
+  assert.equal(form.record.mutations.length, 1, 'only the superseding reset is written')
+  assert.deepEqual(form.record.mutations[0].ops, [
+    { op: 'unset', path: ['light'] },
+    { op: 'unset', path: ['dark'] },
+    ...FEATURE_KEYS.map((key) => ({ op: 'unset', path: [key] })),
+  ])
+  assert.deepEqual({ ...store.getSnapshot().state }, { ...DEFAULT_LOCAL_STATE })
+})
+test('an intermediate Host snapshot does not flip a switch whose write is still queued', async () => {
+  const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 3, deferMutate: true })
+  const { harness } = await mount({ harnessOptions: { form } })
+  const store = storeOf(harness)
+
+  store.setFeature('workspaceStatusTray', false)
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(form.record.mutations.length, 2)
+  assert.equal(store.getSnapshot().state.tableTools, false)
+
+  // The first write commits alone (tray false, tables still true). Its Host
+  // broadcast reaches the client while the second write is still queued.
+  await form.settleNext()
+  await flush()
+  assert.equal(store.getSnapshot().state.workspaceStatusTray, false)
+  assert.equal(
+    store.getSnapshot().state.tableTools,
+    false,
+    'the queued switch must keep the value the user chose',
+  )
+
+  await form.settleNext()
+  await flush()
+  assert.equal(store.getSnapshot().state.workspaceStatusTray, false)
+  assert.equal(store.getSnapshot().state.tableTools, false)
+})
+
+test('a stale Host broadcast while a switch write is in flight does not revert the switch', async () => {
+  const form = createConfigForm({
+    status: 'ready',
+    value: {},
+    user: { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark },
+    revision: 3,
+    deferMutate: true,
+  })
+  const { harness } = await mount({ harnessOptions: { form } })
+  const store = storeOf(harness)
+
+  store.setFeature('codeColoring', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.codeColoring, false)
+  // A broadcast triggered by someone else's earlier write still reports the
+  // pre-write document.
+  form.emit({
+    value: { ...form.state.value, codeColoring: true },
+    user: { ...form.state.user, codeColoring: true },
+  })
+  await flush()
+  assert.equal(store.getSnapshot().state.codeColoring, false, 'the in-flight write keeps the optimistic value')
+
+  await form.settleNext()
+  await flush()
+  assert.equal(store.getSnapshot().state.codeColoring, false)
+})
+
+test('a stale cache write from another window cannot revert a switch while its write is in flight', async () => {
+  const storage = createMemoryStorage()
+  const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 3, deferMutate: true })
+  const { harness, window } = await mount({ harnessOptions: { form }, loadOptions: { storage } })
+  const store = storeOf(harness)
+
+  store.setFeature('codeColoring', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.codeColoring, false)
+
+  // Another window (still holding the pre-write cache) writes the old value
+  // and the browser announces it through a storage event.
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    version: STATE_VERSION,
+    ...fullState({ light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }),
+  }))
+  window.dispatchEvent({ type: 'storage', key: STORAGE_KEY })
+  await flush()
+  assert.equal(store.getSnapshot().state.codeColoring, false, 'the in-flight switch keeps the local value')
+
+  await form.settleNext()
+  await flush()
+  assert.equal(store.getSnapshot().state.codeColoring, false)
 })
 
 test('unload removes the Host form subscription', async () => {
@@ -1651,7 +1914,7 @@ test('the Client starts from the Host boot hint when its cache is empty', async 
     globalThis.require = originalRequire
   }
   const store = storeOf(harness)
-  assert.deepEqual({ ...store.getSnapshot().state }, { light: 'soft', dark: 'medium' })
+  assert.deepEqual({ ...store.getSnapshot().state }, fullState({ light: 'soft', dark: 'medium' }))
   const expected = tokensFor({ light: 'soft', dark: 'medium' })
   assert.equal(
     harness.recorded.tokenLayers[0].tokens['--dsw-alias-bg-base'].light,
@@ -1679,7 +1942,7 @@ test('the Client starts from the Host boot hint when its cache is empty', async 
   }
   assert.deepEqual(
     { ...storeOf(hintedHarness).getSnapshot().state },
-    { light: 'soft', dark: 'medium' },
+    fullState({ light: 'soft', dark: 'medium' }),
     'the hint pair must win over a cache carrying only the retired flag',
   )
   assert.equal(hintedWithCache.htmlAttributes.get('data-everforest-color-mode'), 'on')
@@ -1743,10 +2006,11 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/chat-bubble').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/hero-title').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/work-steps').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 1)
-  assert.equal(styleTags.length, 23)
+  assert.equal(styleTags.length, 24)
   assert.equal(warnings.length, 1)
   assert.match(warnings[0], /settings UI setup failed/)
 

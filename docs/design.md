@@ -3591,3 +3591,58 @@ hard 保留 Enchanted 的 `#DED8DB` 不动；medium / soft 取**同一色相**�
 - 视觉：平铺模式在工作区收起时显示托盘，并铺与树模式相同的黄 / 绿 / 蓝行底、改目录名 / 行墨（2026-12-30 用户要求补上，见下）；仍不改运行中会话行的绿色底与标题扫光；托盘本身与树模式完全相同（画布底、label-primary 数字、三色圆点 / 转圈、细分隔线、11.5px/600）。展开的工作区标题行保持原样且不显示计数；「单列表」不写任何标记、不注入托盘。
 - 2026-12-30 追加（用户要求「按工作区模式的时候，也把工作区文件夹会话状态底色加上」）：平铺分组的工作区行改为与树模式共用折叠行底色 / 行墨 / 当前路径深绿例外，托盘逻辑不变；运行中会话行仍只在树模式铺底。实现上把行变量块改为同时命中 `data-everforest-workspace-tree="on"` 与 `data-everforest-workspace-flat="on"` 两个作用域，折叠行选择器列表同时包含两个作用域，运行标题变量与运行会话行规则仍只挂树作用域。验证：`tests/workspace-tree.test.mjs` 的样式断言更新为两种分组均铺折叠底色（展开不匹配、运行会话行仍仅树模式），`node --test` **448/448**、palette / build / contrast 检查全绿；已同步 `docs/reference/contrast.md` §2t 与侧边工作区预览页（平铺工作区折叠行为黄 / 绿 / 蓝底色）。
 - 验证：`tests/workspace-tree.test.mjs` 新增平铺聚合（`nested:false`）、平铺行标注与控制器三模式切换（树 / 平铺 / 单列表）断言；`node --test` **441/441**，palette / build / contrast 检查全绿；G30 的托盘数据（墨 4.66–8.15:1、标记最低 3.02:1）同样覆盖平铺模式，`docs/reference/contrast.md` §2t 文案已更新。真实 DSH 0.4.0-rc.1（2026-12-29 晚）在「按工作区」实测：`groupBy=workspace`、`data-everforest-workspace-flat="on"`、`data-everforest-workspace-tree=null`。改为「收起才显示」的最终版本重载后：展开的 `intest1` / `test2` / `test1` / `dsh-everforest` 托盘均为 `display: none`、行底透明；收起 `test2` 后托盘恢复（`done:1`、`rgb(255, 251, 239)`），行底仍透明、行墨为正常 `label-primary`；收起 `intest1` 后托盘恢复（`warning:1 done:1`），同时展开的 `test2` 托盘为 `none`；展开后恢复隐藏。此前同一窗口已实测树模式的折叠托盘 / 底色与展开隐藏，以及「单列表」下两个标记为 `null`、`marked=0`、`islands=0`、工作区行数为 0；没有自己活跃会话的 `personal` 在平铺时也不显示托盘。测试后已恢复原有展开状态、关闭 DevTools，并保留「按工作区」为当前视图，没有新建或修改用户的工作区 / 会话。
+## 63. 2026-12-31 功能开关：工作区状态胶囊 / 表格样式优化 / 代码着色
+
+### 63.1 需求与边界（用户拍板）
+
+- 用户要求把下列功能做成可开关配置项，先只暴露这三类：
+  1. **工作区状态胶囊**（`workspaceStatusTray`）：**只关计数托盘**；折叠行状态底色、状态点 / 总数回退、当前路径绿色加粗、运行中会话行底色全部保留。
+  2. **表格样式优化**（`tableTools`）：**包含全部表格优化效果**——表头色带 / 斑马纹 / 行 hover、外框与列线、内边距、表头字号、10px 滚动条轨道与 hover 动画、列宽拖动与列宽记忆；**开 = 现有外观，关 = DSH 原生表格**。
+  3. **代码着色**（`codeColoring`）：**包含代码块底色、diff 染色等全部代码相关配色**——11 个 `--shiki-*`、Markdown 代码块表面 / 代码页签、行内 code 芯片、code diff、file diff 条纹 / 沟槽 / 标记、JSON 树语法角色、行内 code 文本色、CodeMirror 文件预览语法表；关 = DSH 原生代码配色。
+- 其余功能（选区、会话行、聊天气泡、轮次导航、聚光灯……）本轮不暴露开关，保持常开。
+
+### 63.2 开关状态（单一真源：`src/features.js`）
+
+- 新增 `src/features.js`：`FEATURE_DEFAULTS = { workspaceStatusTray: true, tableTools: true, codeColoring: true }`、`FEATURE_KEYS`、`normalizeFeatures` / `featuresEqual` / `isDefaultFeatures`。Host 半部、Client 缓存、首帧脚本、设置页共用这一份定义。
+- 状态形状扩展为 `{ light, dark, workspaceStatusTray, tableTools, codeColoring }`（**扁平顶层字段**）：Host `Config` 每个开关一个 volatile 布尔（沿用「volatile 只能标叶子」约束，schemastery 不接受嵌套 volatile；表单写入 path 仍是一段）；`state.js` / `durable.js` 的归一化、相等判断、默认值、set/unset ops 全部覆盖五个字段。
+- 兼容：`STATE_VERSION` 仍为 1；旧缓存 / 旧 profile patch 缺少开关字段 → 归一化为默认 `true`、**不视为损坏、不触发修复写入**；旧 Host boot hint 没有开关字段 → `initialState()` 合并缓存中的开关值；退役的 `colorMode` 字段继续被忽略。`normalizeStrengths()` 保持只返回两个强度。
+- ops 语义：强度写入仍是一次两字段（`stateToSetOps`）；**开关写入只写被改动的那一个字段**（`featureSetOps`），不会把其余开关钉进 profile patch；一次性缓存播种写完整五字段（`stateToFullSetOps`）；「恢复默认」unset 全部五字段（`stateToUnsetOps`）。
+- 首帧：`index.js` 的 boot 脚本嵌入完整状态与开关键；从缓存读取时逐键校验布尔值；`window.__EVERFOREST_BOOT__` 同时发布开关（新 Host → 新浏览器首屏即按 Host 开关状态安装/卸载，不闪）；`codeColoring` 关闭时跳过 `--dsw-alias-markdown-code-block` 的 boot 第一帧写入。`BOOT_TOKENS` 本身不变。
+
+### 63.3 客户端启停与三个功能的落点
+
+- `client-entry.js`：新增 `reconcileFeatures()`，对当前状态与已挂载内容做 diff（新增 `everforest: feature toggles` effect 在卸载时统一释放）；`state` 变化（`select` / `reset` / `setFeature` / adoptHostState / storage 事件）统一走 `applyStateEffects()`（`applyLayer()` + `reconcileFeatures()`）；store 增加 `setFeature(key, value)`，写缓存、即时应用、通知设置页、向 Host 写单字段 mutation（表单未就绪时与强度共用 `queuedWrite` 队列，对象形式表示开关写入）。
+  - `codeColoring`：`applyLayer()` 把开关纳入脏检查，`tokensFor(pair, { codeColoring })` 过滤 `CODE_COLORING_TOKENS`（31 个，`src/tokens.js` 显式列表）；`<html>` 写 `data-everforest-code-coloring="on"/"off"`（`COLOR_MODE_ATTRS` 之外单独写）；样式上装卸 `dsh-everforest/code-viewer`。`overlayCache` key 增加开关位；compat alias 层在过滤后的 overlay 上仍可解析（无 alias 指向代码 token）。
+  - `tableTools`：新增 `src/table-tools.js`（`TABLE_SCOPE` / `tableToolsRoles()` / `tableToolsStyles()`），把 `color-mode.js` 里的表格规则**原样迁出**（表头色带 / 斑马纹 / 行 hover + 框线 / 内边距 / 表头字号 / 滚动条轨道共 3 + 11 条规则），并自持 4 个变体变量（`--everforest-table-band/-zebra/-hover/-handle`），不再依赖 `data-everforest-color-mode`，也不和 color-mode 的 `--everforest-color-*` 重名；`table-resize.js` 改从 `table-tools.js` 取 `TABLE_SCOPE`、引导线改用 `--everforest-table-handle`。开关开 = 一起挂载 table-tools 表 + table-resize 表 + 列宽控制器 + 滚动条控制器；关 = 全部卸载（列宽记忆仍在 localStorage，重新打开恢复）。`colorModeRoles()` 保留 `band/zebra/tableHover/tableHandle` 角色值（供 table-tools 与对比度门禁使用）。
+  - `workspaceStatusTray`：`workspace-tree.js` 的 `markWorkspaceStatusRows()` 增加 `options.tray`（缺省 true），`installWorkspaceTreeStatus()` 增加 `options.tray` 与 `setTrayEnabled(on)`；**关闭时只不注入计数托盘并清掉 `data-everforest-workspace-breakdown` 指纹**，状态 / 总数属性照常写入，于是 CSS 回退显示旧的 `::before` 状态点或转圈 + `::after` 总数；折叠行底色、当前路径标记、运行中会话行底色与运行标题变量覆盖完全不受影响（controller 常驻，开关是它的参数）。
+- 设置页：新增「功能 / Features」分组（位于浅色组与当前选择行之间），三个 `role="switch"` + `aria-checked` 的原生按钮，点击调用 `store.setFeature(key, !enabled)`；`reset()` 一并恢复默认（全开）。样式只用 `--dsw-*` token、沿用 `.5px` 共享边框宽度、无 box-shadow，开关轨道与圆点补 `corner-shape: round`。
+- locale：新增 5 键（`features.title` / `features.label` / 三个 `feature.*`），中英同步，键集 18 → **23**。
+- 构建：`scripts/build.mjs` 的 `SOURCES` 增加 `features.js`（state/durable/settings-page 之前）与 `table-tools.js`（color-mode/css-utils 之后、table-resize 之前）；`package.json` 的 `files` 增加 `src/features.js`（Host 运行时导入，`table-tools.js` 只进 client.js bundle，不必单列）。
+
+### 63.4 测试与验证
+
+- 更新：`tests/state.test.mjs`（全量五字段期望 + 开关归一化 / 修复 / round trip）；`tests/durable.test.mjs`（状态归一化、相等、set/unset/feature ops、seed、boot hint）；`tests/host-boot.test.mjs`（Config 五字段 volatile、hostState、hint 带开关、`codeColoring` 关闭跳过代码块底色 token）；`tests/color-mode.test.mjs`（移除表格期望、行内 code 选择器带门控属性）；`tests/table-tools.test.mjs`（新文件，承接原 color-mode 的表格规则测试）；`tests/table-resize.test.mjs`（作用域与 `--everforest-table-handle`）；`tests/workspace-tree.test.mjs`（托盘关闭只清托盘、保留状态/总数/底色标记，`setTrayEnabled` 运行时切换，平铺模式同样只关托盘）；`tests/tokens.test.mjs`（`CODE_COLORING_TOKENS` 31 个、过滤精确、缓存区分开关、compat alias 可解析）；`tests/settings-page.test.mjs`（4 个 section、13 个按钮、3 个 switch、locale 23 键、样式契约）；`tests/integration.test.mjs`（style 标签 23 → 24、feature effect、Host 导入闭包含 `src/features.js`、开关实时装卸 / 单字段写入 / 缓存 / Host 广播 / 表单未就绪排队 / 默认回退）。
+- `node --test` **474/474** 通过（含 §63.6 的三条竞态回归）；`npm run check`（palette + build + contrast）全绿并已重新生成 `client.js`。
+
+### 63.5 边界与后续
+
+- 角色色值零改动，对比度门禁不需要新数据；但**开关组合没有被现有门禁逐一验证**（例如关掉状态行底色后运行标题仍按自己的默认值工作），后续若暴露更多开关建议抽样回归「全开 + 逐个关」。
+- 关闭表格开关不会删除已保存的列宽记忆（`dsh-everforest/colwidths/v1`），重新打开会恢复；列宽拖动的 DOM 状态由 `installColumnResize().dispose()` 还原。
+- `codeColoring` 的过滤名单是显式列表（不是按名字启发式）：新增代码相关 token 时要同步加入 `CODE_COLORING_TOKENS`（测试会钉住筛选结果与总数）。
+- 以后再加开关：在 `features.js` 加默认值 → Host `Config` 自动多一个 volatile 布尔 → `client-entry.js` 的 `featureMounts` 加一个可逆 mount（或参数式处理）→ 设置页自动渲染，无需改 state/durable/locale 模板。
+
+### 63.6 2026-12-31 追加：修复开关在 Host 往返期间弹回
+
+- 现象（用户反馈）：切换开关后偶尔会先弹回原状态、过一会又变成新状态；操作密集时更明显，看起来像开关有延迟、自己乱跳。
+- 根因（在真实 Desktop Host 的 Web 客户端上用 MutationObserver + localStorage 时间线复现）：Host 每次 `settings.describe` 的广播与 `mutate` 响应都只反映**已落盘的那几次写入**。客户端每次快照变化都调用 `syncFromHost()` 采纳 `snapshot.value` 的整份状态；当用户连续点两个开关（或一次动作写入排队）时，第 1 次写入的中间快照（A 已变、B 还是旧值）到达，第二笔写入仍在队列里，于是 B 被整份采纳回旧值；等第 2 笔写入的响应/广播到达才再翻回新值。实测时间线：点 A（t=0）→ 点 B（t=+40ms）→ 约 1.2s 后 Host 中间快照把 B 弹回 true → 约 2.5s 后最终快照再把 B 改成 false。单次 Host 往返约 1.2–1.5s（写 patch + Loader 对账），所以肉眼很明显。同一根因也会经由 `storage` 事件：另一扇窗口先采纳中间快照写缓存，本窗口的 `onStorage` 再把本窗口刚切换的字段覆盖回去。
+- 修复（`src/client-entry.js`）：`syncFromHost()` 在 `writesInFlight > 0`（本窗口还有未返回的 Host 写入）时**不采纳**快照，只置 `syncPending`；每个 Host 变更 settle 后，若计数归零且 `syncPending`，再调用一次 `syncFromHost()` 采纳最终快照。写入被拒仍走原来的「重新采纳 Host 值」恢复路径；写入抛错保持原策略（本地值在本会话生效）。`onStorage` 在 `writesInFlight > 0` 时同样忽略跨窗口缓存写入；待写队列清空后由 Host 最终快照对账。没有改写入语义、ops 或 Host 端代码。
+- 验证：`tests/integration.test.mjs` 新增 3 条回归——两开关排队写入时第一笔提交的中间快照不得弹回第二个开关；单笔写入在途时的过期 Host 广播不得回退开关；在途写入期间另一窗口的过期缓存 + `storage` 事件不得回退开关。`node --test` **474/474** 通过；`npm run check` 全绿。真实 Desktop 环境（Host 127.0.0.1:53220）用同一「连续点两个开关」流程复测：修复前时间线出现 `tableTools: true → false` 的回弹，修复后两个开关从点击到最终写入一直保持用户选择；测试前把 profile patch 三个开关恢复为全 `true`（`light: hard, dark: soft` 不变）。
+### 63.7 2026-12-31 追加：按用户反馈收紧两个开关的边界
+
+- **工作区状态胶囊**（`workspaceStatusTray`）：用户要求关闭后「这里整个包括数字都不显示」。此前关闭只清掉计数托盘、回退到旧的 `::before` 状态点/转圈 + `::after` 总数，仍然在折叠工作区行右侧显示「点 + 数字」。现在关闭时整个指示（托盘、回退点/转圈、总数）都不画，折叠行的状态底色 / 行墨、当前路径标记、运行中会话行底色仍保留。
+  - 实现（`src/workspace-tree.js`）：新增 `WORKSPACE_NO_TRAY_ATTR = 'data-everforest-workspace-no-tray'`；`markWorkspaceStatusRows()` 在 `tray: false` 时给带状态标记的行加这个属性并清掉 breakdown 指纹与注入的 cluster，`tray: true` 及卸载 / 无聚合时移除；`workspaceTreeStyles()` 在两种分组下追加 `[data-everforest-workspace-no-tray]::before/::after { content: none }`（位于回退规则之后、选择器多一个属性，优先级足够）。`WORKSPACE_STATUS_ATTR` / `WORKSPACE_COUNT_ATTR` 仍照常写入，行底色 / 行墨与测试依赖它们。
+  - 实测（真实 Desktop Host 的 Web 客户端）：关闭后折叠工作区行带 `notray=""`、`getComputedStyle(row, '::before'/'::after').content === 'none'`、无 metrics 子节点，`background-color` 仍为状态底色 `rgb(220, 236, 233)`；重新打开后 cluster 恢复（`display: flex`，文本 `1`，breakdown `done:1`）。
+- **代码着色**（`codeColoring`）：用户反馈「把对话内容中的着色也影响了，不应该影响到这里」，两张截图都是对话正文里的行内 code（`node --test`、`npm run check`、`474/474 通过` 的强调字等）。现在行内 code 的 chip 底与文本色始终跟随主题，不随开关变化；围栏代码块、Shiki 语法色、diff / 文件 diff、JSON 树、CodeMirror 文件预览仍随开关切换（开关的其余范围不变）。
+  - 实现：`src/tokens.js` 的 `CODE_COLORING_TOKENS` 移除 `--dsw-alias-markdown-inline-code`（31 → **30** 个）；`src/color-mode.js` 的 `[class*="markdown"] :not(pre) > code` 文本色规则改回 `MARKDOWN_SCOPE`（不再要求 `data-everforest-code-coloring="on"`），删除 `CODE_MARKDOWN_SCOPE`；`data-everforest-code-coloring` 属性继续由 Client 写到 `<html>` 作为开关的状态标记（已无样式规则挂在它上面），`CODE_COLORING_ATTR` 导出保留。
+  - 实测（真实 Desktop Host 的 Web 客户端）：行内 code 在 `codeColoring` 开时 `color: rgb(58, 148, 197)`、`background: rgb(236, 245, 237)`，关闭后两项保持一致；`<html>` 属性随开关在 `on` / `off` 间变化。
+- **测试**：`tests/tokens.test.mjs`（数量 30、行内 code chip 不在过滤集合且 off 时与 on 相同）；`tests/color-mode.test.mjs`（行内 code 规则选择器不带 `data-everforest-code-coloring` 门控）；`tests/workspace-tree.test.mjs`（`WORKSPACE_NO_TRAY_ATTR` 在开关 / 控制器运行时切换与卸载时的增删、CSS 抑制规则在树与平铺两种分组都存在）；`tests/integration.test.mjs` 未改（仍校验 `html` 上的 `data-everforest-code-coloring` 状态标记与 token 装卸数量）。`node --test` **474/474** 通过；`npm run check`（palette + build + contrast）全绿。`docs/design.md` §63.3 中把行内 code 列为开关内容的描述由本节取代。

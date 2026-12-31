@@ -1,6 +1,6 @@
 // Animated hover growth for the chat table's horizontal scrollbar.
 //
-// The color-mode stylesheet reserves a 10px track and paints the resting thumb
+// The table-tools stylesheet (src/table-tools.js) reserves a 10px track and paints the resting thumb
 // as a 5px pill by insetting a transparent bottom border
 // (`border-bottom: var(--everforest-table-scrollbar-inset, 5px)`). The pill
 // should grow to the full 10px while the pointer is on the scrollbar, but
@@ -23,7 +23,7 @@
 // states over time. The animation never touches layout: the track height is
 // constant, so the table and the content below it do not move.
 
-/** Custom property the color-mode sheet reads for the thumb's bottom inset. */
+/** Custom property the table-tools sheet reads for the thumb's bottom inset. */
 export const SCROLLBAR_INSET_VARIABLE = '--everforest-table-scrollbar-inset'
 
 /** Inset (px) of the resting 5px pill inside the 10px track. */
@@ -35,10 +35,10 @@ export const HOVER_SCROLLBAR_INSET = 0
 /** One animation leg (grow or shrink), in ms. */
 export const SCROLLBAR_GROW_MS = 160
 
-/** The table scroll wrapper, the same selector the color-mode sheet uses. */
+/** The table scroll wrapper, the same selector the table-tools sheet uses. */
 const FRAME_SELECTOR = '[class*="tableScroll"]'
 
-/** The markdown content container, the scope the color-mode sheet applies in. */
+/** The markdown content container (the table-tools scope is built on the same fragment). */
 const MARKDOWN_SELECTOR = '[class*="markdown"]'
 
 /**

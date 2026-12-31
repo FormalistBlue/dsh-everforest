@@ -3,13 +3,14 @@
  *
  * The palette choice (`light` = Hard/Medium/Soft, `dark` = Hard/Medium/Soft)
  * used to live only in the browser's `localStorage`, so switching browsers or
- * opening the Web host on a fresh random port lost it. This module moves the
- * user's choice into DSH's own settings document instead — the active
- * profile's `cordis.patch.yml` gets a row
+ * opening the Web host on a fresh random port lost it. Since 2026-12-31 the
+ * three feature toggles (`src/features.js`) are durable the same way: one flat
+ * volatile boolean per switch, default `true`. The active profile's
+ * `cordis.patch.yml` gets a row
  *
  *     - id: everforest
  *       name: dsh-everforest
- *       config: { light: hard, dark: soft }
+ *       config: { light: hard, dark: soft, tableTools: true }
  *
  * and every authenticated browser of that profile reads it back through the
  * Client `ctx.configForms` service.
@@ -58,6 +59,7 @@
 import Schema from '@deepseek-ai/schemastery'
 
 import { DEFAULT_STATE, STRENGTHS } from './palette.js'
+import { FEATURE_DEFAULTS, FEATURE_KEYS, normalizeFeatures } from './features.js'
 
 /**
  * Profile entry id that owns this plugin and therefore the settings form's
@@ -84,7 +86,26 @@ function strengthSchema (fallback) {
 }
 
 /**
- * Host `Config`: the durable palette state — one volatile strength per scheme.
+ * One live-editable feature toggle.
+ *
+ * A fresh node per call, from the same reason as `strengthSchema()`: the
+ * volatile mark is a view on the node, never shared between fields. The
+ * switches stay flat top-level fields (not nested under a `features` object)
+ * because schemastery rejects a volatile field inside a volatile object, and
+ * the settings form's mutation paths (`['tableTools']`, …) stay one segment.
+ *
+ * @param {boolean} fallback - shipped default for this switch.
+ * @returns {import('@deepseek-ai/schemastery').Schema} the field schema.
+ */
+function flagSchema (fallback) {
+  const node = Schema.boolean().default(fallback)
+  return typeof node.volatile === 'function' ? node.volatile() : node
+}
+
+/**
+ * Host `Config`: the durable state — one volatile strength per scheme plus one
+ * volatile boolean per feature switch (`src/features.js`), all flat top-level
+ * fields so the settings form's mutation paths stay one segment.
  *
  * The Loader validates a hand-edited profile patch against this schema. A cold
  * start (or remount) with an invalid value fails to activate the entry — the
@@ -96,6 +117,7 @@ function strengthSchema (fallback) {
 export const Config = Schema.object({
   light: strengthSchema(DEFAULT_STATE.light),
   dark: strengthSchema(DEFAULT_STATE.dark),
+  ...Object.fromEntries(FEATURE_KEYS.map((key) => [key, flagSchema(FEATURE_DEFAULTS[key])])),
 })
 
 /**
@@ -109,22 +131,30 @@ export const Config = Schema.object({
  * outside the enum.
  *
  * @param {unknown} config - the parsed config passed to `apply`, if any.
- * @returns {{ light: string, dark: string }} a fresh, validated pair.
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }} a fresh, validated record.
  */
 export function hostState (config) {
-  const state = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
+  const state = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }
   if (config === null || typeof config !== 'object') return state
-  for (const scheme of SCHEMES) {
-    const field = config[scheme]
-    let value
+  const read = (field) => {
     try {
-      value = field !== null && typeof field === 'object' && typeof field.get === 'function'
+      return field !== null && typeof field === 'object' && typeof field.get === 'function'
         ? field.get()
         : field
     } catch {
-      continue
+      return undefined
     }
+  }
+  for (const scheme of SCHEMES) {
+    const value = read(config[scheme])
     if (typeof value === 'string' && STRENGTHS.includes(value)) state[scheme] = value
   }
+  for (const key of FEATURE_KEYS) {
+    const value = read(config[key])
+    if (typeof value === 'boolean') state[key] = value
+  }
+  // Booleans are the only thing that can reach the boot script; anything the
+  // loader / a hand-edited patch put elsewhere stays at the shipped default.
+  Object.assign(state, normalizeFeatures(state))
   return state
 }

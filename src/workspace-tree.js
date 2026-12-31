@@ -45,6 +45,10 @@
 //      `data-everforest-workspace-breakdown` and the fallback leading dot /
 //      total pseudo-elements are switched off; without it (an unexpected row,
 //      or a host without DOM creation) the original dot + total still paints.
+//      When the `workspaceStatusTray` switch is off the row carries
+//      `data-everforest-workspace-no-tray`: the fill, ink and status attribute
+//      stay, but neither the tray nor the fallback dot / total paints (2026-12-31
+//      request: hiding the switch hides the whole indicator including the number).
 //      An item is only shown for a non-zero count, so a single-state row still
 //      reads as one number and a multi-state row adds up to the old total.
 //
@@ -118,6 +122,9 @@ export const WORKSPACE_COUNT_ATTR = 'data-everforest-workspace-count'
 
 /** Row data marker: signature of the per-state chips currently rendered. */
 export const WORKSPACE_BREAKDOWN_ATTR = 'data-everforest-workspace-breakdown'
+
+/** Marks a marked row while the count tray switch is off (hides dot and total too). */
+export const WORKSPACE_NO_TRAY_ATTR = 'data-everforest-workspace-no-tray'
 
 /** Injected trailing cluster holding the per-state count chips. */
 export const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
@@ -851,6 +858,15 @@ export function workspaceTreeStyles () {
   ], [
     ['content', 'none'],
   ]))
+  // The `workspaceStatusTray` switch is off: the row keeps its status fill /
+  // ink (the status attribute is still written for those rules) but the whole
+  // indicator disappears, fallback dot / spinner and total included.
+  rules.push(cssRule([
+    withSuffix(`[${WORKSPACE_NO_TRAY_ATTR}]::before`),
+    withSuffix(`[${WORKSPACE_NO_TRAY_ATTR}]::after`),
+  ], [
+    ['content', 'none'],
+  ]))
   // The tray is shown only on folded Workspace rows in both groupings; both
   // also get the coloured fill / ink above.  Only the running Session row
   // surface stays tree-only.
@@ -1127,8 +1143,13 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
  * @param {Map<string, WorkspaceAggregate>} aggregates
  * @param {'tree' | 'flat' | null | boolean} mode - the active grouping mode
  *   (`true` is accepted as the legacy tree-mode flag).
+ * @param {{ tray?: boolean }} [options] - `tray: false` disables the per-state
+ *   count tray (`workspaceStatusTray`): the folded-row fills, the status marker
+ *   and the current-path marking all stay, while the tray and the fallback
+ *   status dot / total paint nothing (the row carries the no-tray marker).
  */
-export function markWorkspaceStatusRows (doc, aggregates, mode) {
+export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
+  const tray = options === null || typeof options !== 'object' || options.tray !== false
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
   const active = mode === 'tree' || mode === 'flat' || mode === true
   // The counts' accessible label follows the document language; the optional
@@ -1162,6 +1183,7 @@ export function markWorkspaceStatusRows (doc, aggregates, mode) {
       if (typeof row.removeAttribute === 'function') {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
         row.removeAttribute(WORKSPACE_COUNT_ATTR)
+        row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
       }
       clearWorkspaceBreakdown(row)
       continue
@@ -1174,7 +1196,17 @@ export function markWorkspaceStatusRows (doc, aggregates, mode) {
     if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== count) {
       row.setAttribute(WORKSPACE_COUNT_ATTR, count)
     }
-    syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+    // Tray on: build the per-state cluster (or keep the fallback dot + total when
+    // the row cannot hold it). Tray off: clear the cluster and mark the row so
+    // the stylesheet hides the fallback pseudo-elements too; the status / count
+    // attributes stay for the row fill, ink and any accessibility scrapers.
+    if (tray) {
+      if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
+      syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+    } else {
+      if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_NO_TRAY_ATTR, '')
+      clearWorkspaceBreakdown(row)
+    }
   }
 }
 
@@ -1223,7 +1255,7 @@ export function markWorkspaceCurrentRows (doc, path) {
  * contexts / when DSH exposes no view store.
  *
  * @param {{ document?: object, window?: object, storage?: Storage | null }} [options]
- * @returns {{ update: (sources: object) => void, clearSources: () => void, refresh: () => void, dispose: () => void }}
+ * @returns {{ update: (sources: object) => void, clearSources: () => void, refresh: () => void, setTrayEnabled: (on: boolean) => void, dispose: () => void }}
  */
 export function installWorkspaceTreeStatus (options = {}) {
   const doc = options.document
@@ -1233,6 +1265,7 @@ export function installWorkspaceTreeStatus (options = {}) {
     update () {},
     clearSources () {},
     refresh () {},
+    setTrayEnabled () {},
     dispose () {},
   }
   if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
@@ -1242,6 +1275,8 @@ export function installWorkspaceTreeStatus (options = {}) {
   let currentPath = new Map()
   /** @type {'tree' | 'flat' | null} */
   let mode = null
+  /** Whether the per-state count tray is enabled (the `workspaceStatusTray` switch). */
+  let trayEnabled = options.tray !== false
   let disposed = false
   let frame = null
   let timer = null
@@ -1306,7 +1341,7 @@ export function installWorkspaceTreeStatus (options = {}) {
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, mode)
+    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled })
     markWorkspaceCurrentRows(doc, currentPath)
   }
   const refresh = () => {
@@ -1399,6 +1434,11 @@ export function installWorkspaceTreeStatus (options = {}) {
       apply()
     },
     refresh,
+    setTrayEnabled (on) {
+      if (disposed) return
+      trayEnabled = on !== false
+      apply()
+    },
     dispose () {
       if (disposed) return
       disposed = true

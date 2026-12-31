@@ -44,9 +44,11 @@ const PACKAGE_ID = 'dsh-everforest'
 const SOURCES = [
   'palette.js',
   'color.js',
+  'features.js',
   'tokens.js',
   'color-mode.js',
   'css-utils.js',
+  'table-tools.js',
   'colwidth-store.js',
   'table-resize.js',
   'table-scrollbar.js',

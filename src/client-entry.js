@@ -44,16 +44,25 @@
  *    which the palette maps to its muted grey (1.88–3.54:1 on the canvas). The
  *    2026-11-10 user report asked for normal-text depth, so the rows take the
  *    scheme foreground `fg` (WCAG AA in all six variants).
- *  - the markdown **table treatment**: the frame / column hairlines live in the
- *    color-mode sheet (they are content styling built from the border ramp) and
- *    the draggable-column interaction lives in `src/table-resize.js`, which
- *    tags a table with explicit column widths only once the user drags a header
- *    edge (DSH's memoized markdown renderer exposes no table extension point,
- *    so the interaction is document-level DOM wiring, not a React component).
- *    The wide table's horizontal scrollbar grows from a 5px to a 10px pill on
- *    hover; the color-mode sheet reserves the track and the transition is
- *    driven from `src/table-scrollbar.js` (Chromium never animates scrollbar
- *    pseudo-elements with CSS).
+ *  - the markdown **table treatment** (`tableTools`, default on): the frame /
+ *    column hairlines / header band / zebra fills / scrollbar track live in
+ *    `src/table-tools.js` (split from color-mode on 2026-12-31), the
+ *    draggable-column interaction in `src/table-resize.js` (which tags a table
+ *    with explicit column widths only once the user drags a header edge; DSH's
+ *    memoized markdown renderer exposes no table extension point, so the
+ *    interaction is document-level DOM wiring, not a React component), and the
+ *    scrollbar hover growth in `src/table-scrollbar.js` (Chromium never
+ *    animates scrollbar pseudo-elements with CSS).
+ *  - the three **feature switches** of `src/features.js` (default on):
+ *    `workspaceStatusTray` (parameter of the always-on workspace controller:
+ *    off hides the whole count indicator, including the fallback dot and total,
+ *    while the folded-row fills / ink stay), `tableTools` (the table sheet +
+ *    resize + scrollbar controllers above; off restores DSH's native tables)
+ *    and `codeColoring` (the code tokens of `tokensFor()` are stripped and the
+ *    CodeMirror file-preview sheet `src/code-viewer.js` unmounts; off leaves
+ *    DSH's native code colours; inline code in conversation prose keeps the
+ *    theme chip and ink). `reconcileFeatures()` diffs the state against what is
+ *    mounted after every local / Host / cross-window change.
  *
  * The override disposer returned by `overrideTokens` is NOT tied to the plugin
  * fiber (the layer lives on the root ThemeRuntime), so the layer is created
@@ -69,8 +78,9 @@
  */
 
 import { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } from './palette.js'
-import { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } from './color-mode.js'
+import { CODE_COLORING_ATTR, COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } from './color-mode.js'
 import { createColumnWidthMemory } from './colwidth-store.js'
+import { tableToolsStyles } from './table-tools.js'
 import { installColumnResize, tableResizeStyles } from './table-resize.js'
 import { installTableScrollbarHover } from './table-scrollbar.js'
 import { selectionStyles } from './selection.js'
@@ -94,14 +104,17 @@ import { timelinePanelStyles } from './timeline-panel.js'
 import { codeViewerStyles } from './code-viewer.js'
 import { createSettingsNavIcon, NAV_ICON_SLOT } from './nav-icon.js'
 import { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } from './tokens.js'
-import { readState, readStoredState, STORAGE_KEY, writeState } from './state.js'
+import { FEATURE_KEYS, isFeatureKey } from './features.js'
+import { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } from './state.js'
 import {
   bootHintState,
   ENTRY_ID,
+  featureSetOps,
   hasUserLayer,
   shouldSeed,
   stateFromHost,
   statesEqual,
+  stateToFullSetOps,
   stateToSetOps,
   stateToUnsetOps,
 } from './durable.js'
@@ -135,14 +148,26 @@ export const inject = ['theme']
  * alone) is what keeps a fresh browser profile from flashing the default before
  * the asynchronous `configForms` snapshot arrives.
  *
- * @returns {{ light: string, dark: string }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 function initialState() {
   const cached = readState()
   try {
     if (typeof window !== 'undefined') {
-      const hint = bootHintState(window.__EVERFOREST_BOOT__)
-      if (hint !== null) return { light: hint.light, dark: hint.dark }
+      const raw = window.__EVERFOREST_BOOT__
+      const hint = bootHintState(raw)
+      if (hint !== null) {
+        // A hint published by an older Host bundle carries only the strength
+        // pair: keep the cached feature choices for the keys it does not carry
+        // instead of resetting them to the shipped defaults.
+        const next = { ...hint }
+        if (raw !== null && typeof raw === 'object') {
+          for (const key of FEATURE_KEYS) {
+            if (typeof raw[key] !== 'boolean') next[key] = cached[key]
+          }
+        }
+        return next
+      }
     }
   } catch {
     // A host without the boot row: the cache already holds everything.
@@ -177,7 +202,7 @@ export function apply(ctx) {
   function getSnapshot() {
     if (cachedSnapshot === null) {
       cachedSnapshot = {
-        state: { light: state.light, dark: state.dark },
+        state: { ...state },
         theme: ctx.theme.getTheme(),
       }
     }
@@ -212,10 +237,18 @@ export function apply(ctx) {
       if (typeof value === 'string') root.setAttribute(attribute, value)
       else if (typeof root.removeAttribute === 'function') root.removeAttribute(attribute)
     }
+    // The `codeColoring` switch is mirrored as a state marker; inline code in
+    // conversation prose always keeps the theme chip / ink, so no stylesheet
+    // rule is gated by this attribute (the token layer and CodeMirror sheet
+    // follow the switch directly).
+    if (state.codeColoring !== false) root.setAttribute(CODE_COLORING_ATTR, 'on')
+    else root.setAttribute(CODE_COLORING_ATTR, 'off')
   }
 
   /** The strength pair currently stacked onto ThemeRuntime (`null` before mount). */
   let layerPair = null
+  /** The `codeColoring` value the current layer was built with (`null` before mount). */
+  let layerCodeColoring = null
 
   /**
    * Compatibility aliases DSH already declares, resolved once on first apply.
@@ -273,9 +306,19 @@ export function apply(ctx) {
    * follow strengths and light/dark exactly.
    */
   function applyLayer() {
-    if (layerPair === null || layerPair.light !== state.light || layerPair.dark !== state.dark) {
+    const codeColoring = state.codeColoring !== false
+    if (
+      layerPair === null
+      || layerPair.light !== state.light
+      || layerPair.dark !== state.dark
+      || layerCodeColoring !== codeColoring
+    ) {
       layerPair = { light: state.light, dark: state.dark }
-      const tokens = tokensFor(layerPair)
+      layerCodeColoring = codeColoring
+      // The `codeColoring` switch strips the code-related tokens from the
+      // overlay, so DSH's native code colours come back. Strength writes keep
+      // the switch on the same cached overlay path.
+      const tokens = tokensFor(layerPair, { codeColoring })
       layerDispose = ctx.theme.overrideTokens(PACKAGE_ID, {
         ...tokens,
         ...compatAliasLayer(tokens)
@@ -316,6 +359,25 @@ export function apply(ctx) {
   ctx.effect(() => () => spotlight.dispose(), 'everforest: theme spotlight unload')
 
   /**
+   * Append one `<style>` tag to `<head>` and return its remover. No `ctx.effect`
+   * of its own: the feature mounts own their lifetime (the feature effect below
+   * disposes them on unload), while `mountStyleSheet()` wraps this for the
+   * always-on sheets.
+   * @param {string} owner - `data-plugin-css` identifier.
+   * @param {string} css - stylesheet text.
+   * @returns {() => void} disposer that removes the tag.
+   */
+  function installStyleSheet(owner, css) {
+    if (typeof document === 'undefined' || !document.head) return () => {}
+    const tag = document.createElement('style')
+    tag.dataset.plugin = PACKAGE_ID
+    tag.dataset.pluginCss = owner
+    tag.textContent = css
+    document.head.appendChild(tag)
+    return () => tag.remove()
+  }
+
+  /**
    * Mount one static `<style>` tag into `<head>` inside a `ctx.effect` so it is
    * removed cleanly on plugin unload.
    * @param {string} owner - `data-plugin-css` identifier.
@@ -323,15 +385,7 @@ export function apply(ctx) {
    * @param {string} label - effect label.
    */
   function mountStyleSheet(owner, css, label) {
-    ctx.effect(() => {
-      if (typeof document === 'undefined' || !document.head) return undefined
-      const tag = document.createElement('style')
-      tag.dataset.plugin = PACKAGE_ID
-      tag.dataset.pluginCss = owner
-      tag.textContent = css
-      document.head.appendChild(tag)
-      return () => tag.remove()
-    }, label)
+    ctx.effect(() => installStyleSheet(owner, css), label)
   }
 
   // 0a. Pseudo-element stylesheet that disables the UA cross-fade.
@@ -468,7 +522,6 @@ export function apply(ctx) {
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
     [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
-    [PACKAGE_ID + '/code-viewer', codeViewerStyles, 'everforest: code viewer syntax'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
@@ -498,6 +551,7 @@ export function apply(ctx) {
         document,
         window: typeof window === 'undefined' ? undefined : window,
         storage: workspaceTreeStorage,
+        tray: state.workspaceStatusTray !== false,
       })
     } catch (error) {
       workspaceTreeController = null
@@ -585,52 +639,104 @@ export function apply(ctx) {
     }
   }
 
-  // 1k. Table column resize: stylesheet + the DOM interaction. DSH renders a
-  // markdown table as a scroll wrapper around a bare table with no React
-  // extension point (MarkdownText is a memoized mdast switch), so a table gets
-  // explicit per-column widths and a drag handle on the header-cell right
-  // edges only through DOM-level events. The module owns its listeners and
-  // restores the renderer's automatic layout on unload; the stylesheet is
-  // installed first so a drag started in the same tick already has its rules.
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/table-resize'
-    tag.textContent = tableResizeStyles()
-    document.head.appendChild(tag)
-    let dispose = null
-    try {
-      dispose = installColumnResize({
-        document,
-        window: typeof window === 'undefined' ? undefined : window,
-        memory: createColumnWidthMemory(),
-      })
-    } catch (error) {
-      console.warn(`${LOG_PREFIX} table column resize could not be installed; tables keep the renderer's layout`, error)
+  // 1k. Feature switches (src/features.js). Only the three switches the
+  // Settings page exposes are managed here; every other sheet/controller stays
+  // always-on as before. Each switch owns a reversible mount: the table switch
+  // mounts the table stylesheet + column resize + scrollbar controller, the
+  // code-colouring switch mounts the CodeMirror syntax sheet (its token half and
+  // inline-code rule follow the same state), and workspaceStatusTray is a
+  // parameter of the always-on workspace controller. `reconcileFeatures()` diffs
+  // the current state against what is mounted, so toggling is live and a plugin
+  // unload disposes everything.
+  const featureMounts = {
+    codeColoring() {
+      return installStyleSheet(PACKAGE_ID + '/code-viewer', codeViewerStyles())
+    },
+    tableTools() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/table-tools', tableToolsStyles()),
+        installStyleSheet(PACKAGE_ID + '/table-resize', tableResizeStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const dispose = installColumnResize({
+          document: doc,
+          window: win,
+          memory: createColumnWidthMemory(),
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} table column resize could not be installed; tables keep the renderer's layout`, error)
+      }
+      try {
+        const dispose = installTableScrollbarHover({
+          document: doc,
+          window: win,
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} table scrollbar hover animation could not be installed; the thumb keeps its resting inset`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+            // Already torn down with the document.
+          }
+        }
+      }
+    },
+  }
+  const featureDisposers = {}
+  function reconcileFeatures() {
+    for (const key of FEATURE_KEYS) {
+      const enabled = state[key] !== false
+      if (key === 'workspaceStatusTray') {
+        if (workspaceTreeController !== null && typeof workspaceTreeController.setTrayEnabled === 'function') {
+          workspaceTreeController.setTrayEnabled(enabled)
+        }
+        continue
+      }
+      const mount = featureMounts[key]
+      if (typeof mount !== 'function') continue
+      if (enabled && featureDisposers[key] === undefined) {
+        try {
+          featureDisposers[key] = mount()
+        } catch (error) {
+          console.warn(`${LOG_PREFIX} feature ${key} could not be mounted`, error)
+        }
+      } else if (!enabled && featureDisposers[key] !== undefined) {
+        try {
+          featureDisposers[key]()
+        } catch {
+          // Already torn down with the document.
+        }
+        delete featureDisposers[key]
+      }
     }
-    return () => {
-      if (typeof dispose === 'function') dispose()
-      tag.remove()
-    }
-  }, 'everforest: table column resize')
+  }
 
-  // 1l. Table scrollbar hover animation.
-  ctx.effect(() => {
-    if (typeof document === 'undefined') return undefined
-    let dispose = null
-    try {
-      dispose = installTableScrollbarHover({
-        document,
-        window: typeof window === 'undefined' ? undefined : window,
-      })
-    } catch (error) {
-      console.warn(`${LOG_PREFIX} table scrollbar hover animation could not be installed; the thumb keeps its resting 5px inset`, error)
+  ctx.effect(() => () => {
+    for (const key of Object.keys(featureDisposers)) {
+      try {
+        featureDisposers[key]()
+      } catch {
+        // Already torn down with the document.
+      }
+      delete featureDisposers[key]
     }
-    return () => {
-      if (typeof dispose === 'function') dispose()
-    }
-  }, 'everforest: table scrollbar hover')
+  }, 'everforest: feature toggles')
+
+  // Reconcile once after the always-on layer and the workspace controller exist.
+  reconcileFeatures()
+
+  /** Apply every state-dependent layer after a local or Host-reported change. */
+  function applyStateEffects() {
+    applyLayer()
+    reconcileFeatures()
+  }
 
   // Keep the Settings page's "current" row in sync with DSH's Appearance and
   // font changes. `theme/change` also fires for font changes, so listeners must
@@ -656,10 +762,14 @@ export function apply(ctx) {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
     const onStorage = (event) => {
       if (event.key !== STORAGE_KEY && event.key !== null) return
+      // Another window may have adopted a Host snapshot that predates this
+      // window's in-flight write; keep the local optimistic choice until it
+      // settles, then reconcile through the Host snapshot.
+      if (writesInFlight > 0) return
       const next = readState()
-      if (next.light === state.light && next.dark === state.dark) return
+      if (statesEqual(next, state)) return
       state = next
-      applyLayer()
+      applyStateEffects()
       notify()
     }
     window.addEventListener('storage', onStorage)
@@ -680,12 +790,14 @@ export function apply(ctx) {
   let seedCompleted = false
   let refusedWarned = false
   /**
-   * A user choice made before the settings form was ready (`'set'` / `'unset'`).
-   * The form's initial snapshot is asynchronous; without this queue a click in
-   * that window would be silently dropped (or overwritten by the first adopt),
-   * which is the one moment a user can reach the page faster than the Host.
+   * User actions taken before the settings form was ready, in order. The form's
+   * initial snapshot is asynchronous; without this queue a click in that window
+   * would be silently dropped (or overwritten by the first adopt), which is the
+   * one moment a user can reach the page faster than the Host. Each entry is
+   * `{ kind: 'strength' }`, `{ kind: 'unset' }` or `{ kind: 'feature', key,
+   * value }`; a reset supersedes every earlier queued action.
    */
-  let queuedWrite = null
+  let queuedActions = null
   /**
    * Host mutations this Client has sent but whose answer has not settled.
    *
@@ -698,6 +810,15 @@ export function apply(ctx) {
    * ordering is guaranteed once both are queued.
    */
   let writesInFlight = 0
+  /**
+   * A Host snapshot arrived while a local write was in flight. Every snapshot
+   * published mid-sequence only describes the writes the Host has answered so
+   * far; later user actions are still queued behind it. Adopting such an
+   * intermediate value flips the just-toggled fields back until the next
+   * answer arrives (~1s, the Host round trip), which reads as the switch
+   * toggling itself. Defer adoption until the queue is empty instead.
+   */
+  let syncPending = false
 
   /** Mark one Host mutation as started; returns an idempotent settle callback. */
   function beginWrite() {
@@ -708,6 +829,13 @@ export function apply(ctx) {
       settled = true
       writesInFlight = Math.max(0, writesInFlight - 1)
     }
+  }
+
+  /** Adopt the latest Host snapshot once the last in-flight user write settled. */
+  function adoptAfterWrites() {
+    if (writesInFlight > 0 || !syncPending) return
+    syncPending = false
+    syncFromHost()
   }
 
   /** The form's current snapshot, or null while unbound/throwing. */
@@ -738,9 +866,9 @@ export function apply(ctx) {
       writeState(state)
       return
     }
-    state = { light: hostState.light, dark: hostState.dark }
+    state = { ...hostState }
     writeState(state)
-    applyLayer()
+    applyStateEffects()
     notify()
   }
 
@@ -761,7 +889,10 @@ export function apply(ctx) {
       Promise.resolve(form.mutate(ops))
         .then((accepted) => {
           settle()
-          if (accepted) return
+          if (accepted) {
+            adoptAfterWrites()
+            return
+          }
           warnRefusedOnce()
           syncFromHost()
         })
@@ -779,10 +910,11 @@ export function apply(ctx) {
   function seedHost(snapshot) {
     const settle = beginWrite()
     try {
-      Promise.resolve(form.mutate(stateToSetOps(state), snapshot.revision))
+      Promise.resolve(form.mutate(stateToFullSetOps(state), snapshot.revision))
         .then((accepted) => {
           settle()
           if (!accepted) syncFromHost()
+          else adoptAfterWrites()
         })
         .catch((error) => {
           settle()
@@ -798,18 +930,35 @@ export function apply(ctx) {
   function persistChoice() {
     const snapshot = hostSnapshot()
     if (form === null || snapshot === null || snapshot.status !== 'ready') {
-      queuedWrite = 'set'
+      queueAction({ kind: 'strength' })
       return
     }
     if (snapshot.writable === false) return
     writeToHost(stateToSetOps(state), 'the palette choice was not saved to the Host; it applies to this session')
   }
 
+  /**
+   * Persist one feature toggle as a single-field mutation, queueing it while the
+   * form is still loading. Only the touched field is written, so a strength
+   * change never pins the other switches in the profile patch.
+   */
+  function persistFeature(key, value) {
+    const snapshot = hostSnapshot()
+    if (form === null || snapshot === null || snapshot.status !== 'ready') {
+      queueAction({ kind: 'feature', key, value })
+      return
+    }
+    if (snapshot.writable === false) return
+    const ops = featureSetOps(key, value)
+    if (ops.length === 0) return
+    writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
+  }
+
   /** Clear the Host override after "restore defaults" so the row disappears. */
   function persistReset() {
     const snapshot = hostSnapshot()
     if (form === null || snapshot === null || snapshot.status !== 'ready') {
-      queuedWrite = 'unset'
+      queueAction({ kind: 'unset' })
       return
     }
     if (snapshot.writable === false) return
@@ -821,19 +970,45 @@ export function apply(ctx) {
     writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
   }
 
-  /** Apply a choice queued while the form was still loading. */
-  function flushQueuedWrite(snapshot) {
-    const kind = queuedWrite
-    queuedWrite = null
-    seedCompleted = true
-    if (snapshot.writable === false) return
-    if (kind === 'unset') {
-      if (hasUserLayer(snapshot.user) || writesInFlight > 0) {
-        writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
-      }
+  /**
+   * Record one user action while the form is loading. A reset supersedes the
+   * actions queued before it; a strength write covers both strengths, and each
+   * feature toggle covers its own field, so only the latest of each is kept.
+   */
+  function queueAction(action) {
+    if (queuedActions === null) queuedActions = []
+    if (action.kind === 'unset') {
+      queuedActions = [action]
       return
     }
-    writeToHost(stateToSetOps(state), 'the palette choice was not saved to the Host; it applies to this session')
+    if (action.kind === 'strength') {
+      queuedActions = queuedActions.filter((entry) => entry.kind !== 'strength')
+    } else if (action.kind === 'feature') {
+      queuedActions = queuedActions.filter((entry) => !(entry.kind === 'feature' && entry.key === action.key))
+    }
+    queuedActions.push(action)
+  }
+
+  /** Apply every action queued while the form was still loading, in order. */
+  function flushQueuedWrite(snapshot) {
+    const actions = queuedActions
+    queuedActions = null
+    seedCompleted = true
+    if (actions === null || snapshot.writable === false) return
+    for (const action of actions) {
+      if (action.kind === 'unset') {
+        if (hasUserLayer(snapshot.user) || writesInFlight > 0 || actions.length > 1) {
+          writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
+        }
+        continue
+      }
+      if (action.kind === 'feature') {
+        const ops = featureSetOps(action.key, action.value)
+        if (ops.length > 0) writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
+        continue
+      }
+      writeToHost(stateToSetOps(state), 'the palette choice was not saved to the Host; it applies to this session')
+    }
   }
 
   /**
@@ -852,8 +1027,14 @@ export function apply(ctx) {
   function syncFromHost() {
     const snapshot = hostSnapshot()
     if (snapshot === null || snapshot.status !== 'ready') return
-    if (queuedWrite !== null) {
+    if (queuedActions !== null) {
       flushQueuedWrite(snapshot)
+      return
+    }
+    if (writesInFlight > 0) {
+      // A snapshot describing only the writes the Host answered so far. Do
+      // not adopt a half-applied document over the user's latest choices.
+      syncPending = true
       return
     }
     if (hasUserLayer(snapshot.user)) {
@@ -902,8 +1083,8 @@ export function apply(ctx) {
   function select(scheme, strength) {
     if (scheme !== 'light' && scheme !== 'dark') return
     if (!STRENGTHS.includes(strength)) return
-    const next = { light: state.light, dark: state.dark, [scheme]: strength }
-    const changed = next.light !== state.light || next.dark !== state.dark
+    const next = { ...state, [scheme]: strength }
+    const changed = !statesEqual(next, state)
     const schemeChanging = ctx.theme.getTheme().active.colorScheme !== scheme
     state = next
     writeState(state)
@@ -916,13 +1097,13 @@ export function apply(ctx) {
       // point; the old snapshot stays underneath (clipping the old frame
       // instead flashes the light page at teardown, see theme-spotlight.js).
       spotlight.run(() => {
-        if (changed) applyLayer()
+        if (changed) applyStateEffects()
         ctx.theme.setTheme(scheme)
       })
     } else if (changed) {
       // Same-scheme strength change (soft / medium / hard): swap the tokens
       // instantly — the colour fade was removed on request (2026-10-24).
-      applyLayer()
+      applyStateEffects()
     }
     notify()
     persistChoice()
@@ -933,13 +1114,30 @@ export function apply(ctx) {
   }
 
   function reset() {
-    const next = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
-    const changed = next.light !== state.light || next.dark !== state.dark
+    const next = createDefaultState()
+    const changed = !statesEqual(next, state)
     state = next
     writeState(state)
-    if (changed) applyLayer()
+    if (changed) applyStateEffects()
     notify()
     persistReset()
+  }
+
+  /**
+   * Flip one feature switch (`src/features.js`): update the local state and the
+   * first-paint cache synchronously, reconcile the mounted layers, notify the
+   * Settings page and send the single-field mutation to the Host document.
+   * @param {string} key - a key from `FEATURE_KEYS`.
+   * @param {boolean} enabled
+   */
+  function setFeature(key, enabled) {
+    if (!isFeatureKey(key) || typeof enabled !== 'boolean') return
+    if (state[key] === enabled) return
+    state = { ...state, [key]: enabled }
+    writeState(state)
+    applyStateEffects()
+    notify()
+    persistFeature(key, enabled)
   }
 
   /**
@@ -969,6 +1167,7 @@ export function apply(ctx) {
     subscribe,
     select,
     reset,
+    setFeature,
     setPreference,
   }
 

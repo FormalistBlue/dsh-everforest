@@ -20,6 +20,7 @@ import {
   WORKSPACE_FLAT_ATTR,
   WORKSPACE_FLAT_SCOPE,
   WORKSPACE_METRICS_ATTR,
+  WORKSPACE_NO_TRAY_ATTR,
   WORKSPACE_STATUS_ATTR,
   WORKSPACE_STATUS_SPIN,
   WORKSPACE_TREE_ATTR,
@@ -384,10 +385,15 @@ test('workspaceTreeStyles scopes tree paint and flat-Workspace trays and stays s
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::before`))
   assert.ok(css.includes(`${collapsed}[${WORKSPACE_BREAKDOWN_ATTR}]::after`))
   assert.ok(css.includes(`content: none;`), 'the fallback dot and total are switched off while the island exists')
+  // With the switch off, the row's fallback dot / total are hidden in both groupings too.
+  assert.ok(css.includes(`${collapsed}[${WORKSPACE_NO_TRAY_ATTR}]::before`))
+  assert.ok(css.includes(`${collapsed}[${WORKSPACE_NO_TRAY_ATTR}]::after`))
   const treeTray = `${collapsed} [${WORKSPACE_METRICS_ATTR}]`
   const flatRowBase = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[${WORKSPACE_STATUS_ATTR}]`
   const flatRow = `${WORKSPACE_FLAT_SCOPE} ${WORKSPACE_TREE_ROW}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}]`
   const flatTray = `${flatRow} [${WORKSPACE_METRICS_ATTR}]`
+  assert.ok(css.includes(`${flatRow}[${WORKSPACE_NO_TRAY_ATTR}]::before`))
+  assert.ok(css.includes(`${flatRow}[${WORKSPACE_NO_TRAY_ATTR}]::after`))
   const tray = [treeTray, flatTray].join(',\n')
   const trayWith = (tail) => [treeTray, flatTray].map((selector) => `${selector}${tail}`).join(',\n')
   assert.ok(
@@ -832,3 +838,88 @@ test('installWorkspaceTreeStatus marks the current path in tree / flat mode and 
 function intervalMs (entry) {
   return entry.ms
 }
+
+test('markWorkspaceStatusRows with tray off keeps fills but hides the whole indicator', () => {
+  const root = fakeWorkspaceRow('root')
+  const doc = fakeDocument([root], 'zh-CN')
+  const aggregates = aggregateWorkspaceStatuses(fixture())
+  markWorkspaceStatusRows(doc, aggregates, 'tree', { tray: false })
+  assert.equal(root.children.length, 0, 'no tray cluster is injected')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), '', 'the no-tray marker hides the fallback dot + total')
+  assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'warning', 'the row fill marker stays')
+  assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '6', 'the count attribute stays for CSS / scraping')
+
+  markWorkspaceStatusRows(doc, aggregates, 'tree', { tray: true })
+  assert.equal(root.children.length, 1, 'turning the tray back on injects the cluster')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), null, 'the no-tray marker is removed with the tray back on')
+  assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
+  assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '6')
+
+  markWorkspaceStatusRows(doc, aggregates, 'tree', { tray: false })
+  assert.equal(root.children.length, 0, 'turning the tray off removes the cluster')
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), '')
+  assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
+  assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '6')
+})
+
+test('installWorkspaceTreeStatus starts with the tray switch and toggles it at runtime', () => {
+  const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
+  const htmlAttributes = new Map()
+  const row = fakeWorkspaceRow('root')
+  const doc = {
+    documentElement: {
+      lang: 'zh-CN',
+      getAttribute: (name) => htmlAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
+      removeAttribute: (name) => { htmlAttributes.delete(name) },
+    },
+    querySelectorAll: () => [row],
+    createElement: (tag) => fakeElement(tag),
+  }
+  const windowStub = {
+    setInterval: () => 1,
+    clearInterval: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const controller = installWorkspaceTreeStatus({ document: doc, window: windowStub, storage, tray: false })
+  controller.update(fixture())
+  assert.equal(row.children.length, 0, 'tray: false starts with no cluster')
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning')
+  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '6')
+  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), '', 'tray: false hides the fallback dot + total')
+
+  controller.setTrayEnabled(true)
+  assert.equal(row.children.length, 1, 'setTrayEnabled(true) injects the cluster')
+  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), 'warning:1 ongoing:3 done:2')
+  assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), null)
+
+  controller.setTrayEnabled(false)
+  assert.equal(row.children.length, 0, 'setTrayEnabled(false) removes the cluster')
+  assert.equal(row.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), '')
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), 'warning', 'the row marker stays while the tray is off')
+  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), '6')
+
+  controller.dispose()
+  assert.equal(row.getAttribute(WORKSPACE_STATUS_ATTR), null)
+  assert.equal(row.getAttribute(WORKSPACE_COUNT_ATTR), null)
+  assert.equal(row.getAttribute(WORKSPACE_NO_TRAY_ATTR), null)
+  assert.equal(row.children.length, 0)
+})
+
+test('markWorkspaceStatusRows tray off still marks flat Workspace rows', () => {
+  const root = fakeWorkspaceRow('root')
+  const doc = fakeDocument([root], 'zh-CN')
+  markWorkspaceStatusRows(doc, aggregateWorkspaceStatuses(fixture(), { nested: false }), 'flat', { tray: false })
+  assert.equal(root.children.length, 0)
+  assert.equal(root.getAttribute(WORKSPACE_BREAKDOWN_ATTR), null)
+  assert.equal(root.getAttribute(WORKSPACE_NO_TRAY_ATTR), '')
+  assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'done')
+  assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '1')
+})

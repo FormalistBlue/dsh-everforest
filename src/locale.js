@@ -44,6 +44,12 @@ export const EN = {
 
   'reset': 'Restore defaults',
 
+  'features.title': 'Features',
+  'features.label': 'Feature switches',
+  'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.tableTools': 'Table enhancements',
+  'feature.codeColoring': 'Code coloring',
+
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
 }
@@ -71,6 +77,12 @@ export const ZH = {
   'current.system': '跟随系统',
 
   'reset': '恢复默认',
+
+  'features.title': '功能',
+  'features.label': '功能开关',
+  'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.tableTools': '表格样式优化',
+  'feature.codeColoring': '代码着色',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',

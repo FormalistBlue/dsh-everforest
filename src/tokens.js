@@ -1059,6 +1059,50 @@ const SHIKI_TOKENS = {
 }
 
 /**
+ * Code-colouring tokens owned by the `codeColoring` feature (src/features.js).
+ *
+ * Off means every code-related colour falls back to DSH's own values: the 11
+ * Shiki tokens, the Markdown code-block surfaces and code tab segments, the
+ * code diff tints, the file-diff stripes / gutters / markers, and the JSON-tree
+ * syntax roles. The inline-code chip (`--dsw-alias-markdown-inline-code`) and
+ * the inline-code text rule are deliberately NOT part of this switch: inline
+ * code is prose inside the conversation and keeps the theme styling when the
+ * switch is off (2026-12-31 user request). `--dsw-alias-turn-trigger-bg` also
+ * reads `codeSurface()`, but it is a chrome trigger surface, not code, so it
+ * stays with the theme.
+ *
+ * Kept as an explicit list (not derived from the token name) because the
+ * feature boundary is a product decision: a test pins that every name here is
+ * emitted by `tokensFor()` and that the filter removes exactly this set.
+ * @type {readonly string[]}
+ */
+export const CODE_COLORING_TOKENS = Object.freeze([
+  '--dsw-alias-code-diff-added',
+  '--dsw-alias-code-diff-deleted',
+  '--dsw-alias-file-diff-added-bg',
+  '--dsw-alias-file-diff-added-gutter',
+  '--dsw-alias-file-diff-added-marker',
+  '--dsw-alias-file-diff-deleted-bg',
+  '--dsw-alias-file-diff-deleted-gutter',
+  '--dsw-alias-file-diff-deleted-marker',
+  '--dsw-alias-json-tree-hover',
+  '--dsw-alias-json-tree-icon',
+  '--dsw-alias-json-tree-keyword',
+  '--dsw-alias-json-tree-number',
+  '--dsw-alias-json-tree-property',
+  '--dsw-alias-json-tree-punctuation',
+  '--dsw-alias-json-tree-string',
+  '--dsw-alias-markdown-code-block',
+  '--dsw-alias-markdown-code-block-banner',
+  '--dsw-alias-markdown-code-segment-selected',
+  '--dsw-alias-markdown-code-segment-unselected',
+  ...Object.keys(SHIKI_TOKENS),
+].sort())
+
+/** Fast membership check for the code-colouring filter. */
+const CODE_COLORING_SET = new Set(CODE_COLORING_TOKENS)
+
+/**
  * Six auxiliary tokens that are not part of the 248-token colour contract but are
  * explicitly required by docs/design.md §4 (menu material, think gradients,
  * onboarding gradient stops). They are emitted with the same overlay.
@@ -1315,7 +1359,8 @@ function normalizeState (state) {
 }
 
 /**
- * Memoised token overlays, keyed by the normalised strength pair. Several
+ * Memoised token overlays, keyed by the normalised strength pair and the
+ * code-colouring switch. Several
  * startup stylesheets resolve the same six palette variants, so without this
  * the 241-entry overlay would be rebuilt for each of them.
  * @type {Map<string, Record<string, { light: string, dark: string }>>}
@@ -1328,16 +1373,21 @@ const overlayCache = new Map()
  * The returned record is memoised: callers must treat it as read-only (spread
  * it to derive a new map) rather than mutating it in place.
  * @param {{ light: 'hard' | 'medium' | 'soft', dark: 'hard' | 'medium' | 'soft' }} [state]
+ * @param {{ codeColoring?: boolean }} [options] - `codeColoring: false` omits
+ *   the `CODE_COLORING_TOKENS` subset (the `codeColoring` feature, default on),
+ *   which is what leaves DSH's native code colours in place.
  * @returns {Record<string, { light: string, dark: string }>}
  */
-export function tokensFor (state = DEFAULT_STATE) {
+export function tokensFor (state = DEFAULT_STATE, options = {}) {
   const normalized = normalizeState(state)
-  const key = `${normalized.light}|${normalized.dark}`
+  const codeColoring = options === null || typeof options !== 'object' || options.codeColoring !== false
+  const key = `${normalized.light}|${normalized.dark}|${codeColoring ? '1' : '0'}`
   const cached = overlayCache.get(key)
   if (cached !== undefined) return cached
   const resolved = resolvePalette(normalized)
   const overlay = {}
   for (const [name, expression] of TOKEN_ENTRIES) {
+    if (!codeColoring && CODE_COLORING_SET.has(name)) continue
     overlay[name] = {
       light: expression(resolved[SCHEMES[0]]),
       dark: expression(resolved[SCHEMES[1]])

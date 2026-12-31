@@ -38,7 +38,7 @@
 // Column resizing is mouse/pen only: a touch drag on a header would fight the
 // horizontal scroll of a wide table.
 
-import { MARKDOWN_SCOPE } from './color-mode.js'
+import { TABLE_SCOPE } from './table-tools.js'
 import { headerSignature, tableWidthKey } from './colwidth-store.js'
 
 /** Marks a table whose columns are locked to explicit pixel widths. */
@@ -214,8 +214,8 @@ export function memoryWidths (saved, context) {
   return rounded
 }
 
-/** Table selector for the locked state, scoped like the color-mode sheet. */
-const TABLE_SCOPE = `${MARKDOWN_SCOPE} table[${RESIZABLE_ATTR}]`
+/** Table selector for the locked state, scoped like the table-tools sheet. */
+const TABLE_LOCK_SCOPE = `${TABLE_SCOPE} table[${RESIZABLE_ATTR}]`
 
 /**
  * The interaction stylesheet. Column width rules are generated for every
@@ -225,23 +225,23 @@ const TABLE_SCOPE = `${MARKDOWN_SCOPE} table[${RESIZABLE_ATTR}]`
  */
 export function tableResizeStyles () {
   const rules = [
-    `${MARKDOWN_SCOPE} thead th {\n  position: relative;\n}`,
-    `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}] {\n  cursor: col-resize;\n}`,
-    `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}]::after {\n  content: "";\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  right: -1px;\n  width: 2px;\n  border-radius: 1px;\n  background-color: var(--everforest-color-table-handle, var(--dsw-alias-brand-primary));\n  pointer-events: none;\n}`,
+    `${TABLE_SCOPE} thead th {\n  position: relative;\n}`,
+    `${TABLE_SCOPE} thead th[${EDGE_ATTR}] {\n  cursor: col-resize;\n}`,
+    `${TABLE_SCOPE} thead th[${EDGE_ATTR}]::after {\n  content: "";\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  right: -1px;\n  width: 2px;\n  border-radius: 1px;\n  background-color: var(--everforest-table-handle, var(--dsw-alias-brand-primary));\n  pointer-events: none;\n}`,
     // The wide table's last column has its handle on the table's own right
     // border, which sits right against the clipping scroll wrapper: keep the
     // guide inside the cell so it does not lose its outer half.
-    `${MARKDOWN_SCOPE} .md-table-wide thead th:last-child[${EDGE_ATTR}]::after {\n  right: 0;\n}`,
-    `${TABLE_SCOPE} {\n  table-layout: fixed;\n}`,
-    `${TABLE_SCOPE} > thead > tr > th,\n${TABLE_SCOPE} > tbody > tr > td {\n  box-sizing: border-box;\n  min-width: 0;\n  max-width: none;\n}`,
+    `${TABLE_SCOPE} .md-table-wide thead th:last-child[${EDGE_ATTR}]::after {\n  right: 0;\n}`,
+    `${TABLE_LOCK_SCOPE} {\n  table-layout: fixed;\n}`,
+    `${TABLE_LOCK_SCOPE} > thead > tr > th,\n${TABLE_LOCK_SCOPE} > tbody > tr > td {\n  box-sizing: border-box;\n  min-width: 0;\n  max-width: none;\n}`,
     // The drag state is carried by the table's scroll wrapper, not by <html>: a
     // `html[data-…] *` rule would invalidate the style of every element in the
     // window on each drag start / end (measured ~260 ms per toggle in the real
     // app), while this rule only invalidates one table's subtree (~12 ms).
-    `${MARKDOWN_SCOPE} [class*="tableScroll"][${DRAG_ATTR}],\n${MARKDOWN_SCOPE} [class*="tableScroll"][${DRAG_ATTR}] * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}`
+    `${TABLE_SCOPE} [class*="tableScroll"][${DRAG_ATTR}],\n${TABLE_SCOPE} [class*="tableScroll"][${DRAG_ATTR}] * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}`
   ]
   for (let column = 1; column <= MAX_COLUMNS; column += 1) {
-    rules.push(`${TABLE_SCOPE} > thead > tr > th:nth-child(${column}) {\n  width: var(${COLUMN_VARIABLE}${column});\n}`)
+    rules.push(`${TABLE_LOCK_SCOPE} > thead > tr > th:nth-child(${column}) {\n  width: var(${COLUMN_VARIABLE}${column});\n}`)
   }
   return `${rules.join('\n\n')}\n`
 }
@@ -258,7 +258,7 @@ function headerCells (table) {
 
 /**
  * Whether a table is a chat markdown table in the standard (non-compact)
- * variant, i.e. whether the color-mode sheet and this module apply at all.
+ * variant, i.e. whether the table-tools sheet and this module apply at all.
  * @param {HTMLTableElement} table
  * @returns {boolean}
  */

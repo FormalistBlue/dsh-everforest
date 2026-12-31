@@ -57,12 +57,13 @@
  *    `prefers-color-scheme` alone — a fixed Light appearance on a Dark OS must
  *    paint Light on the first frame too;
  *  - no `</script` sequence and no user-controlled values inside the string:
- *    the Host values are re-validated against the strength enum and embedded
- *    through an escape helper.
+ *    the Host values are re-validated against the strength enum / feature
+ *    booleans and embedded through an escape helper.
  */
-import { DEFAULT_STATE, STRENGTHS } from './src/palette.js'
+import { STRENGTHS } from './src/palette.js'
 import { ENTRY_ID, SCHEMES, Config, hostState } from './src/host-config.js'
-import { STORAGE_KEY, STATE_VERSION } from './src/state.js'
+import { FEATURE_KEYS } from './src/features.js'
+import { STORAGE_KEY, STATE_VERSION, normalizeStateFields } from './src/state.js'
 import { tokensFor } from './src/tokens.js'
 
 /** Re-exported so the Loader and the settings service see the schema. */
@@ -182,19 +183,14 @@ function embed (value) {
 }
 
 /**
- * Normalize a candidate first-paint pair: every field is validated on its own
- * against the supported set and falls back to the shipped default.
- * @param {{ light?: unknown, dark?: unknown }} [candidate]
- * @returns {{ light: string, dark: string }}
+ * Normalize a candidate first-paint state: every strength is validated against
+ * the supported set, every feature toggle must be a real boolean, and anything
+ * else falls back to the shipped default.
+ * @param {unknown} [candidate]
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 function normalizePair (candidate) {
-  const pair = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
-  if (candidate === null || typeof candidate !== 'object') return pair
-  for (const scheme of SCHEMES) {
-    const value = candidate[scheme]
-    if (typeof value === 'string' && STRENGTHS.includes(value)) pair[scheme] = value
-  }
-  return pair
+  return normalizeStateFields(candidate)
 }
 
 /** Cached JSON-escaped static tables shared across every `createBootScript()` call. */
@@ -211,7 +207,10 @@ function embeddedBootConstants () {
       storageKey: embed(STORAGE_KEY),
       strengths: embed(STRENGTHS),
       values: embed(bootValues()),
-      tokens: embed(BOOT_TOKENS)
+      tokens: embed(BOOT_TOKENS),
+      features: embed(FEATURE_KEYS),
+      codeFlag: embed('codeColoring'),
+      codeBlockToken: embed('--dsw-alias-markdown-code-block')
     }
   }
   return cachedEmbeddedBoot
@@ -228,8 +227,8 @@ function embeddedBootConstants () {
  * in try/catch because storage may be blocked and a failed boot paint must
  * never break the boot.
  *
- * @param {{ light: string, dark: string }} [hostPair] - Host-backed pair to use
- *   when the browser cache is missing or invalid.
+ * @param {{ light?: string, dark?: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} [hostPair]
+ *   Host-backed state to use when the browser cache is missing or invalid.
  * @returns {string}
  */
 export function createBootScript (hostPair) {
@@ -238,6 +237,7 @@ export function createBootScript (hostPair) {
   return `(function () {
   try {
     var state = ${embed(fallback)}
+    var features = ${embedded.features}
     try {
       var raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(${embedded.storageKey})
       if (typeof raw === 'string') {
@@ -246,11 +246,19 @@ export function createBootScript (hostPair) {
           var valid = ${embedded.strengths}
           if (valid.indexOf(parsed.light) !== -1) state.light = parsed.light
           if (valid.indexOf(parsed.dark) !== -1) state.dark = parsed.dark
+          for (var feature = 0; feature < features.length; feature += 1) {
+            var key = features[feature]
+            if (typeof parsed[key] === 'boolean') state[key] = parsed[key]
+          }
         }
       }
     } catch (error) {}
     try {
-      window.${BOOT_HINT_GLOBAL} = { version: ${STATE_VERSION}, light: state.light, dark: state.dark }
+      var hint = { version: ${STATE_VERSION}, light: state.light, dark: state.dark }
+      for (var hintIndex = 0; hintIndex < features.length; hintIndex += 1) {
+        hint[features[hintIndex]] = state[features[hintIndex]]
+      }
+      window.${BOOT_HINT_GLOBAL} = hint
     } catch (error) {}
     if (typeof document === 'undefined' || document.body === null) return
     var body = document.body
@@ -266,7 +274,11 @@ export function createBootScript (hostPair) {
     var values = ${embedded.values}[scheme + '-' + state[scheme]]
     if (values === undefined) return
     var names = ${embedded.tokens}
-    for (var index = 0; index < names.length; index += 1) body.style.setProperty(names[index], values[index])
+    var skipCode = state[${embedded.codeFlag}] === false
+    for (var index = 0; index < names.length; index += 1) {
+      if (skipCode && names[index] === ${embedded.codeBlockToken}) continue
+      body.style.setProperty(names[index], values[index])
+    }
   } catch (error) {}
 })()`
 }

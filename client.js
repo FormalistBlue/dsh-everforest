@@ -326,8 +326,51 @@ function labLightness (color) {
   return { isHex, hexToRgb, rgbToHex, alpha, mix, interpolateRamp, relativeLuminance, contrastRatio, labLightness }
 })()
 
+// ---------------------------------------------------------------- src/features.js
+const __mod_2_features_js = (() => {
+const FEATURE_DEFAULTS = Object.freeze({
+  workspaceStatusTray: true,
+  tableTools: true,
+  codeColoring: true,
+})
+
+const FEATURE_KEYS = Object.freeze(Object.keys(FEATURE_DEFAULTS))
+
+function isFeatureKey(key) {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(FEATURE_DEFAULTS, key)
+}
+
+function normalizeFeatures(raw) {
+  const source = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  const features = {}
+  for (const key of FEATURE_KEYS) {
+    features[key] = typeof source[key] === 'boolean' ? source[key] : FEATURE_DEFAULTS[key]
+  }
+  return features
+}
+
+function featuresEqual(a, b) {
+  const left = normalizeFeatures(a)
+  const right = normalizeFeatures(b)
+  for (const key of FEATURE_KEYS) {
+    if (left[key] !== right[key]) return false
+  }
+  return true
+}
+
+function isDefaultFeatures(raw) {
+  const features = normalizeFeatures(raw)
+  for (const key of FEATURE_KEYS) {
+    if (features[key] !== FEATURE_DEFAULTS[key]) return false
+  }
+  return true
+}
+
+  return { FEATURE_DEFAULTS, FEATURE_KEYS, isFeatureKey, normalizeFeatures, featuresEqual, isDefaultFeatures }
+})()
+
 // ---------------------------------------------------------------- src/tokens.js
-const __mod_2_tokens_js = (() => {
+const __mod_3_tokens_js = (() => {
   const { DEFAULT_STATE, STRENGTHS, resolvePalette } = __mod_0_palette_js
   const { alpha, contrastRatio, interpolateRamp, mix } = __mod_1_color_js
 
@@ -827,6 +870,31 @@ const SHIKI_TOKENS = {
   '--shiki-token-string-expression': (p) => p.fg.yellow
 }
 
+const CODE_COLORING_TOKENS = Object.freeze([
+  '--dsw-alias-code-diff-added',
+  '--dsw-alias-code-diff-deleted',
+  '--dsw-alias-file-diff-added-bg',
+  '--dsw-alias-file-diff-added-gutter',
+  '--dsw-alias-file-diff-added-marker',
+  '--dsw-alias-file-diff-deleted-bg',
+  '--dsw-alias-file-diff-deleted-gutter',
+  '--dsw-alias-file-diff-deleted-marker',
+  '--dsw-alias-json-tree-hover',
+  '--dsw-alias-json-tree-icon',
+  '--dsw-alias-json-tree-keyword',
+  '--dsw-alias-json-tree-number',
+  '--dsw-alias-json-tree-property',
+  '--dsw-alias-json-tree-punctuation',
+  '--dsw-alias-json-tree-string',
+  '--dsw-alias-markdown-code-block',
+  '--dsw-alias-markdown-code-block-banner',
+  '--dsw-alias-markdown-code-segment-selected',
+  '--dsw-alias-markdown-code-segment-unselected',
+  ...Object.keys(SHIKI_TOKENS),
+].sort())
+
+const CODE_COLORING_SET = new Set(CODE_COLORING_TOKENS)
+
 const AUXILIARY_TOKENS = {
   '--dsw-menu-surface-fill': (p) => menuFill(p),
   '--dsw-linear-gradient-think': (p) =>
@@ -980,14 +1048,16 @@ function normalizeState (state) {
 
 const overlayCache = new Map()
 
-function tokensFor (state = DEFAULT_STATE) {
+function tokensFor (state = DEFAULT_STATE, options = {}) {
   const normalized = normalizeState(state)
-  const key = `${normalized.light}|${normalized.dark}`
+  const codeColoring = options === null || typeof options !== 'object' || options.codeColoring !== false
+  const key = `${normalized.light}|${normalized.dark}|${codeColoring ? '1' : '0'}`
   const cached = overlayCache.get(key)
   if (cached !== undefined) return cached
   const resolved = resolvePalette(normalized)
   const overlay = {}
   for (const [name, expression] of TOKEN_ENTRIES) {
+    if (!codeColoring && CODE_COLORING_SET.has(name)) continue
     overlay[name] = {
       light: expression(resolved[SCHEMES[0]]),
       dark: expression(resolved[SCHEMES[1]])
@@ -1028,14 +1098,14 @@ const SELF_CHECK_TOKENS = Object.freeze([
   '--dsw-elevation-stroke-color'
 ])
 
-  return { AUXILIARY_TOKEN_NAMES, INHERITED_TOKEN_NAMES, COMPAT_ALIAS_NAMES, compatAliasesFor, tokensFor, TOKEN_COVERAGE, SELF_CHECK_TOKENS }
+  return { CODE_COLORING_TOKENS, AUXILIARY_TOKEN_NAMES, INHERITED_TOKEN_NAMES, COMPAT_ALIAS_NAMES, compatAliasesFor, tokensFor, TOKEN_COVERAGE, SELF_CHECK_TOKENS }
 })()
 
 // ---------------------------------------------------------------- src/color-mode.js
-const __mod_3_color_mode_js = (() => {
+const __mod_4_color_mode_js = (() => {
   const { DEFAULT_STATE, SCHEMES, STRENGTHS, VARIANT_NAMES, resolvePalette } = __mod_0_palette_js
   const { contrastRatio, labLightness, mix } = __mod_1_color_js
-  const { tokensFor } = __mod_2_tokens_js
+  const { tokensFor } = __mod_3_tokens_js
 
 const COLOR_MODE_ATTRS = Object.freeze({
   mode: 'data-everforest-color-mode',
@@ -1301,7 +1371,7 @@ const MARKDOWN_CONTAINER = '[class*="markdown"]:not([data-markdown-variant="comp
 
 const MARKDOWN_SCOPE = `${COLOR_MODE_ON} ${MARKDOWN_CONTAINER}`
 
-const TABLE_FRAME = `${MARKDOWN_SCOPE} [class*="tableScroll"]`
+const CODE_COLORING_ATTR = 'data-everforest-code-coloring'
 
 const TASK_CHECKBOX = `${MARKDOWN_SCOPE} input[type="checkbox"]`
 
@@ -1335,9 +1405,6 @@ const ELEMENT_RULES = [
   [`${MARKDOWN_SCOPE} blockquote::before`, 'background-color', 'quote'],
   [`${MARKDOWN_SCOPE} blockquote`, 'background-color', 'quoteBg'],
   [`${MARKDOWN_SCOPE} hr`, 'background-color', 'hr'],
-  [`${MARKDOWN_SCOPE} thead th`, 'background-color', 'band'],
-  [`${MARKDOWN_SCOPE} tbody tr:nth-child(even) > td`, 'background-color', 'zebra'],
-  [`${MARKDOWN_SCOPE} tbody tr:hover > td`, 'background-color', 'tableHover'],
   [`${TASK_CHECKBOX}:checked`, 'background-color', 'check'],
   [`${TASK_CHECKBOX}:checked`, 'border-color', 'check'],
   [`${MARKDOWN_SCOPE} li.task-list-item:has(input[type="checkbox"]:checked)`, 'color', 'faint'],
@@ -1383,32 +1450,6 @@ const LITERAL_RULES = [
     ['transform', 'rotate(42deg)']
   ]],
 
-  [`${TABLE_FRAME}.md-table-wide`, [
-    ['width', 'max-content'],
-    ['max-width', '100%'],
-    ['margin-left', '0'],
-    ['padding-left', '0'],
-    ['overflow-x', 'auto'],
-    ['padding-bottom', '0']
-  ]],
-  [`${TABLE_FRAME}:not(.md-table-wide)`, [['border', '.5px solid var(--dsw-alias-border-l3)'], ['border-radius', 'var(--dsw-radius-sm)']]],
-  [`${TABLE_FRAME}.md-table-wide > table`, [['border', '.5px solid var(--dsw-alias-border-l3)']]],
-  [`${TABLE_FRAME} th, ${TABLE_FRAME} td`, [
-    ['padding-left', '12px'],
-    ['border-right', '.5px solid var(--dsw-alias-border-l2)'],
-    ['min-width', 'calc(64px - 12px - 16px)']
-  ]],
-  [`${TABLE_FRAME} th:last-child, ${TABLE_FRAME} td:last-child`, [['border-right', '0']]],
-  [`${TABLE_FRAME} tbody tr:last-child > td`, [['border-bottom', '0']]],
-  [`${TABLE_FRAME} td:last-child`, [['padding-right', '16px']]],
-
-  [`${TABLE_FRAME} th`, [['font-size', 'var(--dsh-content-font-size, 14px)'], ['font-weight', '700']]],
-
-  [`${TABLE_FRAME}::-webkit-scrollbar`, [['height', '10px']]],
-  [`${TABLE_FRAME}::-webkit-scrollbar-thumb`, [['border-top', '0'], ['border-bottom', 'var(--everforest-table-scrollbar-inset, 5px) solid transparent'], ['background-clip', 'content-box']]],
-
-  [`${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, [['border-bottom', '.5px solid var(--dsw-alias-border-l3)']]],
-
   [DARK_WARN_ROW, [['color', 'var(--dsw-alias-label-primary-inverted)']]],
   [`${DARK_WARN_ROW} [class*="_time"]`, [['color', 'var(--dsw-alias-label-primary-inverted)']]],
   [`${DARK_WARN_ROW} [data-state="warning"]`, [['color', 'var(--dsw-alias-label-primary-inverted)']]],
@@ -1447,13 +1488,13 @@ function colorModeStyles () {
   return cachedStyles
 }
 
-  return { COLOR_MODE_ATTRS, colorModeRoles, colorModeDataset, COLOR_MODE_ON, MARKDOWN_SCOPE, colorModeStyles }
+  return { COLOR_MODE_ATTRS, colorModeRoles, colorModeDataset, COLOR_MODE_ON, MARKDOWN_SCOPE, CODE_COLORING_ATTR, colorModeStyles }
 })()
 
 // ---------------------------------------------------------------- src/css-utils.js
-const __mod_4_css_utils_js = (() => {
+const __mod_5_css_utils_js = (() => {
   const { SCHEMES, STRENGTHS } = __mod_0_palette_js
-  const { COLOR_MODE_ATTRS, COLOR_MODE_ON } = __mod_3_color_mode_js
+  const { COLOR_MODE_ATTRS, COLOR_MODE_ON } = __mod_4_color_mode_js
 
 const DSH_ANCHORS = Object.freeze({
   sessionRow: '[role="treeitem"][data-row-key^="session:"]',
@@ -1572,8 +1613,100 @@ function schemeVarBlocks (roles, declarationsOf) {
   return { DSH_ANCHORS, CHROME_SCOPE, variantScope, schemeScope, schemeRoleFor, buildVariantRoles, cssRule, variantVarBlocks, schemeVarBlocks }
 })()
 
+// ---------------------------------------------------------------- src/table-tools.js
+const __mod_6_table_tools_js = (() => {
+  const { colorModeRoles } = __mod_4_color_mode_js
+  const { CHROME_SCOPE, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+
+const MARKDOWN_CONTAINER = '[class*="markdown"]:not([data-markdown-variant="compact"])'
+
+const TABLE_SCOPE = `${CHROME_SCOPE} ${MARKDOWN_CONTAINER}`
+
+const TABLE_FRAME = `${TABLE_SCOPE} [class*="tableScroll"]`
+
+const VARIABLES = Object.freeze({
+  band: '--everforest-table-band',
+  zebra: '--everforest-table-zebra',
+  hover: '--everforest-table-hover',
+  handle: '--everforest-table-handle',
+})
+
+const FILL_RULES = [
+  [`${TABLE_SCOPE} thead th`, 'background-color', VARIABLES.band],
+  [`${TABLE_SCOPE} tbody tr:nth-child(even) > td`, 'background-color', VARIABLES.zebra],
+
+  [`${TABLE_SCOPE} tbody tr:hover > td`, 'background-color', VARIABLES.hover],
+]
+
+const LITERAL_RULES = [
+
+  [`${TABLE_FRAME}.md-table-wide`, [
+    ['width', 'max-content'],
+    ['max-width', '100%'],
+    ['margin-left', '0'],
+    ['padding-left', '0'],
+    ['overflow-x', 'auto'],
+    ['padding-bottom', '0']
+  ]],
+  [`${TABLE_FRAME}:not(.md-table-wide)`, [['border', '.5px solid var(--dsw-alias-border-l3)'], ['border-radius', 'var(--dsw-radius-sm)']]],
+  [`${TABLE_FRAME}.md-table-wide > table`, [['border', '.5px solid var(--dsw-alias-border-l3)']]],
+
+  [`${TABLE_FRAME} th, ${TABLE_FRAME} td`, [
+    ['padding-left', '12px'],
+    ['border-right', '.5px solid var(--dsw-alias-border-l2)'],
+    ['min-width', 'calc(64px - 12px - 16px)']
+  ]],
+  [`${TABLE_FRAME} th:last-child, ${TABLE_FRAME} td:last-child`, [['border-right', '0']]],
+  [`${TABLE_FRAME} tbody tr:last-child > td`, [['border-bottom', '0']]],
+  [`${TABLE_FRAME} td:last-child`, [['padding-right', '16px']]],
+
+  [`${TABLE_FRAME} th`, [['font-size', 'var(--dsh-content-font-size, 14px)'], ['font-weight', '700']]],
+
+  [`${TABLE_FRAME}::-webkit-scrollbar`, [['height', '10px']]],
+  [`${TABLE_FRAME}::-webkit-scrollbar-thumb`, [['border-top', '0'], ['border-bottom', 'var(--everforest-table-scrollbar-inset, 5px) solid transparent'], ['background-clip', 'content-box']]],
+
+  [`${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, [['border-bottom', '.5px solid var(--dsw-alias-border-l3)']]],
+]
+
+function tableToolsRoles () {
+  const base = colorModeRoles()
+  const roles = {}
+  for (const [variant, record] of Object.entries(base)) {
+    roles[variant] = {
+      band: record.band,
+      zebra: record.zebra,
+      hover: record.tableHover,
+      handle: record.tableHandle,
+    }
+  }
+  return roles
+}
+
+let cachedStyles = null
+
+function tableToolsStyles () {
+  if (cachedStyles !== null) return cachedStyles
+  const roles = tableToolsRoles()
+  const vars = variantVarBlocks(roles, (role) => [
+    [VARIABLES.band, role.band],
+    [VARIABLES.zebra, role.zebra],
+    [VARIABLES.hover, role.hover],
+    [VARIABLES.handle, role.handle],
+  ])
+  const rules = [
+    ...vars,
+    ...FILL_RULES.map(([selector, property, variable]) => cssRule(selector, [[property, `var(${variable})`]])),
+    ...LITERAL_RULES.map(([selector, declarations]) => cssRule(selector, declarations)),
+  ]
+  cachedStyles = `${rules.join('\n\n')}\n`
+  return cachedStyles
+}
+
+  return { TABLE_SCOPE, tableToolsRoles, tableToolsStyles }
+})()
+
 // ---------------------------------------------------------------- src/colwidth-store.js
-const __mod_5_colwidth_store_js = (() => {
+const __mod_7_colwidth_store_js = (() => {
 const COLWIDTH_STORAGE_KEY = 'dsh-everforest/colwidths/v1'
 
 const COLWIDTH_VERSION = 1
@@ -1859,9 +1992,9 @@ function createColumnWidthMemory(options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/table-resize.js
-const __mod_6_table_resize_js = (() => {
-  const { MARKDOWN_SCOPE } = __mod_3_color_mode_js
-  const { headerSignature, tableWidthKey } = __mod_5_colwidth_store_js
+const __mod_8_table_resize_js = (() => {
+  const { TABLE_SCOPE } = __mod_6_table_tools_js
+  const { headerSignature, tableWidthKey } = __mod_7_colwidth_store_js
 
 const RESIZABLE_ATTR = 'data-everforest-resizable'
 
@@ -1951,22 +2084,22 @@ function memoryWidths (saved, context) {
   return rounded
 }
 
-const TABLE_SCOPE = `${MARKDOWN_SCOPE} table[${RESIZABLE_ATTR}]`
+const TABLE_LOCK_SCOPE = `${TABLE_SCOPE} table[${RESIZABLE_ATTR}]`
 
 function tableResizeStyles () {
   const rules = [
-    `${MARKDOWN_SCOPE} thead th {\n  position: relative;\n}`,
-    `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}] {\n  cursor: col-resize;\n}`,
-    `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}]::after {\n  content: "";\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  right: -1px;\n  width: 2px;\n  border-radius: 1px;\n  background-color: var(--everforest-color-table-handle, var(--dsw-alias-brand-primary));\n  pointer-events: none;\n}`,
+    `${TABLE_SCOPE} thead th {\n  position: relative;\n}`,
+    `${TABLE_SCOPE} thead th[${EDGE_ATTR}] {\n  cursor: col-resize;\n}`,
+    `${TABLE_SCOPE} thead th[${EDGE_ATTR}]::after {\n  content: "";\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  right: -1px;\n  width: 2px;\n  border-radius: 1px;\n  background-color: var(--everforest-table-handle, var(--dsw-alias-brand-primary));\n  pointer-events: none;\n}`,
 
-    `${MARKDOWN_SCOPE} .md-table-wide thead th:last-child[${EDGE_ATTR}]::after {\n  right: 0;\n}`,
-    `${TABLE_SCOPE} {\n  table-layout: fixed;\n}`,
-    `${TABLE_SCOPE} > thead > tr > th,\n${TABLE_SCOPE} > tbody > tr > td {\n  box-sizing: border-box;\n  min-width: 0;\n  max-width: none;\n}`,
+    `${TABLE_SCOPE} .md-table-wide thead th:last-child[${EDGE_ATTR}]::after {\n  right: 0;\n}`,
+    `${TABLE_LOCK_SCOPE} {\n  table-layout: fixed;\n}`,
+    `${TABLE_LOCK_SCOPE} > thead > tr > th,\n${TABLE_LOCK_SCOPE} > tbody > tr > td {\n  box-sizing: border-box;\n  min-width: 0;\n  max-width: none;\n}`,
 
-    `${MARKDOWN_SCOPE} [class*="tableScroll"][${DRAG_ATTR}],\n${MARKDOWN_SCOPE} [class*="tableScroll"][${DRAG_ATTR}] * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}`
+    `${TABLE_SCOPE} [class*="tableScroll"][${DRAG_ATTR}],\n${TABLE_SCOPE} [class*="tableScroll"][${DRAG_ATTR}] * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}`
   ]
   for (let column = 1; column <= MAX_COLUMNS; column += 1) {
-    rules.push(`${TABLE_SCOPE} > thead > tr > th:nth-child(${column}) {\n  width: var(${COLUMN_VARIABLE}${column});\n}`)
+    rules.push(`${TABLE_LOCK_SCOPE} > thead > tr > th:nth-child(${column}) {\n  width: var(${COLUMN_VARIABLE}${column});\n}`)
   }
   return `${rules.join('\n\n')}\n`
 }
@@ -2444,7 +2577,7 @@ function installColumnResize (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/table-scrollbar.js
-const __mod_7_table_scrollbar_js = (() => {
+const __mod_9_table_scrollbar_js = (() => {
 const SCROLLBAR_INSET_VARIABLE = '--everforest-table-scrollbar-inset'
 
 const REST_SCROLLBAR_INSET = 5
@@ -2649,9 +2782,9 @@ function installTableScrollbarHover (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/selection.js
-const __mod_8_selection_js = (() => {
+const __mod_10_selection_js = (() => {
   const { RAMPS, SCHEMES, STRENGTHS } = __mod_0_palette_js
-  const { cssRule, variantScope } = __mod_4_css_utils_js
+  const { cssRule, variantScope } = __mod_5_css_utils_js
 
 function selectionRule(scheme, strength) {
   const ramp = RAMPS[scheme][strength]
@@ -2671,9 +2804,9 @@ function selectionStyles() {
 })()
 
 // ---------------------------------------------------------------- src/active-session.js
-const __mod_9_active_session_js = (() => {
+const __mod_11_active_session_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
   const { alpha } = __mod_1_color_js
 
 const ACTIVE_SESSION_ROW =
@@ -2737,9 +2870,9 @@ function activeSessionStyles () {
 })()
 
 // ---------------------------------------------------------------- src/hover-card.js
-const __mod_10_hover_card_js = (() => {
-  const { COLOR_MODE_ON } = __mod_3_color_mode_js
-  const { DSH_ANCHORS } = __mod_4_css_utils_js
+const __mod_12_hover_card_js = (() => {
+  const { COLOR_MODE_ON } = __mod_4_color_mode_js
+  const { DSH_ANCHORS } = __mod_5_css_utils_js
 
 const HOVER_CARD_CONTENT = DSH_ANCHORS.hoverContent
 
@@ -2758,9 +2891,9 @@ function hoverCardStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-accent.js
-const __mod_11_nav_accent_js = (() => {
+const __mod_13_nav_accent_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
 const SETTINGS_PANEL_ANCHOR = DSH_ANCHORS.settingsModal
 
@@ -2808,9 +2941,9 @@ function navAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/workspace-labels.js
-const __mod_12_workspace_labels_js = (() => {
+const __mod_14_workspace_labels_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
 
 const WORKSPACE_ROW = DSH_ANCHORS.workspaceRow
 
@@ -2902,9 +3035,9 @@ const WORKSPACE_LABEL_SHARED_RULES = 5
 })()
 
 // ---------------------------------------------------------------- src/running-title.js
-const __mod_13_running_title_js = (() => {
+const __mod_15_running_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_5_css_utils_js
   const { mix } = __mod_1_color_js
 
 const RUNNING_SESSION_ROW =
@@ -3002,10 +3135,10 @@ function runningTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/running-spinner.js
-const __mod_14_running_spinner_js = (() => {
+const __mod_16_running_spinner_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
-  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_4_css_utils_js
-  const { RUNNING_SESSION_ROW } = __mod_13_running_title_js
+  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
+  const { RUNNING_SESSION_ROW } = __mod_15_running_title_js
 
 const RUNNING_SPINNER = `${RUNNING_SESSION_ROW} [data-state="ongoing"]`
 
@@ -3039,14 +3172,14 @@ function runningSpinnerStyles () {
 })()
 
 // ---------------------------------------------------------------- src/workspace-tree.js
-const __mod_15_workspace_tree_js = (() => {
+const __mod_17_workspace_tree_js = (() => {
   const { DEFAULT_STATE, SCHEMES, STRENGTHS } = __mod_0_palette_js
-  const { COLOR_MODE_ATTRS, colorModeRoles } = __mod_3_color_mode_js
-  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_4_css_utils_js
+  const { COLOR_MODE_ATTRS, colorModeRoles } = __mod_4_color_mode_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_5_css_utils_js
   const { contrastRatio, mix } = __mod_1_color_js
-  const { tokensFor } = __mod_2_tokens_js
-  const { WORKSPACE_CURRENT_ATTR } = __mod_12_workspace_labels_js
-  const { RUNNING_SESSION_ROW, RUNNING_TITLE_BAND_VAR, RUNNING_TITLE_DARK_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_REST_VAR, runningTitleRoles } = __mod_13_running_title_js
+  const { tokensFor } = __mod_3_tokens_js
+  const { WORKSPACE_CURRENT_ATTR } = __mod_14_workspace_labels_js
+  const { RUNNING_SESSION_ROW, RUNNING_TITLE_BAND_VAR, RUNNING_TITLE_DARK_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_REST_VAR, runningTitleRoles } = __mod_15_running_title_js
 
 const WORKSPACE_TREE_ATTR = 'data-everforest-workspace-tree'
 
@@ -3063,6 +3196,8 @@ const WORKSPACE_STATUS_ATTR = 'data-everforest-workspace-status'
 const WORKSPACE_COUNT_ATTR = 'data-everforest-workspace-count'
 
 const WORKSPACE_BREAKDOWN_ATTR = 'data-everforest-workspace-breakdown'
+
+const WORKSPACE_NO_TRAY_ATTR = 'data-everforest-workspace-no-tray'
 
 const WORKSPACE_METRICS_ATTR = 'data-everforest-workspace-metrics'
 
@@ -3565,6 +3700,13 @@ function workspaceTreeStyles () {
     ['content', 'none'],
   ]))
 
+  rules.push(cssRule([
+    withSuffix(`[${WORKSPACE_NO_TRAY_ATTR}]::before`),
+    withSuffix(`[${WORKSPACE_NO_TRAY_ATTR}]::after`),
+  ], [
+    ['content', 'none'],
+  ]))
+
   const traySelectors = [
     `${collapsedBases[0]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
     `${collapsedBases[1]}[${WORKSPACE_STATUS_ATTR}] [${WORKSPACE_METRICS_ATTR}]`,
@@ -3769,7 +3911,8 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
   }
 }
 
-function markWorkspaceStatusRows (doc, aggregates, mode) {
+function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
+  const tray = options === null || typeof options !== 'object' || options.tray !== false
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
   const active = mode === 'tree' || mode === 'flat' || mode === true
 
@@ -3802,6 +3945,7 @@ function markWorkspaceStatusRows (doc, aggregates, mode) {
       if (typeof row.removeAttribute === 'function') {
         row.removeAttribute(WORKSPACE_STATUS_ATTR)
         row.removeAttribute(WORKSPACE_COUNT_ATTR)
+        row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
       }
       clearWorkspaceBreakdown(row)
       continue
@@ -3814,7 +3958,14 @@ function markWorkspaceStatusRows (doc, aggregates, mode) {
     if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== count) {
       row.setAttribute(WORKSPACE_COUNT_ATTR, count)
     }
-    syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+
+    if (tray) {
+      if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
+      syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+    } else {
+      if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_NO_TRAY_ATTR, '')
+      clearWorkspaceBreakdown(row)
+    }
   }
 }
 
@@ -3851,6 +4002,7 @@ function installWorkspaceTreeStatus (options = {}) {
     update () {},
     clearSources () {},
     refresh () {},
+    setTrayEnabled () {},
     dispose () {},
   }
   if (doc === null || doc === undefined || doc.documentElement === null || doc.documentElement === undefined) return noop
@@ -3860,6 +4012,8 @@ function installWorkspaceTreeStatus (options = {}) {
   let currentPath = new Map()
 
   let mode = null
+
+  let trayEnabled = options.tray !== false
   let disposed = false
   let frame = null
   let timer = null
@@ -3924,7 +4078,7 @@ function installWorkspaceTreeStatus (options = {}) {
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, mode)
+    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled })
     markWorkspaceCurrentRows(doc, currentPath)
   }
   const refresh = () => {
@@ -4013,6 +4167,11 @@ function installWorkspaceTreeStatus (options = {}) {
       apply()
     },
     refresh,
+    setTrayEnabled (on) {
+      if (disposed) return
+      trayEnabled = on !== false
+      apply()
+    },
     dispose () {
       if (disposed) return
       disposed = true
@@ -4056,13 +4215,13 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 }
 
-  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentWorkspacePath, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
+  return { WORKSPACE_TREE_ATTR, WORKSPACE_FLAT_ATTR, WORKSPACE_TREE_STORAGE_PREFIX, WORKSPACE_TREE_GROUP_BY, WORKSPACE_FLAT_GROUP_BY, WORKSPACE_STATUS_ATTR, WORKSPACE_COUNT_ATTR, WORKSPACE_BREAKDOWN_ATTR, WORKSPACE_NO_TRAY_ATTR, WORKSPACE_METRICS_ATTR, WORKSPACE_CHIP_ATTR, WORKSPACE_STATUS_SPIN, WORKSPACE_STATUS_STATES, WORKSPACE_CURRENT_WARNING_CONTRAST, WORKSPACE_TREE_ROW, WORKSPACE_TREE_SCOPE, WORKSPACE_FLAT_SCOPE, readWorkspaceGroupBy, isWorkspaceTreeMode, isWorkspaceFlatMode, workspaceStatusMode, owningParentPath, parentWorkspaceMap, sessionPrimaryState, currentWorkspacePath, aggregateWorkspaceStatuses, workspaceTreeRoles, workspaceTreeStyles, writeWorkspaceTreeMode, writeWorkspaceFlatMode, writeWorkspaceStatusMode, workspaceStatusSummary, clearWorkspaceBreakdown, markWorkspaceStatusRows, markWorkspaceCurrentRows, installWorkspaceTreeStatus }
 })()
 
 // ---------------------------------------------------------------- src/turn-rail.js
-const __mod_16_turn_rail_js = (() => {
+const __mod_18_turn_rail_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_5_css_utils_js
 
 const TURN_RAIL_ROOT = `${DSH_ANCHORS.conversationScroll} nav`
 
@@ -4178,9 +4337,9 @@ const TURN_RAIL_REDUCED_MOTION_BLOCKS = 1
 })()
 
 // ---------------------------------------------------------------- src/question-choices.js
-const __mod_17_question_choices_js = (() => {
+const __mod_19_question_choices_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
 const QUESTION_COMPOSER = DSH_ANCHORS.questionKey
 
@@ -4234,8 +4393,8 @@ function questionChoiceStyles () {
 })()
 
 // ---------------------------------------------------------------- src/form-checkbox.js
-const __mod_18_form_checkbox_js = (() => {
-  const { DSH_ANCHORS } = __mod_4_css_utils_js
+const __mod_20_form_checkbox_js = (() => {
+  const { DSH_ANCHORS } = __mod_5_css_utils_js
 
 const FORM_CHECKBOX = `:is(${DSH_ANCHORS.checkbox}, ${DSH_ANCHORS.acknowledgement}) input[type="checkbox"]`
 
@@ -4304,9 +4463,9 @@ function formCheckboxStyles () {
 })()
 
 // ---------------------------------------------------------------- src/timeline-panel.js
-const __mod_19_timeline_panel_js = (() => {
+const __mod_21_timeline_panel_js = (() => {
   const { DEFAULT_STATE, resolvePalette, SCHEMES } = __mod_0_palette_js
-  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_4_css_utils_js
+  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
 
 const TIMELINE_PANEL = '.dsh-timeline'
 
@@ -4347,9 +4506,9 @@ const TIMELINE_PANEL_RULES = SCHEMES.length
 })()
 
 // ---------------------------------------------------------------- src/code-viewer.js
-const __mod_20_code_viewer_js = (() => {
+const __mod_22_code_viewer_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
 
 const CODE_VIEWER_SYNTAX_CLASSES = Object.freeze({
   light: Object.freeze({
@@ -4420,9 +4579,9 @@ function codeViewerStyles () {
 })()
 
 // ---------------------------------------------------------------- src/hero-title.js
-const __mod_21_hero_title_js = (() => {
+const __mod_23_hero_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
 
 const HERO_HEADLINE = `${DSH_ANCHORS.heroHeadline}:has(${DSH_ANCHORS.heroFishHitbox})`
 
@@ -4458,9 +4617,9 @@ function heroTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/ui-accents.js
-const __mod_22_ui_accents_js = (() => {
+const __mod_24_ui_accents_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
 const MENU_SELECTED = `[role="menu"] [role="menuitem"]${DSH_ANCHORS.menuSelected}`
 
@@ -4525,9 +4684,9 @@ function uiAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/plugin-update.js
-const __mod_23_plugin_update_js = (() => {
+const __mod_25_plugin_update_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
 const PLUGIN_UPDATE_BODY = DSH_ANCHORS.pluginUpdate
 
@@ -4595,11 +4754,11 @@ function pluginUpdateStyles () {
 })()
 
 // ---------------------------------------------------------------- src/chat-bubble.js
-const __mod_24_chat_bubble_js = (() => {
+const __mod_26_chat_bubble_js = (() => {
   const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
-  const { COLOR_MODE_ON } = __mod_3_color_mode_js
-  const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { COLOR_MODE_ON } = __mod_4_color_mode_js
+  const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
 const CHAT_BUBBLE_LIGHT_FILL_MIX = 0.10
 
@@ -5064,9 +5223,9 @@ function chatBubbleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js
-const __mod_25_work_steps_js = (() => {
+const __mod_27_work_steps_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_4_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
   const { mix } = __mod_1_color_js
 
 const WORK_STEP_ROW = `${DSH_ANCHORS.chatFlowKey} ${DSH_ANCHORS.disclosureRow}`
@@ -5115,9 +5274,9 @@ function workStepStyles () {
 })()
 
 // ---------------------------------------------------------------- src/home-whale.js
-const __mod_26_home_whale_js = (() => {
+const __mod_28_home_whale_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
-  const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_4_css_utils_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
 
 const HOME_WHALE_CANVAS = DSH_ANCHORS.homeWhale
 
@@ -5156,7 +5315,7 @@ function homeWhaleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-icon.js
-const __mod_27_nav_icon_js = (() => {
+const __mod_29_nav_icon_js = (() => {
 const NAV_ICON_SLOT = 'settings.section.icon'
 
 const NAV_GLYPH_PATH = 'M8 1.2 3.4 7.6h2.1L2.2 12.4h4.4v2.4h2.8v-2.4h4.4L10.5 7.6h2.1z'
@@ -5184,15 +5343,16 @@ function createSettingsNavIcon ({ h } = {}) {
 })()
 
 // ---------------------------------------------------------------- src/state.js
-const __mod_28_state_js = (() => {
+const __mod_30_state_js = (() => {
   const { DEFAULT_STATE, STRENGTHS } = __mod_0_palette_js
+  const { FEATURE_DEFAULTS, normalizeFeatures } = __mod_2_features_js
 
 const STORAGE_KEY = 'dsh-everforest/v1'
 
 const STATE_VERSION = 1
 
 function createDefaultState() {
-  return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
+  return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }
 }
 
 function resolveStorage(storage) {
@@ -5212,11 +5372,17 @@ function normalizeStrength(value, fallback) {
 function normalizeState(raw) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return createDefaultState()
   if (raw.version !== STATE_VERSION) return createDefaultState()
-  return normalizeStrengths(raw)
+  return normalizeStateFields(raw)
+}
+
+function normalizeStateFields(raw) {
+  return { ...normalizeStrengths(raw), ...normalizeFeatures(raw) }
 }
 
 function normalizeStrengths(raw) {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return createDefaultState()
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
+  }
   return {
     light: normalizeStrength(raw.light, DEFAULT_STATE.light),
     dark: normalizeStrength(raw.dark, DEFAULT_STATE.dark),
@@ -5227,8 +5393,7 @@ function serializeState(state) {
   const legal = normalizeState({ version: STATE_VERSION, ...state })
   return {
     version: STATE_VERSION,
-    light: legal.light,
-    dark: legal.dark,
+    ...legal,
   }
 }
 
@@ -5292,8 +5457,7 @@ function readStoredState(storage) {
   if (!isStoredState(parsed)) return null
   return {
     version: STATE_VERSION,
-    light: parsed.light,
-    dark: parsed.dark,
+    ...normalizeStateFields(parsed),
   }
 }
 
@@ -5314,13 +5478,14 @@ function resetState(storage) {
   return fallback
 }
 
-  return { STORAGE_KEY, STATE_VERSION, createDefaultState, normalizeState, normalizeStrengths, readState, readStoredState, writeState, resetState }
+  return { STORAGE_KEY, STATE_VERSION, createDefaultState, normalizeState, normalizeStateFields, normalizeStrengths, readState, readStoredState, writeState, resetState }
 })()
 
 // ---------------------------------------------------------------- src/durable.js
-const __mod_29_durable_js = (() => {
+const __mod_31_durable_js = (() => {
   const { DEFAULT_STATE } = __mod_0_palette_js
-  const { normalizeStrengths, STATE_VERSION } = __mod_28_state_js
+  const { FEATURE_DEFAULTS, FEATURE_KEYS, isFeatureKey, normalizeFeatures } = __mod_2_features_js
+  const { normalizeStateFields, STATE_VERSION } = __mod_30_state_js
 
 const ENTRY_ID = 'everforest'
 
@@ -5329,15 +5494,26 @@ function hasUserLayer(user) {
 }
 
 function stateFromHost(value) {
-  return normalizeStrengths(value)
+  return normalizeStateFields(value)
 }
 
 function statesEqual(a, b) {
-  return a.light === b.light && a.dark === b.dark
+  const left = normalizeStateFields(a)
+  const right = normalizeStateFields(b)
+  if (left.light !== right.light || left.dark !== right.dark) return false
+  for (const key of FEATURE_KEYS) {
+    if (left[key] !== right[key]) return false
+  }
+  return true
 }
 
 function isDefaultState(state) {
-  return state.light === DEFAULT_STATE.light && state.dark === DEFAULT_STATE.dark
+  const normalized = normalizeStateFields(state)
+  if (normalized.light !== DEFAULT_STATE.light || normalized.dark !== DEFAULT_STATE.dark) return false
+  for (const key of FEATURE_KEYS) {
+    if (normalized[key] !== FEATURE_DEFAULTS[key]) return false
+  }
+  return true
 }
 
 function stateToSetOps(state) {
@@ -5347,10 +5523,25 @@ function stateToSetOps(state) {
   ]
 }
 
+function featureSetOps(key, value) {
+  if (!isFeatureKey(key) || typeof value !== 'boolean') return []
+  return [{ op: 'set', path: [key], value }]
+}
+
+function featuresToSetOps(features) {
+  const normalized = normalizeFeatures(features)
+  return FEATURE_KEYS.map((key) => ({ op: 'set', path: [key], value: normalized[key] }))
+}
+
+function stateToFullSetOps(state) {
+  return [...stateToSetOps(state), ...featuresToSetOps(state)]
+}
+
 function stateToUnsetOps() {
   return [
     { op: 'unset', path: ['light'] },
     { op: 'unset', path: ['dark'] },
+    ...FEATURE_KEYS.map((key) => ({ op: 'unset', path: [key] })),
   ]
 }
 
@@ -5363,15 +5554,14 @@ function shouldSeed(user, cached) {
 function bootHintState(hint) {
   if (hint === null || typeof hint !== 'object' || Array.isArray(hint)) return null
   if (hint.version !== STATE_VERSION) return null
-  const normalized = normalizeStrengths(hint)
-  return { light: normalized.light, dark: normalized.dark }
+  return normalizeStateFields(hint)
 }
 
-  return { ENTRY_ID, hasUserLayer, stateFromHost, statesEqual, isDefaultState, stateToSetOps, stateToUnsetOps, shouldSeed, bootHintState }
+  return { ENTRY_ID, hasUserLayer, stateFromHost, statesEqual, isDefaultState, stateToSetOps, featureSetOps, featuresToSetOps, stateToFullSetOps, stateToUnsetOps, shouldSeed, bootHintState }
 })()
 
 // ---------------------------------------------------------------- src/locale.js
-const __mod_30_locale_js = (() => {
+const __mod_32_locale_js = (() => {
 const NS = 'settings.everforest'
 
 const EN = {
@@ -5396,6 +5586,12 @@ const EN = {
   'current.system': 'following system',
 
   'reset': 'Restore defaults',
+
+  'features.title': 'Features',
+  'features.label': 'Feature switches',
+  'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.tableTools': 'Table enhancements',
+  'feature.codeColoring': 'Code coloring',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -5424,6 +5620,12 @@ const ZH = {
 
   'reset': '恢复默认',
 
+  'features.title': '功能',
+  'features.label': '功能开关',
+  'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.tableTools': '表格样式优化',
+  'feature.codeColoring': '代码着色',
+
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',
 }
@@ -5432,7 +5634,9 @@ const ZH = {
 })()
 
 // ---------------------------------------------------------------- src/settings-page.js
-const __mod_31_settings_page_js = (() => {
+const __mod_33_settings_page_js = (() => {
+  const { FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
+
 const SETTINGS_STYLES = `
 .everforest-page {
   /* One hairline width for every border in this page, matching DSH's own
@@ -5650,6 +5854,69 @@ const SETTINGS_STYLES = `
   white-space: nowrap;
   border: 0;
 }
+.everforest-feature-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.everforest-feature {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  transition: border-color .12s ease, background-color .12s ease;
+}
+.everforest-feature:hover {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.everforest-feature:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.everforest-switch {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-border-l4);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l4);
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.everforest-feature[aria-checked='true'] .everforest-switch {
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-brand-primary);
+}
+.everforest-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-base);
+  transition: transform .12s ease;
+}
+.everforest-feature[aria-checked='true'] .everforest-switch-thumb {
+  transform: translateX(14px);
+}
 `
 
 const GROUP_SCHEMES = ['dark', 'light']
@@ -5680,7 +5947,7 @@ const APPEARANCE_ICON_PATHS = {
 const FALLBACK_STRENGTHS = ['hard', 'medium', 'soft']
 
 const EMPTY_SNAPSHOT = {
-  state: { light: 'hard', dark: 'soft' },
+  state: { light: 'hard', dark: 'soft', workspaceStatusTray: true, tableTools: true, codeColoring: true },
   theme: { preference: 'system', active: { colorScheme: 'dark' } },
 }
 
@@ -5689,6 +5956,7 @@ const EMPTY_STORE = {
   subscribe: () => () => {},
   select: () => {},
   reset: () => {},
+  setFeature: () => {},
   setPreference: () => {},
 }
 
@@ -5737,6 +6005,7 @@ function createSettingsComponent(dependencies) {
     return {
       light: strengths.includes(raw.light) ? raw.light : fallback.light,
       dark: strengths.includes(raw.dark) ? raw.dark : fallback.dark,
+      ...normalizeFeatures(raw),
     }
   }
 
@@ -5914,6 +6183,45 @@ function createSettingsComponent(dependencies) {
       ])
     }
 
+    function renderFeatureSwitch(key) {
+      const enabled = state[key] !== false
+      const labelId = 'everforest-feature-' + key
+      return h('button', {
+        key,
+        type: 'button',
+        role: 'switch',
+        className: 'everforest-feature',
+        'aria-checked': enabled ? 'true' : 'false',
+        'aria-labelledby': labelId,
+        'data-feature': key,
+        onClick: () => {
+          if (typeof store.setFeature === 'function') store.setFeature(key, !enabled)
+        },
+      }, [
+        h('span', { key: 'label', id: labelId, className: 'everforest-feature-label' }, t('feature.' + key)),
+        h('span', { key: 'switch', className: 'everforest-switch', 'aria-hidden': 'true' }, [
+          h('span', { key: 'thumb', className: 'everforest-switch-thumb' }),
+        ]),
+      ])
+    }
+
+    function renderFeatures() {
+      const headingId = 'everforest-features-title'
+      return h('section', {
+        key: 'features',
+        className: 'everforest-group everforest-features',
+        'aria-labelledby': headingId,
+      }, [
+        h('h3', { key: 'heading', id: headingId, className: 'everforest-group-title' }, t('features.title')),
+        h('div', {
+          key: 'list',
+          className: 'everforest-feature-list',
+          role: 'group',
+          'aria-label': t('features.label'),
+        }, FEATURE_KEYS.map((key) => renderFeatureSwitch(key))),
+      ])
+    }
+
     function renderCurrent() {
       const darkLabel = t('group.dark') + ' ' + t('strength.' + state.dark)
       const lightLabel = t('group.light') + ' ' + t('strength.' + state.light)
@@ -5950,6 +6258,7 @@ function createSettingsComponent(dependencies) {
         ]),
       renderAppearance(),
       GROUP_SCHEMES.map((scheme) => renderGroup(scheme)),
+      renderFeatures(),
       renderCurrent(),
     ])
   }
@@ -5961,7 +6270,7 @@ function createSettingsComponent(dependencies) {
 })()
 
 // ---------------------------------------------------------------- src/theme-spotlight.js
-const __mod_32_theme_spotlight_js = (() => {
+const __mod_34_theme_spotlight_js = (() => {
 const SPOTLIGHT_DURATION_MS = 400
 
 const SPOTLIGHT_EASING = 'ease-in'
@@ -6133,38 +6442,40 @@ function createThemeSpotlight({
 })()
 
 // ---------------------------------------------------------------- src/client-entry.js
-const __mod_33_client_entry_js = (() => {
+const __mod_35_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
-  const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_3_color_mode_js
-  const { createColumnWidthMemory } = __mod_5_colwidth_store_js
-  const { installColumnResize, tableResizeStyles } = __mod_6_table_resize_js
-  const { installTableScrollbarHover } = __mod_7_table_scrollbar_js
-  const { selectionStyles } = __mod_8_selection_js
-  const { activeSessionStyles } = __mod_9_active_session_js
-  const { navAccentStyles } = __mod_11_nav_accent_js
-  const { workspaceLabelStyles } = __mod_12_workspace_labels_js
-  const { runningTitleStyles } = __mod_13_running_title_js
-  const { runningSpinnerStyles } = __mod_14_running_spinner_js
-  const { installWorkspaceTreeStatus, workspaceTreeStyles } = __mod_15_workspace_tree_js
-  const { heroTitleStyles } = __mod_21_hero_title_js
-  const { uiAccentStyles } = __mod_22_ui_accents_js
-  const { pluginUpdateStyles } = __mod_23_plugin_update_js
-  const { chatBubbleStyles } = __mod_24_chat_bubble_js
-  const { workStepStyles } = __mod_25_work_steps_js
-  const { homeWhaleStyles } = __mod_26_home_whale_js
-  const { turnRailStyles } = __mod_16_turn_rail_js
-  const { questionChoiceStyles } = __mod_17_question_choices_js
-  const { formCheckboxStyles } = __mod_18_form_checkbox_js
-  const { hoverCardStyles } = __mod_10_hover_card_js
-  const { timelinePanelStyles } = __mod_19_timeline_panel_js
-  const { codeViewerStyles } = __mod_20_code_viewer_js
-  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_27_nav_icon_js
-  const { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } = __mod_2_tokens_js
-  const { readState, readStoredState, STORAGE_KEY, writeState } = __mod_28_state_js
-  const { bootHintState, ENTRY_ID, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToSetOps, stateToUnsetOps } = __mod_29_durable_js
-  const { EN, NS, ZH } = __mod_30_locale_js
-  const { SETTINGS_STYLES, createSettingsComponent } = __mod_31_settings_page_js
-  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_32_theme_spotlight_js
+  const { CODE_COLORING_ATTR, COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_4_color_mode_js
+  const { createColumnWidthMemory } = __mod_7_colwidth_store_js
+  const { tableToolsStyles } = __mod_6_table_tools_js
+  const { installColumnResize, tableResizeStyles } = __mod_8_table_resize_js
+  const { installTableScrollbarHover } = __mod_9_table_scrollbar_js
+  const { selectionStyles } = __mod_10_selection_js
+  const { activeSessionStyles } = __mod_11_active_session_js
+  const { navAccentStyles } = __mod_13_nav_accent_js
+  const { workspaceLabelStyles } = __mod_14_workspace_labels_js
+  const { runningTitleStyles } = __mod_15_running_title_js
+  const { runningSpinnerStyles } = __mod_16_running_spinner_js
+  const { installWorkspaceTreeStatus, workspaceTreeStyles } = __mod_17_workspace_tree_js
+  const { heroTitleStyles } = __mod_23_hero_title_js
+  const { uiAccentStyles } = __mod_24_ui_accents_js
+  const { pluginUpdateStyles } = __mod_25_plugin_update_js
+  const { chatBubbleStyles } = __mod_26_chat_bubble_js
+  const { workStepStyles } = __mod_27_work_steps_js
+  const { homeWhaleStyles } = __mod_28_home_whale_js
+  const { turnRailStyles } = __mod_18_turn_rail_js
+  const { questionChoiceStyles } = __mod_19_question_choices_js
+  const { formCheckboxStyles } = __mod_20_form_checkbox_js
+  const { hoverCardStyles } = __mod_12_hover_card_js
+  const { timelinePanelStyles } = __mod_21_timeline_panel_js
+  const { codeViewerStyles } = __mod_22_code_viewer_js
+  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_29_nav_icon_js
+  const { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } = __mod_3_tokens_js
+  const { FEATURE_KEYS, isFeatureKey } = __mod_2_features_js
+  const { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } = __mod_30_state_js
+  const { bootHintState, ENTRY_ID, featureSetOps, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToFullSetOps, stateToSetOps, stateToUnsetOps } = __mod_31_durable_js
+  const { EN, NS, ZH } = __mod_32_locale_js
+  const { SETTINGS_STYLES, createSettingsComponent } = __mod_33_settings_page_js
+  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_34_theme_spotlight_js
 
 const PACKAGE_ID = 'dsh-everforest'
 const LOG_PREFIX = '[everforest]'
@@ -6177,8 +6488,18 @@ function initialState() {
   const cached = readState()
   try {
     if (typeof window !== 'undefined') {
-      const hint = bootHintState(window.__EVERFOREST_BOOT__)
-      if (hint !== null) return { light: hint.light, dark: hint.dark }
+      const raw = window.__EVERFOREST_BOOT__
+      const hint = bootHintState(raw)
+      if (hint !== null) {
+
+        const next = { ...hint }
+        if (raw !== null && typeof raw === 'object') {
+          for (const key of FEATURE_KEYS) {
+            if (typeof raw[key] !== 'boolean') next[key] = cached[key]
+          }
+        }
+        return next
+      }
     }
   } catch {
 
@@ -6209,7 +6530,7 @@ function apply(ctx) {
   function getSnapshot() {
     if (cachedSnapshot === null) {
       cachedSnapshot = {
-        state: { light: state.light, dark: state.dark },
+        state: { ...state },
         theme: ctx.theme.getTheme(),
       }
     }
@@ -6233,9 +6554,14 @@ function apply(ctx) {
       if (typeof value === 'string') root.setAttribute(attribute, value)
       else if (typeof root.removeAttribute === 'function') root.removeAttribute(attribute)
     }
+
+    if (state.codeColoring !== false) root.setAttribute(CODE_COLORING_ATTR, 'on')
+    else root.setAttribute(CODE_COLORING_ATTR, 'off')
   }
 
   let layerPair = null
+
+  let layerCodeColoring = null
 
   let declaredCompatAliases = null
 
@@ -6259,9 +6585,17 @@ function apply(ctx) {
   }
 
   function applyLayer() {
-    if (layerPair === null || layerPair.light !== state.light || layerPair.dark !== state.dark) {
+    const codeColoring = state.codeColoring !== false
+    if (
+      layerPair === null
+      || layerPair.light !== state.light
+      || layerPair.dark !== state.dark
+      || layerCodeColoring !== codeColoring
+    ) {
       layerPair = { light: state.light, dark: state.dark }
-      const tokens = tokensFor(layerPair)
+      layerCodeColoring = codeColoring
+
+      const tokens = tokensFor(layerPair, { codeColoring })
       layerDispose = ctx.theme.overrideTokens(PACKAGE_ID, {
         ...tokens,
         ...compatAliasLayer(tokens)
@@ -6276,16 +6610,18 @@ function apply(ctx) {
 
   ctx.effect(() => () => spotlight.dispose(), 'everforest: theme spotlight unload')
 
+  function installStyleSheet(owner, css) {
+    if (typeof document === 'undefined' || !document.head) return () => {}
+    const tag = document.createElement('style')
+    tag.dataset.plugin = PACKAGE_ID
+    tag.dataset.pluginCss = owner
+    tag.textContent = css
+    document.head.appendChild(tag)
+    return () => tag.remove()
+  }
+
   function mountStyleSheet(owner, css, label) {
-    ctx.effect(() => {
-      if (typeof document === 'undefined' || !document.head) return undefined
-      const tag = document.createElement('style')
-      tag.dataset.plugin = PACKAGE_ID
-      tag.dataset.pluginCss = owner
-      tag.textContent = css
-      document.head.appendChild(tag)
-      return () => tag.remove()
-    }, label)
+    ctx.effect(() => installStyleSheet(owner, css), label)
   }
 
   mountStyleSheet(PACKAGE_ID + '/theme-spotlight', themeSpotlightStyles(), 'everforest: theme spotlight styles')
@@ -6392,7 +6728,6 @@ function apply(ctx) {
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
     [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
-    [PACKAGE_ID + '/code-viewer', codeViewerStyles, 'everforest: code viewer syntax'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
@@ -6412,6 +6747,7 @@ function apply(ctx) {
         document,
         window: typeof window === 'undefined' ? undefined : window,
         storage: workspaceTreeStorage,
+        tray: state.workspaceStatusTray !== false,
       })
     } catch (error) {
       workspaceTreeController = null
@@ -6498,44 +6834,93 @@ function apply(ctx) {
     }
   }
 
-  ctx.effect(() => {
-    if (typeof document === 'undefined' || !document.head) return undefined
-    const tag = document.createElement('style')
-    tag.dataset.plugin = PACKAGE_ID
-    tag.dataset.pluginCss = PACKAGE_ID + '/table-resize'
-    tag.textContent = tableResizeStyles()
-    document.head.appendChild(tag)
-    let dispose = null
-    try {
-      dispose = installColumnResize({
-        document,
-        window: typeof window === 'undefined' ? undefined : window,
-        memory: createColumnWidthMemory(),
-      })
-    } catch (error) {
-      console.warn(`${LOG_PREFIX} table column resize could not be installed; tables keep the renderer's layout`, error)
-    }
-    return () => {
-      if (typeof dispose === 'function') dispose()
-      tag.remove()
-    }
-  }, 'everforest: table column resize')
+  const featureMounts = {
+    codeColoring() {
+      return installStyleSheet(PACKAGE_ID + '/code-viewer', codeViewerStyles())
+    },
+    tableTools() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/table-tools', tableToolsStyles()),
+        installStyleSheet(PACKAGE_ID + '/table-resize', tableResizeStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const dispose = installColumnResize({
+          document: doc,
+          window: win,
+          memory: createColumnWidthMemory(),
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} table column resize could not be installed; tables keep the renderer's layout`, error)
+      }
+      try {
+        const dispose = installTableScrollbarHover({
+          document: doc,
+          window: win,
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} table scrollbar hover animation could not be installed; the thumb keeps its resting inset`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
 
-  ctx.effect(() => {
-    if (typeof document === 'undefined') return undefined
-    let dispose = null
-    try {
-      dispose = installTableScrollbarHover({
-        document,
-        window: typeof window === 'undefined' ? undefined : window,
-      })
-    } catch (error) {
-      console.warn(`${LOG_PREFIX} table scrollbar hover animation could not be installed; the thumb keeps its resting 5px inset`, error)
+          }
+        }
+      }
+    },
+  }
+  const featureDisposers = {}
+  function reconcileFeatures() {
+    for (const key of FEATURE_KEYS) {
+      const enabled = state[key] !== false
+      if (key === 'workspaceStatusTray') {
+        if (workspaceTreeController !== null && typeof workspaceTreeController.setTrayEnabled === 'function') {
+          workspaceTreeController.setTrayEnabled(enabled)
+        }
+        continue
+      }
+      const mount = featureMounts[key]
+      if (typeof mount !== 'function') continue
+      if (enabled && featureDisposers[key] === undefined) {
+        try {
+          featureDisposers[key] = mount()
+        } catch (error) {
+          console.warn(`${LOG_PREFIX} feature ${key} could not be mounted`, error)
+        }
+      } else if (!enabled && featureDisposers[key] !== undefined) {
+        try {
+          featureDisposers[key]()
+        } catch {
+
+        }
+        delete featureDisposers[key]
+      }
     }
-    return () => {
-      if (typeof dispose === 'function') dispose()
+  }
+
+  ctx.effect(() => () => {
+    for (const key of Object.keys(featureDisposers)) {
+      try {
+        featureDisposers[key]()
+      } catch {
+
+      }
+      delete featureDisposers[key]
     }
-  }, 'everforest: table scrollbar hover')
+  }, 'everforest: feature toggles')
+
+  reconcileFeatures()
+
+  function applyStateEffects() {
+    applyLayer()
+    reconcileFeatures()
+  }
 
   ctx.effect(() => {
     const off = ctx.on('theme/change', notify)
@@ -6546,10 +6931,12 @@ function apply(ctx) {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
     const onStorage = (event) => {
       if (event.key !== STORAGE_KEY && event.key !== null) return
+
+      if (writesInFlight > 0) return
       const next = readState()
-      if (next.light === state.light && next.dark === state.dark) return
+      if (statesEqual(next, state)) return
       state = next
-      applyLayer()
+      applyStateEffects()
       notify()
     }
     window.addEventListener('storage', onStorage)
@@ -6562,9 +6949,11 @@ function apply(ctx) {
   let seedCompleted = false
   let refusedWarned = false
 
-  let queuedWrite = null
+  let queuedActions = null
 
   let writesInFlight = 0
+
+  let syncPending = false
 
   function beginWrite() {
     writesInFlight += 1
@@ -6574,6 +6963,12 @@ function apply(ctx) {
       settled = true
       writesInFlight = Math.max(0, writesInFlight - 1)
     }
+  }
+
+  function adoptAfterWrites() {
+    if (writesInFlight > 0 || !syncPending) return
+    syncPending = false
+    syncFromHost()
   }
 
   function hostSnapshot() {
@@ -6597,9 +6992,9 @@ function apply(ctx) {
       writeState(state)
       return
     }
-    state = { light: hostState.light, dark: hostState.dark }
+    state = { ...hostState }
     writeState(state)
-    applyLayer()
+    applyStateEffects()
     notify()
   }
 
@@ -6609,7 +7004,10 @@ function apply(ctx) {
       Promise.resolve(form.mutate(ops))
         .then((accepted) => {
           settle()
-          if (accepted) return
+          if (accepted) {
+            adoptAfterWrites()
+            return
+          }
           warnRefusedOnce()
           syncFromHost()
         })
@@ -6626,10 +7024,11 @@ function apply(ctx) {
   function seedHost(snapshot) {
     const settle = beginWrite()
     try {
-      Promise.resolve(form.mutate(stateToSetOps(state), snapshot.revision))
+      Promise.resolve(form.mutate(stateToFullSetOps(state), snapshot.revision))
         .then((accepted) => {
           settle()
           if (!accepted) syncFromHost()
+          else adoptAfterWrites()
         })
         .catch((error) => {
           settle()
@@ -6644,17 +7043,29 @@ function apply(ctx) {
   function persistChoice() {
     const snapshot = hostSnapshot()
     if (form === null || snapshot === null || snapshot.status !== 'ready') {
-      queuedWrite = 'set'
+      queueAction({ kind: 'strength' })
       return
     }
     if (snapshot.writable === false) return
     writeToHost(stateToSetOps(state), 'the palette choice was not saved to the Host; it applies to this session')
   }
 
+  function persistFeature(key, value) {
+    const snapshot = hostSnapshot()
+    if (form === null || snapshot === null || snapshot.status !== 'ready') {
+      queueAction({ kind: 'feature', key, value })
+      return
+    }
+    if (snapshot.writable === false) return
+    const ops = featureSetOps(key, value)
+    if (ops.length === 0) return
+    writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
+  }
+
   function persistReset() {
     const snapshot = hostSnapshot()
     if (form === null || snapshot === null || snapshot.status !== 'ready') {
-      queuedWrite = 'unset'
+      queueAction({ kind: 'unset' })
       return
     }
     if (snapshot.writable === false) return
@@ -6663,25 +7074,51 @@ function apply(ctx) {
     writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
   }
 
-  function flushQueuedWrite(snapshot) {
-    const kind = queuedWrite
-    queuedWrite = null
-    seedCompleted = true
-    if (snapshot.writable === false) return
-    if (kind === 'unset') {
-      if (hasUserLayer(snapshot.user) || writesInFlight > 0) {
-        writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
-      }
+  function queueAction(action) {
+    if (queuedActions === null) queuedActions = []
+    if (action.kind === 'unset') {
+      queuedActions = [action]
       return
     }
-    writeToHost(stateToSetOps(state), 'the palette choice was not saved to the Host; it applies to this session')
+    if (action.kind === 'strength') {
+      queuedActions = queuedActions.filter((entry) => entry.kind !== 'strength')
+    } else if (action.kind === 'feature') {
+      queuedActions = queuedActions.filter((entry) => !(entry.kind === 'feature' && entry.key === action.key))
+    }
+    queuedActions.push(action)
+  }
+
+  function flushQueuedWrite(snapshot) {
+    const actions = queuedActions
+    queuedActions = null
+    seedCompleted = true
+    if (actions === null || snapshot.writable === false) return
+    for (const action of actions) {
+      if (action.kind === 'unset') {
+        if (hasUserLayer(snapshot.user) || writesInFlight > 0 || actions.length > 1) {
+          writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
+        }
+        continue
+      }
+      if (action.kind === 'feature') {
+        const ops = featureSetOps(action.key, action.value)
+        if (ops.length > 0) writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
+        continue
+      }
+      writeToHost(stateToSetOps(state), 'the palette choice was not saved to the Host; it applies to this session')
+    }
   }
 
   function syncFromHost() {
     const snapshot = hostSnapshot()
     if (snapshot === null || snapshot.status !== 'ready') return
-    if (queuedWrite !== null) {
+    if (queuedActions !== null) {
       flushQueuedWrite(snapshot)
+      return
+    }
+    if (writesInFlight > 0) {
+
+      syncPending = true
       return
     }
     if (hasUserLayer(snapshot.user)) {
@@ -6725,20 +7162,20 @@ function apply(ctx) {
   function select(scheme, strength) {
     if (scheme !== 'light' && scheme !== 'dark') return
     if (!STRENGTHS.includes(strength)) return
-    const next = { light: state.light, dark: state.dark, [scheme]: strength }
-    const changed = next.light !== state.light || next.dark !== state.dark
+    const next = { ...state, [scheme]: strength }
+    const changed = !statesEqual(next, state)
     const schemeChanging = ctx.theme.getTheme().active.colorScheme !== scheme
     state = next
     writeState(state)
     if (schemeChanging) {
 
       spotlight.run(() => {
-        if (changed) applyLayer()
+        if (changed) applyStateEffects()
         ctx.theme.setTheme(scheme)
       })
     } else if (changed) {
 
-      applyLayer()
+      applyStateEffects()
     }
     notify()
     persistChoice()
@@ -6746,13 +7183,23 @@ function apply(ctx) {
   }
 
   function reset() {
-    const next = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }
-    const changed = next.light !== state.light || next.dark !== state.dark
+    const next = createDefaultState()
+    const changed = !statesEqual(next, state)
     state = next
     writeState(state)
-    if (changed) applyLayer()
+    if (changed) applyStateEffects()
     notify()
     persistReset()
+  }
+
+  function setFeature(key, enabled) {
+    if (!isFeatureKey(key) || typeof enabled !== 'boolean') return
+    if (state[key] === enabled) return
+    state = { ...state, [key]: enabled }
+    writeState(state)
+    applyStateEffects()
+    notify()
+    persistFeature(key, enabled)
   }
 
   function setPreference(preference) {
@@ -6772,6 +7219,7 @@ function apply(ctx) {
     subscribe,
     select,
     reset,
+    setFeature,
     setPreference,
   }
 
@@ -6878,6 +7326,6 @@ function apply(ctx) {
   return { name, inject, apply }
 })()
 
-    return __mod_33_client_entry_js
+    return __mod_35_client_entry_js
   },
 })

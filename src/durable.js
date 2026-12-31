@@ -16,16 +16,23 @@
  *  - `revision` — a Host-side counter used to refuse stale writes;
  *  - `writable` — whether the active profile accepts form edits.
  *
- * The Host state is `{ light, dark }`: the two palette strengths. Color mode
- * ships as a default feature with no switch (2026-10-24), so it is not a
- * durable preference (and a 0.4.x section that still carries the retired
- * `colorMode` flag is read as the same two strengths — extra keys are ignored).
+ * The Host state is `{ light, dark, workspaceStatusTray, tableTools,
+ * codeColoring }`: the two palette strengths plus the three feature toggles of
+ * `src/features.js`. Color mode ships as a default feature with no switch
+ * (2026-10-24), so a 0.4.x section that still carries the retired `colorMode`
+ * flag is read as the two strengths plus feature defaults — extra keys are
+ * ignored. A section written before the toggles existed reports the feature
+ * defaults (`true`).
  *
  * Writes are atomic mutations: `form.mutate([...ops])`, ops being
  * `{ op: 'set', path: [field], value }` or `{ op: 'unset', path: [field] }`.
  * `unset` restores the inherited value and lets the config editor remove the
  * now-redundant override row; `reset` uses it so a "restore defaults" really
  * clears the stored choice instead of persisting the default explicitly.
+ * Strength writes (`stateToSetOps`) stay a two-field mutation (the palette
+ * card's single choice); feature toggles write only their own field
+ * (`featuresToSetOps` / `featureSetOps`); the seed migration writes the whole
+ * state once (`stateToFullSetOps`) so a cached feature choice is not lost.
  *
  * `ENTRY_ID` is a contract with `cordis.patch.yml` (`- id: everforest`). The
  * Client and the Host half each own a copy of the constant (the bundle cannot
@@ -37,7 +44,8 @@
  */
 
 import { DEFAULT_STATE } from './palette.js'
-import { normalizeStrengths, STATE_VERSION } from './state.js'
+import { FEATURE_DEFAULTS, FEATURE_KEYS, isFeatureKey, normalizeFeatures } from './features.js'
+import { normalizeStateFields, STATE_VERSION } from './state.js'
 
 /** Profile entry id owning the settings form (see `cordis.patch.yml`). */
 export const ENTRY_ID = 'everforest'
@@ -61,37 +69,51 @@ export function hasUserLayer(user) {
 /**
  * Normalize a Host config section (`value`) into a legal local state.
  *
- * Each strength is validated independently against the supported set; a
- * missing or invalid field falls back to that scheme's shipped default. The
- * retired `colorMode` key of a 0.4.x section is ignored.
+ * Each strength is validated independently against the supported set and each
+ * feature toggle must be a real boolean; a missing or invalid field falls back
+ * to its shipped default. The retired `colorMode` key of a 0.4.x section is
+ * ignored.
  *
  * @param {unknown} value - the snapshot's effective section.
- * @returns {{ light: string, dark: string }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
  */
 export function stateFromHost(value) {
-  return normalizeStrengths(value)
+  return normalizeStateFields(value)
 }
 
 /**
- * Compare two full states (both strengths).
- * @param {{ light: string, dark: string }} a
- * @param {{ light: string, dark: string }} b
+ * Compare two full states (both strengths and every feature toggle). Missing
+ * feature fields count as their defaults.
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} a
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} b
  * @returns {boolean}
  */
 export function statesEqual(a, b) {
-  return a.light === b.light && a.dark === b.dark
+  const left = normalizeStateFields(a)
+  const right = normalizeStateFields(b)
+  if (left.light !== right.light || left.dark !== right.dark) return false
+  for (const key of FEATURE_KEYS) {
+    if (left[key] !== right[key]) return false
+  }
+  return true
 }
 
 /**
  * Whether a state is exactly the shipped default (no real user choice).
  *
- * That means both strengths are the default pairing.
+ * That means both strengths are the default pairing and every feature toggle
+ * is its shipped default.
  *
- * @param {{ light: string, dark: string }} state
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} state
  * @returns {boolean}
  */
 export function isDefaultState(state) {
-  return state.light === DEFAULT_STATE.light && state.dark === DEFAULT_STATE.dark
+  const normalized = normalizeStateFields(state)
+  if (normalized.light !== DEFAULT_STATE.light || normalized.dark !== DEFAULT_STATE.dark) return false
+  for (const key of FEATURE_KEYS) {
+    if (normalized[key] !== FEATURE_DEFAULTS[key]) return false
+  }
+  return true
 }
 
 /**
@@ -111,14 +133,49 @@ export function stateToSetOps(state) {
 }
 
 /**
- * One atomic mutation that clears all stored overrides, restoring the
- * inherited (shipped) state and letting the config editor drop the row.
+ * One atomic mutation per feature toggle: only the touched field is written,
+ * so a strength change can never pin the other toggles in the profile patch.
+ * @param {string} key - a key from `FEATURE_KEYS`.
+ * @param {boolean} value
+ * @returns {Array<{ op: 'set', path: string[], value: boolean }>}
+ */
+export function featureSetOps(key, value) {
+  if (!isFeatureKey(key) || typeof value !== 'boolean') return []
+  return [{ op: 'set', path: [key], value }]
+}
+
+/**
+ * One atomic mutation that writes every feature toggle (used only by the
+ * one-shot cache-to-Host seed, alongside the two strengths).
+ * @param {Record<string, unknown>} features - anything `normalizeFeatures` accepts.
+ * @returns {Array<{ op: 'set', path: string[], value: boolean }>}
+ */
+export function featuresToSetOps(features) {
+  const normalized = normalizeFeatures(features)
+  return FEATURE_KEYS.map((key) => ({ op: 'set', path: [key], value: normalized[key] }))
+}
+
+/**
+ * One atomic mutation that writes the full state: both strengths plus every
+ * feature toggle. Used by the one-shot seed migration.
+ * @param {{ light: string, dark: string }} state
+ * @returns {Array<{ op: 'set', path: string[], value: string | boolean }>}
+ */
+export function stateToFullSetOps(state) {
+  return [...stateToSetOps(state), ...featuresToSetOps(state)]
+}
+
+/**
+ * One atomic mutation that clears all stored overrides (both strengths and the
+ * three feature toggles), restoring the inherited (shipped) state and letting
+ * the config editor drop the row.
  * @returns {Array<{ op: 'unset', path: string[] }>}
  */
 export function stateToUnsetOps() {
   return [
     { op: 'unset', path: ['light'] },
     { op: 'unset', path: ['dark'] },
+    ...FEATURE_KEYS.map((key) => ({ op: 'unset', path: [key] })),
   ]
 }
 
@@ -131,7 +188,7 @@ export function stateToUnsetOps() {
  * would leave a redundant override row behind.
  *
  * @param {unknown} user - the snapshot's `user` layer.
- * @param {{ light: string, dark: string } | null} cached - `readStoredState()`.
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean } | null} cached - `readStoredState()`.
  * @returns {boolean}
  */
 export function shouldSeed(user, cached) {
@@ -149,12 +206,12 @@ export function shouldSeed(user, cached) {
  * asynchronous `configForms` snapshot arrives.
  *
  * @param {unknown} hint - `window.__EVERFOREST_BOOT__`.
- * @returns {{ light: string, dark: string } | null} `null` when the Host half
- *   did not run (old bundle) or published an unexpected shape.
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean } | null} `null` when the Host half
+ *   did not run (old bundle) or published an unexpected shape. Feature fields
+ *   missing from an older hint resolve to their shipped defaults.
  */
 export function bootHintState(hint) {
   if (hint === null || typeof hint !== 'object' || Array.isArray(hint)) return null
   if (hint.version !== STATE_VERSION) return null
-  const normalized = normalizeStrengths(hint)
-  return { light: normalized.light, dark: normalized.dark }
+  return normalizeStateFields(hint)
 }

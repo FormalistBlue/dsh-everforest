@@ -101,6 +101,7 @@ const EXPECTED_RULES = [
   [`${MARKDOWN_SCOPE} strong`, 'color', '--everforest-color-emphasis'],
   [`${MARKDOWN_SCOPE} em`, 'color', '--everforest-color-emphasis'],
   [`${MARKDOWN_SCOPE} del`, 'color', '--everforest-color-faint'],
+  // Inline code styles conversation prose, so it stays themed regardless of codeColoring.
   [`${MARKDOWN_SCOPE} :not(pre) > code`, 'color', '--everforest-color-inline-code'],
   [`${MARKDOWN_SCOPE} [class*="fileLink"]`, 'color', '--everforest-color-link-internal'],
   [`${MARKDOWN_SCOPE} a:not([class*="fileLink"])`, 'color', '--everforest-color-link-external'],
@@ -109,9 +110,7 @@ const EXPECTED_RULES = [
   [`${MARKDOWN_SCOPE} blockquote::before`, 'background-color', '--everforest-color-quote'],
   [`${MARKDOWN_SCOPE} blockquote`, 'background-color', '--everforest-color-quote-bg'],
   [`${MARKDOWN_SCOPE} hr`, 'background-color', '--everforest-color-hr'],
-  [`${MARKDOWN_SCOPE} thead th`, 'background-color', '--everforest-color-band'],
-  [`${MARKDOWN_SCOPE} tbody tr:nth-child(even) > td`, 'background-color', '--everforest-color-zebra'],
-  [`${MARKDOWN_SCOPE} tbody tr:hover > td`, 'background-color', '--everforest-color-table-hover'],
+
   [`${MARKDOWN_SCOPE} input[type="checkbox"]:checked`, 'background-color', '--everforest-color-check'],
   [`${MARKDOWN_SCOPE} input[type="checkbox"]:checked`, 'border-color', '--everforest-color-check'],
   [`${MARKDOWN_SCOPE} li.task-list-item:has(input[type="checkbox"]:checked)`, 'color', '--everforest-color-faint'],
@@ -125,9 +124,6 @@ const EXPECTED_RULES = [
 
 /** The dark waiting row that switches to the deep contrast ink (design §13.8.1). */
 const DARK_WARN_ROW = `${STYLE_SCOPE} body[data-ds-dark-theme] [role="treeitem"][data-row-key^="session:"]:has([data-state="warning"]):not([aria-selected="true"])`
-
-/** The horizontal-scroll wrapper around every markdown table. */
-const TABLE_FRAME = `${MARKDOWN_SCOPE} [class*="tableScroll"]`
 
 /** The task-list checkbox DSH renders `disabled` (see the source comment). */
 const TASK_CHECKBOX = `${MARKDOWN_SCOPE} input[type="checkbox"]`
@@ -165,34 +161,6 @@ const EXPECTED_LITERAL_RULES = [
     ['border', 'solid var(--dsw-alias-bg-base)'],
     ['border-width', '0 1.5px 1.5px 0'],
     ['transform', 'rotate(42deg)']
-  ]],
-  [`${TABLE_FRAME}.md-table-wide`, [
-    ['width', 'max-content'],
-    ['max-width', '100%'],
-    ['margin-left', '0'],
-    ['padding-left', '0'],
-    ['overflow-x', 'auto'],
-    ['padding-bottom', '0']
-  ]],
-  [`${TABLE_FRAME}:not(.md-table-wide)`, [['border', '.5px solid var(--dsw-alias-border-l3)'], ['border-radius', 'var(--dsw-radius-sm)']]],
-  [`${TABLE_FRAME}.md-table-wide > table`, [['border', '.5px solid var(--dsw-alias-border-l3)']]],
-  [`${TABLE_FRAME} th, ${TABLE_FRAME} td`, [
-    ['padding-left', '12px'],
-    ['border-right', '.5px solid var(--dsw-alias-border-l2)'],
-    ['min-width', 'calc(64px - 12px - 16px)']
-  ]],
-  [`${TABLE_FRAME} th:last-child, ${TABLE_FRAME} td:last-child`, [['border-right', '0']]],
-  [`${TABLE_FRAME} tbody tr:last-child > td`, [['border-bottom', '0']]],
-  [`${TABLE_FRAME} td:last-child`, [['padding-right', '16px']]],
-  [`${TABLE_FRAME} th`, [['font-size', 'var(--dsh-content-font-size, 14px)'], ['font-weight', '700']]],
-  [`${TABLE_FRAME}::-webkit-scrollbar`, [['height', '10px']]],
-  [`${TABLE_FRAME}::-webkit-scrollbar-thumb`, [
-    ['border-top', '0'],
-    ['border-bottom', 'var(--everforest-table-scrollbar-inset, 5px) solid transparent'],
-    ['background-clip', 'content-box']
-  ]],
-  [`${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, [
-    ['border-bottom', '.5px solid var(--dsw-alias-border-l3)']
   ]],
   [DARK_WARN_ROW, [['color', 'var(--dsw-alias-label-primary-inverted)']]],
   [`${DARK_WARN_ROW} [class*="_time"]`, [['color', 'var(--dsw-alias-label-primary-inverted)']]],
@@ -673,11 +641,6 @@ test('colorModeStyles carries every required element rule', () => {
     assert.ok(selectors.indexOf(hover) > selectors.indexOf(base), `${state}: hover rule must follow the base rule`)
     assert.ok(hoverRole.length > 0)
   }
-  // The table-row hover fill must come after the zebra rule, or it would lose.
-  assert.ok(
-    selectors.indexOf(`${MARKDOWN_SCOPE} tbody tr:hover > td`) > selectors.indexOf(`${MARKDOWN_SCOPE} tbody tr:nth-child(even) > td`),
-    'table hover rule must follow the zebra rule'
-  )
 })
 
 test('colorModeStyles carries the literal rules (heading emphasis, quote fill shape)', () => {
@@ -694,123 +657,6 @@ test('colorModeStyles carries the literal rules (heading emphasis, quote fill sh
   const inheritAt = selectors.indexOf(`${MARKDOWN_SCOPE} :where(h1,h2,h3,h4,h5,h6) :is(strong,em)`)
   assert.ok(inheritAt > selectors.indexOf(`${MARKDOWN_SCOPE} strong`), 'heading emphasis rule must follow the strong rule')
   assert.ok(inheritAt > selectors.indexOf(`${MARKDOWN_SCOPE} em`), 'heading emphasis rule must follow the em rule')
-})
-
-test('colorModeStyles re-boxes the wide-table scroller into a fixed viewport', () => {
-  const rules = styleRules(colorModeStyles())
-  const wideRules = rules.filter((rule) => rule.selector.includes('.md-table-wide'))
-  const rebox = wideRules.find((rule) => rule.selector === `${TABLE_FRAME}.md-table-wide`)
-  assert.ok(rebox, 'expected the wide-table scroll-wrapper rule')
-  const declarations = declarationsOf(rebox.body)
-  // DSH's bleed wrapper starts at the transcript's left edge and pads the table
-  // back to the text column; the wrapper is also the scroll container, so the
-  // hover scrollbar used to start left of the table frame (2026-10-27 report).
-  // The re-box moves the wrapper onto the table: no margin / padding, the text
-  // column as the width bound (2026-10-27 report: the table ran past the text
-  // column's right edge), and an `overflow-x: auto` viewport whose scrollbar is
-  // always shown when the table is wider (2026-10-28 report: keep the columns at
-  // their natural widths and scroll, Element-table style, instead of wrapping).
-  assert.equal(declarations.get('width'), 'max-content')
-  assert.equal(declarations.get('max-width'), '100%')
-  assert.equal(declarations.get('margin-left'), '0')
-  assert.equal(declarations.get('padding-left'), '0')
-  assert.equal(declarations.get('overflow-x'), 'auto')
-  assert.equal(declarations.get('padding-bottom'), '0')
-  // No other *wrapper* rule may touch these properties: a width / margin /
-  // padding override without the matching re-box shifts the wrapper or clips
-  // the table (2026-10-27 misalignment report). The `> table` rule is exempt:
-  // it sizes the table, not the wrapper.
-  for (const rule of wideRules) {
-    if (rule === rebox || rule.selector.endsWith('> table')) continue
-    for (const property of ['width', 'max-width', 'margin-left', 'padding-left', 'overflow-x']) {
-      assert.equal(declarationsOf(rule.body).has(property), false, `${rule.selector} overrides DSH's ${property}`)
-    }
-  }
-  // Fill tables (< 4 columns, blockquote tables) keep DSH's in-column wrapper.
-  for (const rule of rules) {
-    if (!rule.selector.includes(':not(.md-table-wide)')) continue
-    for (const property of ['width', 'max-width', 'margin-left', 'padding-left', 'overflow-x']) {
-      assert.equal(declarationsOf(rule.body).has(property), false, `${rule.selector} moves DSH's fill wrapper`)
-    }
-  }
-  const frame = wideRules.find((rule) => rule.selector.endsWith('.md-table-wide > table'))
-  assert.ok(frame, 'wide tables must take the frame on the table itself')
-  const frameDeclarations = declarationsOf(frame.body)
-  assert.equal(frameDeclarations.get('border'), '.5px solid var(--dsw-alias-border-l3)')
-  // The columns keep their content widths: the wide re-box must not clamp the
-  // table or shrink cells, or the wrapper would wrap instead of scroll. The
-  // cell floor lives on the generic `th, td` rule (the plugin's 64px drag
-  // minimum, see the assertion below), not on any `.md-table-wide` rule.
-  assert.equal(frameDeclarations.has('max-width'), false, 'the table must keep its max-content width')
-  for (const rule of rules) {
-    if (!rule.selector.includes('.md-table-wide')) continue
-    assert.equal(declarationsOf(rule.body).has('min-width'), false, `${rule.selector} overrides DSH's cell floor`)
-  }
-  // DSH floors every cell at `min-width: 100px` (content box, ~128px with the
-  // 12/16px padding), which made even a one-digit `#` column that wide
-  // (2026-11-04 report). The generic cell rule brings the floor down to the
-  // plugin's own 64px border-box drag minimum, as a calc over the padding, while
-  // DSH's long-cell `max-width` cap stays untouched so wrapping does not move.
-  const cells = findRule(rules, `${TABLE_FRAME} th, ${TABLE_FRAME} td`, 'min-width')
-  assert.ok(cells, 'expected the generic cell rule to carry the column floor')
-  assert.equal(declarationsOf(cells.body).get('min-width'), 'calc(64px - 12px - 16px)')
-})
-
-test('colorModeStyles reserves a 10px table scrollbar track for a 5px inset pill', () => {
-  const rules = styleRules(colorModeStyles())
-  // 2026-10-29 request: the table's horizontal scrollbar should get thicker on
-  // hover so it is easier to grab. The track is a constant 10px (double DSH's
-  // 5px), the thumb paints only the top 5px of it at rest — the same pill DSH
-  // paints, right under the table — and the inset is a custom property so
-  // `src/table-scrollbar.js` can animate the growth to 10px. Chromium never runs
-  // CSS transitions on scrollbar pseudo-elements, so no `:hover` rule lives in
-  // this stylesheet; the module (and its tests) own the transition.
-  const track = findRule(rules, `${TABLE_FRAME}::-webkit-scrollbar`, 'height')
-  assert.ok(track, 'expected the table scrollbar track rule')
-  assert.equal(declarationsOf(track.body).get('height'), '10px')
-  const thumb = findRule(rules, `${TABLE_FRAME}::-webkit-scrollbar-thumb`, 'border-bottom')
-  assert.ok(thumb, 'expected the table scrollbar thumb rule')
-  assert.equal(
-    declarationsOf(thumb.body).get('border-bottom'),
-    'var(--everforest-table-scrollbar-inset, 5px) solid transparent',
-    'the inset that keeps the pill thin and lets the module animate it'
-  )
-  assert.equal(declarationsOf(thumb.body).get('border-top'), '0')
-  assert.equal(declarationsOf(thumb.body).get('background-clip'), 'content-box', 'the inset is transparent, not painted over')
-  // A wide table's frame lives on the `<table>` itself, so the bar below it had
-  // no bottom rule (2026-11-10 request: the bar itself should carry a border
-  // along its bottom edge). The border rides the scrollbar's track, which
-  // only exists while the table actually overflows, so no JS or layout space is
-  // needed. It must stay scoped to the wide re-boxing: a fill table already
-  // carries its own wrapper border and would show two lines.
-  const barFrame = findRule(rules, `${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, 'border-bottom')
-  assert.ok(barFrame, 'expected the wide table scrollbar track rule')
-  assert.equal(
-    declarationsOf(barFrame.body).get('border-bottom'),
-    '.5px solid var(--dsw-alias-border-l3)',
-    'the hairline must match the plugin frame strength and colour'
-  )
-  // Nothing else may style these scrollbar parts: an unscoped or conflicting
-  // `::-webkit-scrollbar` rule would move every scrollbar in the app.
-  const scrollbarRules = rules.filter((rule) => rule.selector.includes('::-webkit-scrollbar'))
-  assert.deepEqual(
-    scrollbarRules.map((rule) => rule.selector).sort(),
-    [
-      `${TABLE_FRAME}::-webkit-scrollbar`,
-      `${TABLE_FRAME}::-webkit-scrollbar-thumb`,
-      `${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`
-    ].sort()
-  )
-  assert.equal(
-    rules.some((rule) => rule.selector === `${TABLE_FRAME}::-webkit-scrollbar-track`),
-    false,
-    'the track rule must not leak to fill tables (their wrapper already draws the frame)'
-  )
-  assert.equal(
-    rules.some((rule) => rule.selector.includes('::-webkit-scrollbar') && rule.selector.includes(':hover')),
-    false,
-    'the hover state is animated from JS, not switched by a CSS :hover rule'
-  )
 })
 
 test('colorModeStyles only contains valid #RRGGBB colours and declared variables', () => {

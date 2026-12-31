@@ -26,11 +26,25 @@ import vm from 'node:vm'
 
 import { BOOT_TOKENS, Config, ENTRY_ID, apply, createBootScript } from '../index.js'
 import { hostState } from '../src/host-config.js'
+import { FEATURE_DEFAULTS, FEATURE_KEYS } from '../src/features.js'
 import { DEFAULT_STATE, STRENGTHS } from '../src/palette.js'
 import { STORAGE_KEY, STATE_VERSION } from '../src/state.js'
 import { tokensFor } from '../src/tokens.js'
 
 const BOOT_HINT = '__EVERFOREST_BOOT__'
+const CODE_BLOCK_TOKEN = '--dsw-alias-markdown-code-block'
+
+const DEFAULT_FULL = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }
+
+/** One state / hint object with the feature defaults and optional overrides. */
+function full(light, dark, features = {}) {
+  return { light, dark, ...FEATURE_DEFAULTS, ...features }
+}
+
+/** The versioned hint the boot row publishes. */
+function hint(light, dark, features = {}) {
+  return { version: STATE_VERSION, ...full(light, dark, features) }
+}
 
 /**
  * Run a generated boot script against a fake document.
@@ -77,16 +91,23 @@ function runBootScript ({ text, host, dark = false, source = null, stored = null
   return { written, window }
 }
 
+/** The boot tokens painted for a feature state (`codeColoring` off skips the code surface). */
+function bootTokenNames(features = {}) {
+  return features.codeColoring === false
+    ? BOOT_TOKENS.filter((name) => name !== CODE_BLOCK_TOKEN)
+    : [...BOOT_TOKENS]
+}
+
 /** Expected boot values for one variant, straight from the Client token layer. */
-function expectedBootValues (scheme, strength) {
-  const overlay = tokensFor({ light: strength, dark: strength })
-  return Object.fromEntries(BOOT_TOKENS.map((name) => [name, overlay[name][scheme]]))
+function expectedBootValues (scheme, strength, features = {}) {
+  const overlay = tokensFor({ light: strength, dark: strength }, { codeColoring: features.codeColoring !== false })
+  return Object.fromEntries(bootTokenNames(features).map((name) => [name, overlay[name][scheme]]))
 }
 
 /** Assert a run wrote exactly the expected boot subset for one variant. */
-function assertPalette (written, scheme, strength, label) {
-  const expected = expectedBootValues(scheme, strength)
-  assert.deepEqual([...written.keys()], [...BOOT_TOKENS], `${label}: unexpected token set`)
+function assertPalette (written, scheme, strength, label, features = {}) {
+  const expected = expectedBootValues(scheme, strength, features)
+  assert.deepEqual([...written.keys()], bootTokenNames(features), `${label}: unexpected token set`)
   for (const [name, value] of Object.entries(expected)) {
     assert.equal(written.get(name), value, `${label}: ${name} does not match the Client layer`)
   }
@@ -154,18 +175,21 @@ function emitRow (harness) {
 }
 
 /** Mutable volatile config references, like the Loader's in-place updates. */
-function createLiveConfig (initial = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark }) {
-  const values = { ...initial }
+function createLiveConfig (initial = {}) {
+  const values = { ...DEFAULT_FULL, ...initial }
   return {
     config: {
       light: { get: () => values.light },
       dark: { get: () => values.dark },
+      workspaceStatusTray: { get: () => values.workspaceStatusTray },
+      tableTools: { get: () => values.tableTools },
+      codeColoring: { get: () => values.codeColoring },
     },
     values,
   }
 }
 
-test('Config declares exactly the two live-editable strength fields', () => {
+test('Config declares the two strengths and three live-editable feature switches', () => {
   assert.equal(ENTRY_ID, 'everforest')
   const json = Config.toJSON()
   assert.ok(json, 'Config.toJSON() must produce a serializable document')
@@ -173,55 +197,67 @@ test('Config declares exactly the two live-editable strength fields', () => {
   // `dsh-settings` projects only fields whose nearest volatile ancestor is live.
   // Marking the leaves (not the whole object) is required: schemastery rejects
   // a volatile field inside a volatile object.
+  // The switches stay flat top-level fields: schemastery rejects volatile
+  // inside volatile, and the settings form's mutation paths stay one segment.
   const fields = Config.dict
-  assert.deepEqual(Object.keys(fields).sort(), ['dark', 'light'])
+  assert.deepEqual(Object.keys(fields).sort(), ['codeColoring', 'dark', 'light', 'tableTools', 'workspaceStatusTray'])
   assert.equal(fields.light.meta.volatile, true, 'light must be volatile (live-editable)')
   assert.equal(fields.dark.meta.volatile, true, 'dark must be volatile (live-editable)')
   assert.equal(fields.light.meta.default, DEFAULT_STATE.light)
   assert.equal(fields.dark.meta.default, DEFAULT_STATE.dark)
+  for (const key of FEATURE_KEYS) {
+    assert.equal(fields[key].meta.volatile, true, `${key} must be volatile (live-editable)`)
+    assert.equal(fields[key].meta.default, FEATURE_DEFAULTS[key], `${key} default`)
+  }
 
   // The Loader validates hand-edited profile patches with this schema.
   const parsed = Config({})
   assert.equal(parsed.light.get(), DEFAULT_STATE.light)
   assert.equal(parsed.dark.get(), DEFAULT_STATE.dark)
+  for (const key of FEATURE_KEYS) assert.equal(parsed[key].get(), FEATURE_DEFAULTS[key])
   assert.equal(Config({ light: 'soft' }).light.get(), 'soft')
+  assert.equal(Config({ tableTools: false }).tableTools.get(), false)
   assert.throws(() => Config({ light: 'nope' }), 'an invalid hand-edited strength must be rejected')
   assert.throws(() => Config({ light: 'hard', dark: 'nope' }))
+  assert.throws(() => Config({ tableTools: 'no' }), 'an invalid hand-edited switch must be rejected')
 
   // Compatibility: a 0.4.x profile patch still carries `colorMode`. schemastery
   // tolerates unknown keys, so the entry keeps activating and the stale value is
   // simply ignored (no throw, no field in the projected form).
   for (const legacy of [{ light: 'soft', colorMode: true }, { colorMode: false }, { colorMode: 'on' }]) {
     assert.doesNotThrow(() => Config(legacy), `a legacy colorMode key must not reject the patch: ${JSON.stringify(legacy)}`)
+    const legacyParsed = Config(legacy)
+    for (const key of FEATURE_KEYS) assert.equal(legacyParsed[key].get(), FEATURE_DEFAULTS[key])
   }
   assert.equal(Object.prototype.hasOwnProperty.call(Config.dict, 'colorMode'), false)
 })
 
 test('hostState() reads volatile references at call time and validates each side', () => {
   const live = createLiveConfig()
-  assert.deepEqual(hostState(live.config), { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark })
+  assert.deepEqual(hostState(live.config), DEFAULT_FULL)
 
   live.values.light = 'soft'
   live.values.dark = 'hard'
-  assert.deepEqual(hostState(live.config), { light: 'soft', dark: 'hard' })
+  assert.deepEqual(hostState(live.config), full('soft', 'hard'))
 
-  // The boot pair is strength-only: no color-mode field exists in the Host
-  // config any more (2026-10-24), and a stray one is ignored.
+  live.values.tableTools = false
+  live.values.codeColoring = false
+  assert.deepEqual(hostState(live.config), full('soft', 'hard', { tableTools: false, codeColoring: false }))
+
+  // The boot state never carries a colorMode field; a stray legacy one is ignored.
   assert.equal(Object.prototype.hasOwnProperty.call(hostState(live.config), 'colorMode'), false)
-  assert.deepEqual(hostState({ ...live.config, colorMode: { get: () => false } }), { light: 'soft', dark: 'hard' })
+  assert.deepEqual(hostState({ ...live.config, colorMode: { get: () => false } }), full('soft', 'hard', { tableTools: false, codeColoring: false }))
 
-  // Defensive: the boot row embeds strings, so anything outside the enum must
-  // fall back instead of reaching the script.
-  assert.deepEqual(hostState({ light: { get: () => 'nope' }, dark: { get: () => 42 } }), {
-    light: DEFAULT_STATE.light,
-    dark: DEFAULT_STATE.dark,
-  })
-  assert.deepEqual(hostState({ light: { get: () => { throw new Error('throwing reference') } } }), {
-    light: DEFAULT_STATE.light,
-    dark: DEFAULT_STATE.dark,
-  })
-  assert.deepEqual(hostState(undefined), { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark })
-  assert.deepEqual(hostState(null), { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark })
+  // Missing feature references fall back to their shipped default (a Host that
+  // only knew the strengths still boots with every feature on).
+  assert.deepEqual(hostState({ light: { get: () => 'soft' }, dark: { get: () => 'hard' } }), full('soft', 'hard'))
+
+  // Defensive: the boot row embeds strings and booleans, so anything outside
+  // the enum / boolean must fall back instead of reaching the script.
+  assert.deepEqual(hostState({ light: { get: () => 'nope' }, dark: { get: () => 42 }, tableTools: { get: () => 'no' } }), DEFAULT_FULL)
+  assert.deepEqual(hostState({ light: { get: () => { throw new Error('throwing reference') } } }), DEFAULT_FULL)
+  assert.deepEqual(hostState(undefined), DEFAULT_FULL)
+  assert.deepEqual(hostState(null), DEFAULT_FULL)
 })
 
 test('apply() contributes exactly one body script row', () => {
@@ -300,6 +336,7 @@ test('every emit reads the current Host value instead of freezing it at apply()'
   // emit must pick the new pair up.
   live.values.light = 'soft'
   live.values.dark = 'hard'
+  live.values.tableTools = false
   const secondText = emitRow({ recorded }).text
   assert.notEqual(secondText, firstText, 'the row text was frozen at apply time')
   const second = runBootScript({ text: secondText, source: 'dark', dark: true })
@@ -309,19 +346,19 @@ test('every emit reads the current Host value instead of freezing it at apply()'
   // The Host pair is also what the boot hint publishes for the Client first frame.
   assert.deepEqual(
     { ...second.window[BOOT_HINT] },
-    { version: STATE_VERSION, light: 'soft', dark: 'hard' },
+    hint('soft', 'hard', { tableTools: false }),
   )
 })
 
 test('host fallback paints a fresh browser profile; the localStorage cache still wins', () => {
-  const host = { light: 'soft', dark: 'medium' }
+  const host = full('soft', 'medium')
 
   // No cache at all (new browser / random port / cleared site data): paint Host.
   const fresh = runBootScript({ host, source: 'light' })
   assertPalette(fresh.written, 'light', 'soft', 'fresh light')
   const freshDark = runBootScript({ host, source: 'dark', dark: true })
   assertPalette(freshDark.written, 'dark', 'medium', 'fresh dark')
-  assert.deepEqual({ ...fresh.window[BOOT_HINT] }, { version: STATE_VERSION, light: 'soft', dark: 'medium' })
+  assert.deepEqual({ ...fresh.window[BOOT_HINT] }, hint('soft', 'medium'))
 
   // A valid cache is fresher than a Desktop payload frozen at Host-ready time.
   const cached = JSON.stringify({ version: STATE_VERSION, light: 'hard', dark: 'soft' })
@@ -329,7 +366,7 @@ test('host fallback paints a fresh browser profile; the localStorage cache still
   assertPalette(fromCache.written, 'light', 'hard', 'cache wins on light')
   const fromCacheDark = runBootScript({ host, source: 'dark', dark: true, stored: cached })
   assertPalette(fromCacheDark.written, 'dark', 'soft', 'cache wins on dark')
-  assert.deepEqual({ ...fromCacheDark.window[BOOT_HINT] }, { version: STATE_VERSION, light: 'hard', dark: 'soft' })
+  assert.deepEqual({ ...fromCacheDark.window[BOOT_HINT] }, hint('hard', 'soft'))
 
   // Mixed validity: each stored field is validated on its own.
   const partial = JSON.stringify({ version: STATE_VERSION, light: 'nope', dark: 'hard' })
@@ -371,7 +408,7 @@ test('a legacy cache payload with the retired colorMode flag boots identically',
   const plainRun = runBootScript({ source: 'light', stored: plain })
   assert.deepEqual([...legacyOnRun.written.entries()], [...plainRun.written.entries()])
   assert.deepEqual([...legacyOffRun.written.entries()], [...plainRun.written.entries()])
-  assert.deepEqual({ ...legacyOnRun.window[BOOT_HINT] }, { version: STATE_VERSION, light: 'soft', dark: 'hard' })
+  assert.deepEqual({ ...legacyOnRun.window[BOOT_HINT] }, hint('soft', 'hard'))
 })
 
 test('no stored choice and no Host pair paints the default pairing (dark soft / light hard)', () => {
@@ -403,7 +440,7 @@ test('blocked or missing storage never breaks the boot paint', () => {
   assert.equal(noBody.written.size, 0, 'no body means no paint and no throw')
   // The hint is published before the body check, so a head-only document still
   // hands the pair to the Client half if it ever mounts.
-  assert.deepEqual({ ...noBody.window[BOOT_HINT] }, { version: STATE_VERSION, light: 'soft', dark: 'medium' })
+  assert.deepEqual({ ...noBody.window[BOOT_HINT] }, hint('soft', 'medium'))
 })
 
 test('the script is idempotent', () => {
@@ -443,4 +480,35 @@ test('the boot subset covers the loading spinner ring and progress arc', () => {
     assert.equal(typeof written.get(name), 'string')
     assert.ok(written.get(name).trim() !== '', `${name} painted empty`)
   }
+})
+
+test('feature toggles in the cache reach the boot hint and each key is validated', () => {
+  const stored = JSON.stringify({
+    version: STATE_VERSION,
+    light: 'soft',
+    dark: 'hard',
+    workspaceStatusTray: false,
+    tableTools: 'no',
+    codeColoring: false,
+  })
+  const run = runBootScript({ source: 'light', stored })
+  assert.deepEqual(
+    { ...run.window[BOOT_HINT] },
+    hint('soft', 'hard', { workspaceStatusTray: false, codeColoring: false }),
+  )
+  // The Host fallback carries the missing / invalid toggles.
+  const fresh = runBootScript({ host: full('medium', 'medium', { tableTools: false }), source: 'light' })
+  assert.deepEqual({ ...fresh.window[BOOT_HINT] }, hint('medium', 'medium', { tableTools: false }))
+})
+
+test('codeColoring off skips the code-block surface token on the first frame', () => {
+  const stored = JSON.stringify({ version: STATE_VERSION, light: 'soft', dark: 'hard', codeColoring: false })
+  const run = runBootScript({ source: 'light', stored })
+  // Every other boot token is painted; the code-block canvas is left to DSH.
+  assertPalette(run.written, 'light', 'soft', 'codeColoring off', { codeColoring: false })
+  assert.equal(run.written.has(CODE_BLOCK_TOKEN), false)
+  assert.ok(run.written.size > 0)
+  // With the switch on the token is painted again.
+  const on = runBootScript({ source: 'light', dark: false, stored: JSON.stringify({ version: STATE_VERSION, light: 'soft', dark: 'hard' }) })
+  assert.equal(on.written.has(CODE_BLOCK_TOKEN), true)
 })

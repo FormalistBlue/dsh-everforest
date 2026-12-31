@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { MARKDOWN_SCOPE } from '../src/color-mode.js'
+import { TABLE_SCOPE } from '../src/table-tools.js'
 import { headerSignature } from '../src/colwidth-store.js'
 import {
   COLUMN_VARIABLE,
@@ -38,7 +38,7 @@ test('tableResizeStyles scopes every rule to the markdown content layer', () => 
   assert.ok(rules.length > MAX_COLUMNS, 'expected the generated width rules')
   for (const rule of rules) {
     if (rule.selector.startsWith('html[')) continue
-    assert.ok(rule.selector.startsWith(MARKDOWN_SCOPE), `unscoped selector: ${rule.selector}`)
+    assert.ok(rule.selector.startsWith(TABLE_SCOPE), `unscoped selector: ${rule.selector}`)
   }
   assert.doesNotMatch(tableResizeStyles(), /#[0-9a-zA-Z]+/)
 })
@@ -46,12 +46,12 @@ test('tableResizeStyles scopes every rule to the markdown content layer', () => 
 test('tableResizeStyles locks fixed layout and emits one width rule per column', () => {
   const rules = styleRules(tableResizeStyles())
   const table = `table[${RESIZABLE_ATTR}]`
-  const lock = rules.find((rule) => rule.selector === `${MARKDOWN_SCOPE} ${table}`)
+  const lock = rules.find((rule) => rule.selector === `${TABLE_SCOPE} ${table}`)
   assert.ok(lock, 'missing table lock rule')
   assert.equal(declarationsOf(lock.body).get('table-layout'), 'fixed')
 
   for (let column = 1; column <= MAX_COLUMNS; column += 1) {
-    const selector = `${MARKDOWN_SCOPE} ${table} > thead > tr > th:nth-child(${column})`
+    const selector = `${TABLE_SCOPE} ${table} > thead > tr > th:nth-child(${column})`
     const rule = rules.find((entry) => entry.selector === selector)
     assert.ok(rule, `missing width rule for column ${column}`)
     assert.equal(declarationsOf(rule.body).get('width'), `var(${COLUMN_VARIABLE}${column})`)
@@ -73,21 +73,21 @@ test('tableResizeStyles overrides the renderer cell caps and paints the edge gui
   assert.equal(declarationsOf(cells.body).get('min-width'), '0')
   assert.equal(declarationsOf(cells.body).get('max-width'), 'none')
 
-  const edge = rules.find((rule) => rule.selector === `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}]`)
+  const edge = rules.find((rule) => rule.selector === `${TABLE_SCOPE} thead th[${EDGE_ATTR}]`)
   assert.ok(edge, 'missing edge cursor rule')
   assert.equal(declarationsOf(edge.body).get('cursor'), 'col-resize')
 
-  const guide = rules.find((rule) => rule.selector === `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}]::after`)
+  const guide = rules.find((rule) => rule.selector === `${TABLE_SCOPE} thead th[${EDGE_ATTR}]::after`)
   assert.ok(guide, 'missing edge guide rule')
   // The handle colour is a color-mode role (2026-10-30: the accent aqua was too
   // bright); the plain-token brand is only the fallback for a document without
   // the color-mode sheet.
-  assert.equal(declarationsOf(guide.body).get('background-color'), 'var(--everforest-color-table-handle, var(--dsw-alias-brand-primary))')
+  assert.equal(declarationsOf(guide.body).get('background-color'), 'var(--everforest-table-handle, var(--dsw-alias-brand-primary))')
   assert.equal(declarationsOf(guide.body).get('pointer-events'), 'none')
 
   // The wide table's last-column handle sits on the outer border, which the
   // clipping scroll wrapper would otherwise swallow half of.
-  const outerGuide = rules.find((rule) => rule.selector === `${MARKDOWN_SCOPE} .md-table-wide thead th:last-child[${EDGE_ATTR}]::after`)
+  const outerGuide = rules.find((rule) => rule.selector === `${TABLE_SCOPE} .md-table-wide thead th:last-child[${EDGE_ATTR}]::after`)
   assert.ok(outerGuide, 'missing wide last-column guide rule')
   assert.equal(declarationsOf(outerGuide.body).get('right'), '0')
 })
@@ -98,7 +98,7 @@ test('tableResizeStyles keeps the guide inside the header row in every state', (
   // dragging — a drag highlights only the header row's border line, not the
   // whole column edge. The guide is the header cell's `::after`, so the only
   // geometry it needs is "fill the cell box".
-  const guide = rules.find((rule) => rule.selector === `${MARKDOWN_SCOPE} thead th[${EDGE_ATTR}]::after`)
+  const guide = rules.find((rule) => rule.selector === `${TABLE_SCOPE} thead th[${EDGE_ATTR}]::after`)
   assert.ok(guide, 'missing edge guide rule')
   const declarations = declarationsOf(guide.body)
   assert.equal(declarations.get('top'), '0')

@@ -17,14 +17,18 @@
  * switches it back to `system` (or a fixed side) without touching the palette
  * strengths. Color mode has no control here: since 2026-10-24 it ships as a
  * default feature (see `src/color-mode.js`), so the 0.4.x switch, its swatches
- * and its copy are gone. Explanatory copy is deliberately absent: DSH's own
- * Appearance row does not show any, and the user's 2026-10-23 screenshot review
- * asked to remove it here as well.
+ * and its copy are gone. Since 2026-12-31 a "功能 / Features" group holds the
+ * three feature switches of `src/features.js` (workspace status tray, table
+ * enhancements, code coloring) as `role="switch"` rows. Explanatory copy is
+ * deliberately absent: DSH's own Appearance row does not show any, and the
+ * user's 2026-10-23 screenshot review asked to remove it here as well.
  *
  * Styling uses only `--dsw-*` design tokens for interface colors. The palette
  * colors in the preview stripes are Everforest data, supplied inline by the
  * injected palette module (artwork, not chrome).
  */
+
+import { FEATURE_KEYS, normalizeFeatures } from './features.js'
 
 /**
  * Stylesheet for the Settings page.
@@ -250,6 +254,69 @@ export const SETTINGS_STYLES = `
   white-space: nowrap;
   border: 0;
 }
+.everforest-feature-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.everforest-feature {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  transition: border-color .12s ease, background-color .12s ease;
+}
+.everforest-feature:hover {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.everforest-feature:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.everforest-switch {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  border: var(--everforest-border-width) solid var(--dsw-alias-border-l4);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l4);
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.everforest-feature[aria-checked='true'] .everforest-switch {
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-brand-primary);
+}
+.everforest-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-base);
+  transition: transform .12s ease;
+}
+.everforest-feature[aria-checked='true'] .everforest-switch-thumb {
+  transform: translateX(14px);
+}
 `
 
 /** Color schemes in display order (dark group first, then light). */
@@ -290,7 +357,7 @@ const FALLBACK_STRENGTHS = ['hard', 'medium', 'soft']
 
 /** Used when the page is mounted without a store (should not happen in DSH). */
 const EMPTY_SNAPSHOT = {
-  state: { light: 'hard', dark: 'soft' },
+  state: { light: 'hard', dark: 'soft', workspaceStatusTray: true, tableTools: true, codeColoring: true },
   theme: { preference: 'system', active: { colorScheme: 'dark' } },
 }
 
@@ -300,6 +367,7 @@ const EMPTY_STORE = {
   subscribe: () => () => {},
   select: () => {},
   reset: () => {},
+  setFeature: () => {},
   setPreference: () => {},
 }
 
@@ -364,9 +432,9 @@ export function createSettingsComponent(dependencies) {
   /**
    * Read a legal state out of a store snapshot.
    *
-   * Only the two strengths matter to this page; the retired `colorMode` flag of
-   * a 0.4.x snapshot is ignored, and a missing/hostile field falls back to the
-   * shipped default like the cache and Host normalizers do.
+   * Strengths and the three feature toggles are normalized with the same rules
+   * as the cache and Host normalizers; the retired `colorMode` flag of a 0.4.x
+   * snapshot is ignored.
    * @param {object | undefined} snapshot
    */
   function stateFromSnapshot(snapshot) {
@@ -378,6 +446,7 @@ export function createSettingsComponent(dependencies) {
     return {
       light: strengths.includes(raw.light) ? raw.light : fallback.light,
       dark: strengths.includes(raw.dark) ? raw.dark : fallback.dark,
+      ...normalizeFeatures(raw),
     }
   }
 
@@ -594,6 +663,47 @@ export function createSettingsComponent(dependencies) {
       ])
     }
 
+    /** One feature row: label + native button switch (`role="switch"`). */
+    function renderFeatureSwitch(key) {
+      const enabled = state[key] !== false
+      const labelId = 'everforest-feature-' + key
+      return h('button', {
+        key,
+        type: 'button',
+        role: 'switch',
+        className: 'everforest-feature',
+        'aria-checked': enabled ? 'true' : 'false',
+        'aria-labelledby': labelId,
+        'data-feature': key,
+        onClick: () => {
+          if (typeof store.setFeature === 'function') store.setFeature(key, !enabled)
+        },
+      }, [
+        h('span', { key: 'label', id: labelId, className: 'everforest-feature-label' }, t('feature.' + key)),
+        h('span', { key: 'switch', className: 'everforest-switch', 'aria-hidden': 'true' }, [
+          h('span', { key: 'thumb', className: 'everforest-switch-thumb' }),
+        ]),
+      ])
+    }
+
+    /** Feature switches section: the three switches of `src/features.js`. */
+    function renderFeatures() {
+      const headingId = 'everforest-features-title'
+      return h('section', {
+        key: 'features',
+        className: 'everforest-group everforest-features',
+        'aria-labelledby': headingId,
+      }, [
+        h('h3', { key: 'heading', id: headingId, className: 'everforest-group-title' }, t('features.title')),
+        h('div', {
+          key: 'list',
+          className: 'everforest-feature-list',
+          role: 'group',
+          'aria-label': t('features.label'),
+        }, FEATURE_KEYS.map((key) => renderFeatureSwitch(key))),
+      ])
+    }
+
     /** Current pairing, actual appearance, and the restore-defaults action. */
     function renderCurrent() {
       const darkLabel = t('group.dark') + ' ' + t('strength.' + state.dark)
@@ -632,6 +742,7 @@ export function createSettingsComponent(dependencies) {
         ]),
       renderAppearance(),
       GROUP_SCHEMES.map((scheme) => renderGroup(scheme)),
+      renderFeatures(),
       renderCurrent(),
     ])
   }

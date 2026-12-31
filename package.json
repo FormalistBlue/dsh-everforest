@@ -45,6 +45,7 @@
     "client.js",
     "src/palette.js",
     "src/color.js",
+    "src/features.js",
     "src/tokens.js",
     "src/state.js",
     "src/host-config.js",
