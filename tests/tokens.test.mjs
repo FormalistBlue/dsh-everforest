@@ -6,7 +6,6 @@ import { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } from '../src/palette.js'
 import { alpha, contrastRatio, hexToRgb, isHex, mix, relativeLuminance } from '../src/color.js'
 import {
   AUXILIARY_TOKEN_NAMES,
-  CODE_COLORING_TOKENS,
   COMPAT_ALIAS_NAMES,
   INHERITED_TOKEN_NAMES,
   SELF_CHECK_TOKENS,
@@ -806,40 +805,29 @@ test('tokensFor memoises one overlay per normalised strength pair', () => {
   )
 })
 
-test('tokensFor supports the codeColoring switch and drops exactly the code tokens', () => {
+test('code colouring tokens are always emitted and a retired switch cannot drop them', () => {
   const full = tokensFor(DEFAULT_STATE)
-  const off = tokensFor(DEFAULT_STATE, { codeColoring: false })
-  assert.equal(CODE_COLORING_TOKENS.length, 30)
-  for (const name of CODE_COLORING_TOKENS) {
-    assert.ok(Object.prototype.hasOwnProperty.call(full, name), `${name} must be emitted when codeColoring is on`)
-    assert.equal(Object.prototype.hasOwnProperty.call(off, name), false, `${name} must be dropped when codeColoring is off`)
-  }
-  assert.equal(Object.keys(off).length, Object.keys(full).length - CODE_COLORING_TOKENS.length)
-  for (const name of Object.keys(full)) {
-    if (CODE_COLORING_TOKENS.includes(name)) continue
-    assert.deepEqual(off[name], full[name], `${name} unchanged`)
-  }
-  // Default and explicit true agree; the overlay cache distinguishes the switch.
-  assert.deepEqual(tokensFor(DEFAULT_STATE, { codeColoring: true }), full)
-  assert.deepEqual(tokensFor(DEFAULT_STATE), full)
-  assert.notEqual(tokensFor(DEFAULT_STATE, { codeColoring: false }), full)
-  // The code-block surface, diff and JSON tree are part of the switch.
+  // The code-block surface, diff, JSON tree and Shiki roles always ship with
+  // the theme, alongside the inline-code chip that styles conversation prose.
   for (const name of [
     '--dsw-alias-markdown-code-block',
+    '--dsw-alias-markdown-code-block-banner',
+    '--dsw-alias-markdown-code-segment-selected',
     '--dsw-alias-code-diff-added',
+    '--dsw-alias-code-diff-deleted',
     '--dsw-alias-file-diff-added-bg',
+    '--dsw-alias-file-diff-deleted-bg',
     '--shiki-token-keyword',
+    '--shiki-token-string',
+    '--shiki-background',
     '--dsw-alias-json-tree-keyword',
+    '--dsw-alias-json-tree-string',
+    '--dsw-alias-markdown-inline-code',
+    '--dsw-alias-turn-trigger-bg',
   ]) {
-    assert.ok(CODE_COLORING_TOKENS.includes(name), `${name} belongs to codeColoring`)
-    assert.equal(Object.prototype.hasOwnProperty.call(off, name), false)
+    assert.ok(Object.prototype.hasOwnProperty.call(full, name), `${name} must always be emitted`)
   }
-  // Inline code chips style conversation prose, so they keep the theme chip
-  // when the switch is off (2026-12-31 request).
-  assert.equal(CODE_COLORING_TOKENS.includes('--dsw-alias-markdown-inline-code'), false)
-  assert.deepEqual(off['--dsw-alias-markdown-inline-code'], full['--dsw-alias-markdown-inline-code'])
-  // Theme chrome tokens that merely read the code surface stay on (turn trigger).
-  assert.ok(Object.prototype.hasOwnProperty.call(off, '--dsw-alias-turn-trigger-bg'))
-  // The compat alias layer still resolves with the code tokens removed.
-  assert.doesNotThrow(() => compatAliasesFor(off))
+  // A legacy option or state field cannot change the overlay or its cache key.
+  assert.equal(tokensFor(DEFAULT_STATE, { codeColoring: false }), full)
+  assert.equal(tokensFor({ ...DEFAULT_STATE, codeColoring: false }), full)
 })

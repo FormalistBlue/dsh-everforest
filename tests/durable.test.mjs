@@ -81,11 +81,12 @@ test('stateFromHost validates strengths and feature booleans', () => {
 
   // A Host value can never escape the enum / boolean contract.
   for (const strength of STRENGTHS) {
-    const state = stateFromHost({ light: strength, dark: strength, colorMode: 'yes', codeColoring: 'off' })
+    const state = stateFromHost({ light: strength, dark: strength, colorMode: 'yes', islandPreview: false, codeColoring: 'off' })
     assert.ok(STRENGTHS.includes(state.light))
     assert.ok(STRENGTHS.includes(state.dark))
     assert.equal(Object.prototype.hasOwnProperty.call(state, 'colorMode'), false)
-    assert.equal(state.codeColoring, true)
+    assert.equal(Object.prototype.hasOwnProperty.call(state, 'islandPreview'), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(state, 'codeColoring'), false)
   }
 })
 
@@ -96,8 +97,13 @@ test('statesEqual and isDefaultState compare strengths and every feature toggle'
   assert.equal(statesEqual(base, full({ light: 'hard', dark: 'medium' })), false)
   assert.equal(statesEqual(base, full({ light: 'hard', dark: 'soft' }, { tableTools: false })), false)
   assert.equal(
-    statesEqual(full({ light: 'hard', dark: 'soft' }, { codeColoring: false }), full({ light: 'hard', dark: 'soft' }, { codeColoring: false })),
+    statesEqual(full({ light: 'hard', dark: 'soft' }, { statusTriage: false }), full({ light: 'hard', dark: 'soft' }, { statusTriage: false })),
     true,
+  )
+  assert.equal(
+    statesEqual(full({ light: 'hard', dark: 'soft' }, { codeColoring: false }), base),
+    true,
+    'retired switch fields are ignored',
   )
   // Missing feature fields count as defaults on both sides.
   assert.equal(statesEqual({ light: 'hard', dark: 'soft' }, base), true)
@@ -127,30 +133,28 @@ test('set ops carry both strengths in one atomic mutation', () => {
 
 test('feature set ops write only their own field', () => {
   assert.deepEqual(featureSetOps('tableTools', false), [{ op: 'set', path: ['tableTools'], value: false }])
-  assert.deepEqual(featureSetOps('codeColoring', true), [{ op: 'set', path: ['codeColoring'], value: true }])
+  assert.deepEqual(featureSetOps('statusTriage', true), [{ op: 'set', path: ['statusTriage'], value: true }])
   assert.deepEqual(FEATURE_KEYS.map((key) => featureSetOps(key, true)[0].path[0]), FEATURE_KEYS)
   // Unknown keys and non-booleans are ignored, never written.
   assert.deepEqual(featureSetOps('nope', false), [])
   assert.deepEqual(featureSetOps('tableTools', 'false'), [])
   assert.deepEqual(featureSetOps('light', 'soft'), [])
+  assert.deepEqual(featureSetOps('islandPreview', false), [], 'the retired preview switch cannot be written')
+  assert.deepEqual(featureSetOps('codeColoring', false), [], 'the retired code-colouring switch cannot be written')
 })
 
 test('featuresToSetOps and stateToFullSetOps write every field for the seed migration', () => {
   assert.deepEqual(featuresToSetOps({ tableTools: false }), [
     { op: 'set', path: ['workspaceStatusTray'], value: true },
     { op: 'set', path: ['statusTriage'], value: true },
-    { op: 'set', path: ['islandPreview'], value: true },
     { op: 'set', path: ['tableTools'], value: false },
-    { op: 'set', path: ['codeColoring'], value: true },
   ])
   assert.deepEqual(stateToFullSetOps({ light: 'soft', dark: 'hard', tableTools: false }), [
     { op: 'set', path: ['light'], value: 'soft' },
     { op: 'set', path: ['dark'], value: 'hard' },
     { op: 'set', path: ['workspaceStatusTray'], value: true },
     { op: 'set', path: ['statusTriage'], value: true },
-    { op: 'set', path: ['islandPreview'], value: true },
     { op: 'set', path: ['tableTools'], value: false },
-    { op: 'set', path: ['codeColoring'], value: true },
   ])
 })
 
@@ -160,9 +164,7 @@ test('unset ops clear both strengths and every feature toggle', () => {
     { op: 'unset', path: ['dark'] },
     { op: 'unset', path: ['workspaceStatusTray'] },
     { op: 'unset', path: ['statusTriage'] },
-    { op: 'unset', path: ['islandPreview'] },
     { op: 'unset', path: ['tableTools'] },
-    { op: 'unset', path: ['codeColoring'] },
   ])
 })
 
@@ -189,8 +191,8 @@ test('shouldSeed only migrates a real cache choice when the Host has no choice',
 test('bootHintState accepts the versioned state the Host row publishes', () => {
   assert.deepEqual(bootHintState({ version: STATE_VERSION, light: 'soft', dark: 'medium' }), full({ light: 'soft', dark: 'medium' }))
   assert.deepEqual(
-    bootHintState({ version: STATE_VERSION, light: 'soft', dark: 'medium', workspaceStatusTray: false, tableTools: false, codeColoring: false }),
-    full({ light: 'soft', dark: 'medium' }, { workspaceStatusTray: false, tableTools: false, codeColoring: false }),
+    bootHintState({ version: STATE_VERSION, light: 'soft', dark: 'medium', workspaceStatusTray: false, statusTriage: false, tableTools: false, islandPreview: false, codeColoring: false }),
+    full({ light: 'soft', dark: 'medium' }, { workspaceStatusTray: false, statusTriage: false, tableTools: false }),
   )
 
   // Invalid fields fall back per side, exactly like the cache normalizer.

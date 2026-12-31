@@ -10,7 +10,7 @@
  *    hint (`index.js` / `src/durable.js`);
  *  - the Settings page switches (`src/settings-page.js`).
  *
- * The five switches currently exposed:
+ * The three switches currently exposed:
  *
  *  - `workspaceStatusTray`: the per-state count tray on folded Workspace rows.
  *    Off hides the whole indicator — tray, fallback state dot and total — while
@@ -19,18 +19,16 @@
  *  - `statusTriage`: the global status jump bar above the sidebar's Workspace
  *    browser (A1, src/session-triage.js). Off removes the bar and its Alt+]
  *    shortcut.
- *  - `islandPreview`: the hover/click preview card on a folded Workspace's
- *    count tray (A2, src/workspace-preview.js). Off leaves the tray
- *    pointer-transparent as before.
  *  - `tableTools`: the whole Markdown table treatment — header band / zebra /
  *    row hover fills, the table frame and column hairlines, header type step,
  *    the 10px scrollbar track with its hover animation, and the draggable
  *    column widths with their memory. Off restores DSH's native tables.
- *  - `codeColoring`: code-related colours — the 11 Shiki tokens, the code block
- *    surfaces, diff tints (file diff and code diff), the JSON-tree syntax roles
- *    and the CodeMirror file-preview syntax sheet. Off leaves DSH's native code
- *    colours. Inline code inside conversation prose is NOT part of the switch:
- *    its chip and text colour always follow the theme (2026-12-31 request).
+ *
+ * The folded-Workspace hover preview (A2, src/workspace-preview.js) and the
+ * code colouring (the code tokens of src/tokens.js plus the CodeMirror
+ * file-preview syntax sheet) are always provided: they have no switch, and a
+ * legacy `islandPreview` / `codeColoring` value in a cache or profile patch is
+ * ignored.
  *
  * The module is pure data + pure functions: it is imported by the Host half
  * (shipped files whitelist), the bundled Client half and plain `node --test`.
@@ -40,9 +38,7 @@
 export const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
   statusTriage: true,
-  islandPreview: true,
   tableTools: true,
-  codeColoring: true,
 })
 
 /** Every feature key, in Settings-page order. */

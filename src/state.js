@@ -23,11 +23,12 @@
  * on read and dropped by the next write.
  *
  * Since 2026-12-31 the payload also carries the feature toggles
- * (`src/features.js`: workspaceStatusTray / tableTools / codeColoring). Each is
+ * (`src/features.js`: workspaceStatusTray / statusTriage / tableTools). Each is
  * validated independently and a missing key resolves to its shipped default
  * (`true`), so a pre-2026-12-31 cache without them stays valid and is not
  * rewritten; the first write adds them. This is the same additive-field
- * compatibility rule the retired `colorMode` key used.
+ * compatibility rule the retired `colorMode` key used. Retired switch fields
+ * (`islandPreview` / `codeColoring`) are ignored and dropped by the next write.
  *
  * Storage rules (design §3.2 / §7):
  *
@@ -63,7 +64,7 @@ export const STATE_VERSION = 1
 
 /**
  * Build a fresh copy of the default state (Enchanted pairing + every feature on).
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 export function createDefaultState() {
   return { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }
@@ -108,7 +109,7 @@ function normalizeStrength(value, fallback) {
  * validated independently so one bad field does not discard the other.
  *
  * @param {unknown} raw - result of `JSON.parse()` or anything else.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 export function normalizeState(raw) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return createDefaultState()
@@ -125,7 +126,7 @@ export function normalizeState(raw) {
  * object. Unknown fields (including the retired `colorMode` flag) are ignored.
  *
  * @param {unknown} raw - anything, usually a plain object.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 export function normalizeStateFields(raw) {
   return { ...normalizeStrengths(raw), ...normalizeFeatures(raw) }
@@ -161,7 +162,7 @@ export function normalizeStrengths(raw) {
  * Only the two strengths are written; a legacy `colorMode` key is dropped here.
  *
  * @param {{ light: string, dark: string }} state
- * @returns {{ version: number, light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ version: number, light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 function serializeState(state) {
   const legal = normalizeState({ version: STATE_VERSION, ...state })
@@ -195,7 +196,7 @@ function repairStorage(storage) {
  * the same two strengths (no rewrite).
  *
  * @param {Storage} [storage] - defaults to `globalThis.localStorage`.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 export function readState(storage) {
   const target = resolveStorage(storage)
@@ -252,7 +253,7 @@ function isStoredState(parsed) {
  * off.
  *
  * @param {Storage} [storage] - defaults to `globalThis.localStorage`.
- * @returns {{ version: number, light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean } | null}
+ * @returns {{ version: number, light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean } | null}
  */
 export function readStoredState(storage) {
   const target = resolveStorage(storage)
@@ -305,7 +306,7 @@ export function writeState(state, storage) {
  * on) and persist it. Returns the state even when the write fails.
  *
  * @param {Storage} [storage] - defaults to `globalThis.localStorage`.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 export function resetState(storage) {
   const fallback = createDefaultState()

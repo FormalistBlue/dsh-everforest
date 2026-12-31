@@ -118,7 +118,7 @@ const EXPECTED_RULES = [
   [`${MARKDOWN_SCOPE} strong`, 'color', '--everforest-color-emphasis'],
   [`${MARKDOWN_SCOPE} em`, 'color', '--everforest-color-emphasis'],
   [`${MARKDOWN_SCOPE} del`, 'color', '--everforest-color-faint'],
-  // Inline code styles conversation prose, so it stays themed regardless of codeColoring.
+// Inline code styles conversation prose, so it always follows the theme.
   [`${MARKDOWN_SCOPE} :not(pre) > code`, 'color', '--everforest-color-inline-code'],
   [`${MARKDOWN_SCOPE} [class*="fileLink"]`, 'color', '--everforest-color-link-internal'],
   [`${MARKDOWN_SCOPE} a:not([class*="fileLink"])`, 'color', '--everforest-color-link-external'],

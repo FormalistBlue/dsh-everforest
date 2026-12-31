@@ -89,7 +89,7 @@ test('storage key and schema version are the documented ones', () => {
 test('default state matches Everforest Enchanted and turns every feature on', () => {
   assert.deepEqual(DEFAULT_STATE, { light: 'hard', dark: 'soft' })
   assert.deepEqual(createDefaultState(), DEFAULT_FULL)
-  assert.deepEqual(FEATURE_KEYS, ['workspaceStatusTray', 'statusTriage', 'islandPreview', 'tableTools', 'codeColoring'])
+  assert.deepEqual(FEATURE_KEYS, ['workspaceStatusTray', 'statusTriage', 'tableTools'])
   // A fresh object every time: mutating one instance must not leak into others.
   const first = createDefaultState()
   first.light = 'soft'
@@ -107,8 +107,13 @@ test('normalizeState accepts a complete, current payload', () => {
   assert.deepEqual(normalizeState({ version: 1, light: 'soft', dark: 'hard', colorMode: false }), full({ light: 'soft', dark: 'hard' }))
   // Feature fields are kept per key when present and valid.
   assert.deepEqual(
-    normalizeState({ version: 1, light: 'soft', dark: 'hard', workspaceStatusTray: false, tableTools: false, codeColoring: false }),
-    full({ light: 'soft', dark: 'hard' }, { workspaceStatusTray: false, tableTools: false, codeColoring: false }),
+    normalizeState({ version: 1, light: 'soft', dark: 'hard', workspaceStatusTray: false, tableTools: false }),
+    full({ light: 'soft', dark: 'hard' }, { workspaceStatusTray: false, tableTools: false }),
+  )
+  // The retired preview / code-colouring switches are ignored.
+  assert.deepEqual(
+    normalizeState({ version: 1, light: 'soft', dark: 'hard', islandPreview: false, codeColoring: false }),
+    full({ light: 'soft', dark: 'hard' }),
   )
 })
 
@@ -134,8 +139,8 @@ test('normalizeState repairs individual invalid fields without dropping the othe
   // Each feature toggle is validated on its own: a non-boolean falls back to
   // the default, the other switches keep their stored values.
   assert.deepEqual(
-    normalizeState({ version: 1, light: 'soft', dark: 'hard', tableTools: 'yes', codeColoring: false }),
-    full({ light: 'soft', dark: 'hard' }, { codeColoring: false }),
+    normalizeState({ version: 1, light: 'soft', dark: 'hard', tableTools: 'yes', statusTriage: false }),
+    full({ light: 'soft', dark: 'hard' }, { statusTriage: false }),
   )
 })
 
@@ -302,7 +307,7 @@ test('state survives a write/read round trip', () => {
     full({ light: 'soft', dark: 'hard' }),
     full({ light: 'medium', dark: 'medium' }),
     full({ light: 'soft', dark: 'soft' }),
-    full({ light: 'soft', dark: 'soft' }, { workspaceStatusTray: false, tableTools: false, codeColoring: false }),
+    full({ light: 'soft', dark: 'soft' }, { workspaceStatusTray: false, tableTools: false }),
   ]) {
     assert.equal(writeState(state, storage), true)
     assert.deepEqual(readState(storage), state)
@@ -430,12 +435,10 @@ test('readStoredState ignores unknown extra fields like readState does', () => {
 test('normalizeFeatures keeps only boolean switches and fills defaults', () => {
   assert.deepEqual(normalizeFeatures({}), FEATURE_DEFAULTS)
   assert.deepEqual(normalizeFeatures(null), FEATURE_DEFAULTS)
-  assert.deepEqual(normalizeFeatures({ tableTools: false, codeColoring: 'off', extra: 1 }), {
+  assert.deepEqual(normalizeFeatures({ tableTools: false, codeColoring: 'off', islandPreview: false, extra: 1 }), {
     workspaceStatusTray: true,
     statusTriage: true,
-    islandPreview: true,
     tableTools: false,
-    codeColoring: true,
   })
   const source = Object.freeze({ tableTools: false })
   const normalized = normalizeFeatures(source)

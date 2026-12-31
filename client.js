@@ -331,9 +331,7 @@ const __mod_2_features_js = (() => {
 const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
   statusTriage: true,
-  islandPreview: true,
   tableTools: true,
-  codeColoring: true,
 })
 
 const FEATURE_KEYS = Object.freeze(Object.keys(FEATURE_DEFAULTS))
@@ -878,31 +876,6 @@ const SHIKI_TOKENS = {
   '--shiki-token-string-expression': (p) => p.fg.yellow
 }
 
-const CODE_COLORING_TOKENS = Object.freeze([
-  '--dsw-alias-code-diff-added',
-  '--dsw-alias-code-diff-deleted',
-  '--dsw-alias-file-diff-added-bg',
-  '--dsw-alias-file-diff-added-gutter',
-  '--dsw-alias-file-diff-added-marker',
-  '--dsw-alias-file-diff-deleted-bg',
-  '--dsw-alias-file-diff-deleted-gutter',
-  '--dsw-alias-file-diff-deleted-marker',
-  '--dsw-alias-json-tree-hover',
-  '--dsw-alias-json-tree-icon',
-  '--dsw-alias-json-tree-keyword',
-  '--dsw-alias-json-tree-number',
-  '--dsw-alias-json-tree-property',
-  '--dsw-alias-json-tree-punctuation',
-  '--dsw-alias-json-tree-string',
-  '--dsw-alias-markdown-code-block',
-  '--dsw-alias-markdown-code-block-banner',
-  '--dsw-alias-markdown-code-segment-selected',
-  '--dsw-alias-markdown-code-segment-unselected',
-  ...Object.keys(SHIKI_TOKENS),
-].sort())
-
-const CODE_COLORING_SET = new Set(CODE_COLORING_TOKENS)
-
 const AUXILIARY_TOKENS = {
   '--dsw-menu-surface-fill': (p) => menuFill(p),
   '--dsw-linear-gradient-think': (p) =>
@@ -1056,16 +1029,14 @@ function normalizeState (state) {
 
 const overlayCache = new Map()
 
-function tokensFor (state = DEFAULT_STATE, options = {}) {
+function tokensFor (state = DEFAULT_STATE) {
   const normalized = normalizeState(state)
-  const codeColoring = options === null || typeof options !== 'object' || options.codeColoring !== false
-  const key = `${normalized.light}|${normalized.dark}|${codeColoring ? '1' : '0'}`
+  const key = `${normalized.light}|${normalized.dark}`
   const cached = overlayCache.get(key)
   if (cached !== undefined) return cached
   const resolved = resolvePalette(normalized)
   const overlay = {}
   for (const [name, expression] of TOKEN_ENTRIES) {
-    if (!codeColoring && CODE_COLORING_SET.has(name)) continue
     overlay[name] = {
       light: expression(resolved[SCHEMES[0]]),
       dark: expression(resolved[SCHEMES[1]])
@@ -1106,7 +1077,7 @@ const SELF_CHECK_TOKENS = Object.freeze([
   '--dsw-elevation-stroke-color'
 ])
 
-  return { CODE_COLORING_TOKENS, AUXILIARY_TOKEN_NAMES, INHERITED_TOKEN_NAMES, COMPAT_ALIAS_NAMES, compatAliasesFor, tokensFor, TOKEN_COVERAGE, SELF_CHECK_TOKENS }
+  return { AUXILIARY_TOKEN_NAMES, INHERITED_TOKEN_NAMES, COMPAT_ALIAS_NAMES, compatAliasesFor, tokensFor, TOKEN_COVERAGE, SELF_CHECK_TOKENS }
 })()
 
 // ---------------------------------------------------------------- src/color-mode.js
@@ -7002,9 +6973,7 @@ const EN = {
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
   'feature.statusTriage': 'Status jump bar',
-  'feature.islandPreview': 'Folded workspace preview',
   'feature.tableTools': 'Table enhancements',
-  'feature.codeColoring': 'Code coloring',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -7037,9 +7006,7 @@ const ZH = {
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
   'feature.statusTriage': '全局状态跳转条',
-  'feature.islandPreview': '折叠胶囊悬停预览',
   'feature.tableTools': '表格样式优化',
-  'feature.codeColoring': '代码着色',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',
@@ -7050,7 +7017,7 @@ const ZH = {
 
 // ---------------------------------------------------------------- src/settings-page.js
 const __mod_35_settings_page_js = (() => {
-  const { FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
+  const { FEATURE_DEFAULTS, FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
 
 const SETTINGS_STYLES = `
 .everforest-page {
@@ -7362,7 +7329,7 @@ const APPEARANCE_ICON_PATHS = {
 const FALLBACK_STRENGTHS = ['hard', 'medium', 'soft']
 
 const EMPTY_SNAPSHOT = {
-  state: { light: 'hard', dark: 'soft', workspaceStatusTray: true, tableTools: true, codeColoring: true },
+  state: { light: 'hard', dark: 'soft', ...FEATURE_DEFAULTS },
   theme: { preference: 'system', active: { colorScheme: 'dark' } },
 }
 
@@ -7971,12 +7938,9 @@ function apply(ctx) {
       if (typeof value === 'string') root.setAttribute(attribute, value)
       else if (typeof root.removeAttribute === 'function') root.removeAttribute(attribute)
     }
-
   }
 
   let layerPair = null
-
-  let layerCodeColoring = null
 
   let declaredCompatAliases = null
 
@@ -8000,17 +7964,13 @@ function apply(ctx) {
   }
 
   function applyLayer() {
-    const codeColoring = state.codeColoring !== false
     if (
       layerPair === null
       || layerPair.light !== state.light
       || layerPair.dark !== state.dark
-      || layerCodeColoring !== codeColoring
     ) {
       layerPair = { light: state.light, dark: state.dark }
-      layerCodeColoring = codeColoring
-
-      const tokens = tokensFor(layerPair, { codeColoring })
+      const tokens = tokensFor(layerPair)
       layerDispose = ctx.theme.overrideTokens(PACKAGE_ID, {
         ...tokens,
         ...compatAliasLayer(tokens)
@@ -8120,7 +8080,6 @@ function apply(ctx) {
       layerDispose?.()
       layerDispose = null
       layerPair = null
-      layerCodeColoring = null
     }
   }, 'everforest: token layer')
 
@@ -8144,6 +8103,8 @@ function apply(ctx) {
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
     [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
+    [PACKAGE_ID + '/workspace-preview', workspacePreviewStyles, 'everforest: folded workspace preview styles'],
+    [PACKAGE_ID + '/code-viewer', codeViewerStyles, 'everforest: code viewer syntax'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
@@ -8263,6 +8224,27 @@ function apply(ctx) {
     }
   }
 
+  ctx.effect(() => {
+    if (typeof document === 'undefined') return undefined
+    try {
+      const controller = installWorkspacePreview({
+        document,
+        window: typeof window === 'undefined' ? undefined : window,
+        storage: browserStorage,
+        openSession: openSessionById,
+      })
+      previewController = controller
+      if (latestSources !== null) controller.update(latestSources)
+      return () => {
+        if (previewController === controller) previewController = null
+        controller.dispose()
+      }
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} folded workspace preview could not be installed; the status pills keep their resting look`, error)
+      return undefined
+    }
+  }, 'everforest: folded workspace preview')
+
   function openSessionById(sessionId) {
     if (typeof sessionId !== 'string' || sessionId === '') return false
     try {
@@ -8308,41 +8290,6 @@ function apply(ctx) {
           }
         }
       }
-    },
-    islandPreview() {
-      const disposers = [
-        installStyleSheet(PACKAGE_ID + '/workspace-preview', workspacePreviewStyles()),
-      ]
-      const doc = typeof document === 'undefined' ? undefined : document
-      const win = typeof window === 'undefined' ? undefined : window
-      try {
-        const controller = installWorkspacePreview({
-          document: doc,
-          window: win,
-          storage: browserStorage,
-          openSession: openSessionById,
-        })
-        previewController = controller
-        if (latestSources !== null) controller.update(latestSources)
-        disposers.push(() => {
-          if (previewController === controller) previewController = null
-          controller.dispose()
-        })
-      } catch (error) {
-        console.warn(`${LOG_PREFIX} folded workspace preview could not be installed; the status pills keep their resting look`, error)
-      }
-      return () => {
-        for (const dispose of disposers.reverse()) {
-          try {
-            dispose()
-          } catch {
-
-          }
-        }
-      }
-    },
-    codeColoring() {
-      return installStyleSheet(PACKAGE_ID + '/code-viewer', codeViewerStyles())
     },
     tableTools() {
       const disposers = [

@@ -18,8 +18,8 @@
  * strengths. Color mode has no control here: since 2026-10-24 it ships as a
  * default feature (see `src/color-mode.js`), so the 0.4.x switch, its swatches
  * and its copy are gone. Since 2026-12-31 a "功能 / Features" group holds the
- * feature switches of `src/features.js` (workspace status tray, table
- * enhancements, code coloring) as `role="switch"` rows. Explanatory copy is
+ * feature switches of `src/features.js` (workspace status tray, status jump
+ * bar, table enhancements) as `role="switch"` rows. Explanatory copy is
  * deliberately absent: DSH's own Appearance row does not show any, and the
  * user's 2026-10-23 screenshot review asked to remove it here as well.
  *
@@ -28,7 +28,7 @@
  * injected palette module (artwork, not chrome).
  */
 
-import { FEATURE_KEYS, normalizeFeatures } from './features.js'
+import { FEATURE_DEFAULTS, FEATURE_KEYS, normalizeFeatures } from './features.js'
 
 /**
  * Stylesheet for the Settings page.
@@ -357,7 +357,7 @@ const FALLBACK_STRENGTHS = ['hard', 'medium', 'soft']
 
 /** Used when the page is mounted without a store (should not happen in DSH). */
 const EMPTY_SNAPSHOT = {
-  state: { light: 'hard', dark: 'soft', workspaceStatusTray: true, tableTools: true, codeColoring: true },
+  state: { light: 'hard', dark: 'soft', ...FEATURE_DEFAULTS },
   theme: { preference: 'system', active: { colorScheme: 'dark' } },
 }
 

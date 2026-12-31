@@ -49,9 +49,7 @@ export const EN = {
   'features.label': 'Feature switches',
   'feature.workspaceStatusTray': 'Workspace status pills',
   'feature.statusTriage': 'Status jump bar',
-  'feature.islandPreview': 'Folded workspace preview',
   'feature.tableTools': 'Table enhancements',
-  'feature.codeColoring': 'Code coloring',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -85,9 +83,7 @@ export const ZH = {
   'features.label': '功能开关',
   'feature.workspaceStatusTray': '工作区状态胶囊',
   'feature.statusTriage': '全局状态跳转条',
-  'feature.islandPreview': '折叠胶囊悬停预览',
   'feature.tableTools': '表格样式优化',
-  'feature.codeColoring': '代码着色',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',

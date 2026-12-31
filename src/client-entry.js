@@ -53,16 +53,16 @@
  *    interaction is document-level DOM wiring, not a React component), and the
  *    scrollbar hover growth in `src/table-scrollbar.js` (Chromium never
  *    animates scrollbar pseudo-elements with CSS).
- *  - the five **feature switches** of `src/features.js` (default on):
+ *  - the three **feature switches** of `src/features.js` (default on):
  *    `workspaceStatusTray` (parameter of the always-on workspace controller:
  *    off hides the whole count indicator, including the fallback dot and total,
- *    while the folded-row fills / ink stay), `tableTools` (the table sheet +
- *    resize + scrollbar controllers above; off restores DSH's native tables)
- *    and `codeColoring` (the code tokens of `tokensFor()` are stripped and the
- *    CodeMirror file-preview sheet `src/code-viewer.js` unmounts; off leaves
- *    DSH's native code colours; inline code in conversation prose keeps the
- *    theme chip and ink). `reconcileFeatures()` diffs the state against what is
- *    mounted after every local / Host / cross-window change.
+ *    while the folded-row fills / ink stay), `statusTriage` (the global status
+ *    jump bar) and `tableTools` (the table sheet + resize + scrollbar
+ *    controllers above; off restores DSH's native tables). The folded-Workspace
+ *    hover preview (`src/workspace-preview.js`) and code colouring (the code
+ *    tokens of `tokensFor()` plus the CodeMirror file-preview sheet) are
+ *    always on. `reconcileFeatures()` diffs the state against what is mounted
+ *    after every local / Host / cross-window change.
  *
  * The override disposer returned by `overrideTokens` is NOT tied to the plugin
  * fiber (the layer lives on the root ThemeRuntime), so the layer is created
@@ -150,7 +150,7 @@ export const inject = ['theme']
  * alone) is what keeps a fresh browser profile from flashing the default before
  * the asynchronous `configForms` snapshot arrives.
  *
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, islandPreview: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 function initialState() {
   const cached = readState()
@@ -239,15 +239,10 @@ export function apply(ctx) {
       if (typeof value === 'string') root.setAttribute(attribute, value)
       else if (typeof root.removeAttribute === 'function') root.removeAttribute(attribute)
     }
-    // `codeColoring` needs no html marker: the token layer and the CodeMirror
-    // sheet follow the switch directly, and inline code in conversation prose
-    // always keeps the theme chip / ink.
   }
 
   /** The strength pair currently stacked onto ThemeRuntime (`null` before mount). */
   let layerPair = null
-  /** The `codeColoring` value the current layer was built with (`null` before mount). */
-  let layerCodeColoring = null
 
   /**
    * Compatibility aliases DSH already declares, resolved once on first apply.
@@ -305,19 +300,13 @@ export function apply(ctx) {
    * follow strengths and light/dark exactly.
    */
   function applyLayer() {
-    const codeColoring = state.codeColoring !== false
     if (
       layerPair === null
       || layerPair.light !== state.light
       || layerPair.dark !== state.dark
-      || layerCodeColoring !== codeColoring
     ) {
       layerPair = { light: state.light, dark: state.dark }
-      layerCodeColoring = codeColoring
-      // The `codeColoring` switch strips the code-related tokens from the
-      // overlay, so DSH's native code colours come back. Strength writes keep
-      // the switch on the same cached overlay path.
-      const tokens = tokensFor(layerPair, { codeColoring })
+      const tokens = tokensFor(layerPair)
       layerDispose = ctx.theme.overrideTokens(PACKAGE_ID, {
         ...tokens,
         ...compatAliasLayer(tokens)
@@ -488,7 +477,6 @@ export function apply(ctx) {
       layerDispose?.()
       layerDispose = null
       layerPair = null
-      layerCodeColoring = null
     }
   }, 'everforest: token layer')
 
@@ -522,6 +510,8 @@ export function apply(ctx) {
     [PACKAGE_ID + '/form-checkbox', formCheckboxStyles, 'everforest: form checkbox'],
     [PACKAGE_ID + '/hover-card', hoverCardStyles, 'everforest: hover card rim'],
     [PACKAGE_ID + '/timeline-panel', timelinePanelStyles, 'everforest: timeline panel accent'],
+    [PACKAGE_ID + '/workspace-preview', workspacePreviewStyles, 'everforest: folded workspace preview styles'],
+    [PACKAGE_ID + '/code-viewer', codeViewerStyles, 'everforest: code viewer syntax'],
   ]
   for (const [owner, buildStyles, label] of staticSheets) {
     mountStyleSheet(owner, buildStyles(), label)
@@ -654,16 +644,40 @@ export function apply(ctx) {
     }
   }
 
-  // 1k. Feature switches (src/features.js). Only the switches the
-  // Settings page exposes are managed here; every other sheet/controller stays
-  // always-on as before. Each switch owns a reversible mount: the table switch
-  // mounts the table stylesheet + column resize + scrollbar controller, the
-  // code-colouring switch strips its tokens and mounts the CodeMirror syntax
-  // sheet (inline code in conversation prose stays themed either way), and
-  // workspaceStatusTray is a parameter of the always-on workspace controller.
-  // `reconcileFeatures()` diffs
-  // the current state against what is mounted, so toggling is live and a plugin
-  // unload disposes everything.
+  // 1h3. Folded-Workspace hover preview (always on, no switch): the stylesheet
+  // is in `staticSheets` above and the controller follows the same source
+  // snapshot as the workspace status counts. It is installed after the
+  // optional services so an early callback cannot miss the initial update.
+  ctx.effect(() => {
+    if (typeof document === 'undefined') return undefined
+    try {
+      const controller = installWorkspacePreview({
+        document,
+        window: typeof window === 'undefined' ? undefined : window,
+        storage: browserStorage,
+        openSession: openSessionById,
+      })
+      previewController = controller
+      if (latestSources !== null) controller.update(latestSources)
+      return () => {
+        if (previewController === controller) previewController = null
+        controller.dispose()
+      }
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} folded workspace preview could not be installed; the status pills keep their resting look`, error)
+      return undefined
+    }
+  }, 'everforest: folded workspace preview')
+
+  // 1k. Feature switches (src/features.js). Only the three switches the
+  // Settings page exposes are managed here; every other sheet/controller
+  // (including the hover preview and code colouring above) stays always-on.
+  // Each switch owns a reversible mount: the table switch mounts the table
+  // stylesheet + column resize + scrollbar controller, the status jump switch
+  // mounts the bar + its stylesheet, and workspaceStatusTray is a parameter of
+  // the always-on workspace controller. `reconcileFeatures()` diffs the current
+  // state against what is mounted, so toggling is live and a plugin unload
+  // disposes everything.
   /**
    * Open one Session through DSH's public navigation service. A missing
    * service returns false so the shared revealer can fall back to clicking the
@@ -716,41 +730,6 @@ export function apply(ctx) {
           }
         }
       }
-    },
-    islandPreview() {
-      const disposers = [
-        installStyleSheet(PACKAGE_ID + '/workspace-preview', workspacePreviewStyles()),
-      ]
-      const doc = typeof document === 'undefined' ? undefined : document
-      const win = typeof window === 'undefined' ? undefined : window
-      try {
-        const controller = installWorkspacePreview({
-          document: doc,
-          window: win,
-          storage: browserStorage,
-          openSession: openSessionById,
-        })
-        previewController = controller
-        if (latestSources !== null) controller.update(latestSources)
-        disposers.push(() => {
-          if (previewController === controller) previewController = null
-          controller.dispose()
-        })
-      } catch (error) {
-        console.warn(`${LOG_PREFIX} folded workspace preview could not be installed; the status pills keep their resting look`, error)
-      }
-      return () => {
-        for (const dispose of disposers.reverse()) {
-          try {
-            dispose()
-          } catch {
-            // Already torn down with the document.
-          }
-        }
-      }
-    },
-    codeColoring() {
-      return installStyleSheet(PACKAGE_ID + '/code-viewer', codeViewerStyles())
     },
     tableTools() {
       const disposers = [

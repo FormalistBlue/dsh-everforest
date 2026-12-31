@@ -91,7 +91,7 @@
 //     the literal rules (heading emphasis, blockquote shape, task checkbox).
 //     The table rules live in `src/table-tools.js`; the inline-code chip token and
 //     text colour rule stay with the theme (they style prose inside the
-//     conversation) and are not part of the `codeColoring` switch.
+//     conversation) and always follow the theme.
 //
 // The formulas and expected values are the ones validated by the 2026-10-23
 // "中彩" preview (`.tmp/color-mode-preview`); the role colours are pinned by

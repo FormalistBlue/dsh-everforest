@@ -131,7 +131,7 @@ export const Config = Schema.object({
  * outside the enum.
  *
  * @param {unknown} config - the parsed config passed to `apply`, if any.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }} a fresh, validated record.
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }} a fresh, validated record.
  */
 export function hostState (config) {
   const state = { light: DEFAULT_STATE.light, dark: DEFAULT_STATE.dark, ...FEATURE_DEFAULTS }

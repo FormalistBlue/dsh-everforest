@@ -16,8 +16,8 @@
  *  - `revision` — a Host-side counter used to refuse stale writes;
  *  - `writable` — whether the active profile accepts form edits.
  *
- * The Host state is `{ light, dark, workspaceStatusTray, tableTools,
- * codeColoring }`: the two palette strengths plus the feature toggles of
+ * The Host state is `{ light, dark, workspaceStatusTray, statusTriage,
+ * tableTools }`: the two palette strengths plus the feature toggles of
  * `src/features.js`. Color mode ships as a default feature with no switch
  * (2026-10-24), so a 0.4.x section that still carries the retired `colorMode`
  * flag is read as the two strengths plus feature defaults — extra keys are
@@ -75,7 +75,7 @@ export function hasUserLayer(user) {
  * ignored.
  *
  * @param {unknown} value - the snapshot's effective section.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 export function stateFromHost(value) {
   return normalizeStateFields(value)
@@ -84,8 +84,8 @@ export function stateFromHost(value) {
 /**
  * Compare two full states (both strengths and every feature toggle). Missing
  * feature fields count as their defaults.
- * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} a
- * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} b
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, statusTriage?: boolean, tableTools?: boolean }} a
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, statusTriage?: boolean, tableTools?: boolean }} b
  * @returns {boolean}
  */
 export function statesEqual(a, b) {
@@ -104,7 +104,7 @@ export function statesEqual(a, b) {
  * That means both strengths are the default pairing and every feature toggle
  * is its shipped default.
  *
- * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} state
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, statusTriage?: boolean, tableTools?: boolean }} state
  * @returns {boolean}
  */
 export function isDefaultState(state) {
@@ -188,7 +188,7 @@ export function stateToUnsetOps() {
  * would leave a redundant override row behind.
  *
  * @param {unknown} user - the snapshot's `user` layer.
- * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean } | null} cached - `readStoredState()`.
+ * @param {{ light: string, dark: string, workspaceStatusTray?: boolean, statusTriage?: boolean, tableTools?: boolean } | null} cached - `readStoredState()`.
  * @returns {boolean}
  */
 export function shouldSeed(user, cached) {
@@ -206,7 +206,7 @@ export function shouldSeed(user, cached) {
  * asynchronous `configForms` snapshot arrives.
  *
  * @param {unknown} hint - `window.__EVERFOREST_BOOT__`.
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean } | null} `null` when the Host half
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean } | null} `null` when the Host half
  *   did not run (old bundle) or published an unexpected shape. Feature fields
  *   missing from an older hint resolve to their shipped defaults.
  */

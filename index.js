@@ -187,7 +187,7 @@ function embed (value) {
  * the supported set, every feature toggle must be a real boolean, and anything
  * else falls back to the shipped default.
  * @param {unknown} [candidate]
- * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, tableTools: boolean, codeColoring: boolean }}
+ * @returns {{ light: string, dark: string, workspaceStatusTray: boolean, statusTriage: boolean, tableTools: boolean }}
  */
 function normalizePair (candidate) {
   return normalizeStateFields(candidate)
@@ -209,8 +209,6 @@ function embeddedBootConstants () {
       values: embed(bootValues()),
       tokens: embed(BOOT_TOKENS),
       features: embed(FEATURE_KEYS),
-      codeFlag: embed('codeColoring'),
-      codeBlockToken: embed('--dsw-alias-markdown-code-block')
     }
   }
   return cachedEmbeddedBoot
@@ -227,7 +225,7 @@ function embeddedBootConstants () {
  * in try/catch because storage may be blocked and a failed boot paint must
  * never break the boot.
  *
- * @param {{ light?: string, dark?: string, workspaceStatusTray?: boolean, tableTools?: boolean, codeColoring?: boolean }} [hostPair]
+ * @param {{ light?: string, dark?: string, workspaceStatusTray?: boolean, statusTriage?: boolean, tableTools?: boolean }} [hostPair]
  *   Host-backed state to use when the browser cache is missing or invalid.
  * @returns {string}
  */
@@ -274,9 +272,7 @@ export function createBootScript (hostPair) {
     var values = ${embedded.values}[scheme + '-' + state[scheme]]
     if (values === undefined) return
     var names = ${embedded.tokens}
-    var skipCode = state[${embedded.codeFlag}] === false
     for (var index = 0; index < names.length; index += 1) {
-      if (skipCode && names[index] === ${embedded.codeBlockToken}) continue
       body.style.setProperty(names[index], values[index])
     }
   } catch (error) {}

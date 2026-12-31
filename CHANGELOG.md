@@ -16,12 +16,11 @@
 ### Added
 
 - 报错会话显示红色底色与状态胶囊
-- 设置页新增三个功能开关：工作区状态胶囊、表格样式优化、代码着色
+- 设置页新增三个功能开关：工作区状态胶囊、全局状态跳转条、表格样式优化
 - 关闭工作区状态胶囊隐藏整个状态指示（含数字）
-- 关闭表格样式优化恢复原生表格，关闭代码着色恢复代码块与预览原生配色
+- 关闭表格样式优化恢复原生表格
 - 新增全局状态跳转条
 - 折叠工作区计数胶囊可悬停预览并直达会话
-- 设置页新增两个功能开关
 
 ### Changed
 
@@ -36,12 +35,11 @@
 ### Added
 
 - Failed sessions show a red row background and status pill
-- The Settings page adds three feature switches: workspace status pills, table enhancements and code coloring
+- The Settings page adds three feature switches: workspace status pills, status jump bar and table enhancements
 - Turning off workspace status pills hides the whole indicator, count included
-- Turning off table enhancements restores native tables, and turning off code coloring restores native colours for code blocks and previews
+- Turning off table enhancements restores native tables
 - Add a global status jump bar
 - Hovering a folded workspace's count pill previews its sessions and opens one
-- The Settings page adds two feature switches
 
 ### Changed
 
