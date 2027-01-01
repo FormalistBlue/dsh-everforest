@@ -19,6 +19,7 @@ import {
   CHAT_BUBBLE_DARK_PLAN_C,
   CHAT_BUBBLE_DARK_QUOTE_BAR_MIX,
   CHAT_BUBBLE_DARK_QUOTE_MIX,
+  CHAT_BUBBLE_FITTED_SELECTOR,
   CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR,
   CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX,
   CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR,
@@ -31,6 +32,7 @@ import {
   CHAT_BUBBLE_LIGHT_INK,
   CHAT_BUBBLE_LIGHT_INK_GUARD,
   CHAT_BUBBLE_LIGHT_QUOTE_MIX,
+  CHAT_BUBBLE_LINES_SELECTOR,
   CHAT_BUBBLE_LINK_INK,
   CHAT_BUBBLE_LINK_SELECTOR,
   CHAT_BUBBLE_LINK_TOKEN,
@@ -263,16 +265,45 @@ test('bubble rules cover every surface DSH paints a user message on', () => {
   ])
   for (const selector of CHAT_BUBBLE_SELECTORS) {
     assert.ok(css.includes(selector), `${selector}: anchor is painted`)
-    // Each anchor appears in the six shared rules (paint + selection + link +
-    // file capsule + file icon + quote); the reply anchor gains the Plan A
-    // bubble-padding rule (2026-12-07), which is scoped to the same anchor.
-    const expected = selector === CHAT_BUBBLE_SELECTORS[1] ? 7 : 6
-    assert.equal(css.split(selector).length - 1, expected, `${selector}: shared rules (+ reply-card padding)`)
+    // Each anchor appears in the outer ink/token rule, twice in the surface
+    // rule (non-fitted outer + fitted `> .lines`), and in the five nested rules
+    // (selection + link + file capsule + file icon + quote) = 8; the reply
+    // anchor gains three more appearances from the Plan A/C frame rule (non-
+    // fitted + fitted `> .lines`) and the fitted `> .lines > dl` guard = 11.
+    const expected = selector === CHAT_BUBBLE_SELECTORS[1] ? 11 : 8
+    assert.equal(css.split(selector).length - 1, expected, `${selector}: shared rules (+ fit surfaces & reply-card frame)`)
   }
   assert.ok(!css.includes('!important'))
-  // Six variant variable blocks + fourteen shared rules (six bubble rules + the
-  // eight Plan A reply-card rules added 2026-12-07).
-  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 14, 'six variable blocks + fourteen shared rules')
+  // Six variant variable blocks + sixteen shared rules (seven bubble rules +
+  // nine reply-card rules including the fitted `dl` anti-clipping rule).
+  assert.equal((css.match(/{/g) ?? []).length, VARIANTS.length + 16, 'six variable blocks + sixteen shared rules')
+  // DSH 0.4.1-alpha.2 `UserMessageBubble fit` mode: outer `.bubble.fitted`
+  // keeps DSH's transparent / zero-padding shell while `> .lines` takes the
+  // painted fill and hairline, and older non-fitted bubbles keep the outer
+  // surface rule.
+  assert.equal(CHAT_BUBBLE_FITTED_SELECTOR, '[class*="_fitted"]')
+  assert.equal(CHAT_BUBBLE_LINES_SELECTOR, '[class*="_lines"]')
+  const rules = css.split('\n\n')
+  const inkRule = rules.find((rule) => rule.includes('  color: var(--everforest-bubble-ink);'))
+  assert.ok(inkRule, 'outer bubble rule carries inherited ink and tokens')
+  assert.ok(!inkRule.includes('background'), 'outer bubble rule never paints over .fitted { background: none }')
+  assert.ok(!inkRule.includes('box-shadow'), 'outer bubble rule never draws a hairline around un-shrunk .fitted')
+  const surfaceRule = rules.find((rule) => rule.includes('  background: var(--everforest-bubble-fill);'))
+  assert.ok(surfaceRule, 'bubble surface rule is painted')
+  for (const selector of CHAT_BUBBLE_SELECTORS) {
+    assert.ok(surfaceRule.includes(`${selector}:not(${CHAT_BUBBLE_FITTED_SELECTOR})`), `${selector}: non-fitted surface`)
+    assert.ok(surfaceRule.includes(`${selector}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR}`), `${selector}: fitted .lines surface`)
+  }
+  const replyFrameRule = rules.find((rule) => rule.includes('  background-color: var(--everforest-qa-outer-bg);'))
+  assert.ok(replyFrameRule, 'reply-bubble frame rule is painted')
+  assert.ok(replyFrameRule.includes(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}:not(${CHAT_BUBBLE_FITTED_SELECTOR})`), 'non-fitted reply bubble frame')
+  assert.ok(replyFrameRule.includes(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR}`), 'fitted reply bubble .lines frame')
+  const replyFittedDlRule = rules.find((rule) => rule.includes(`${CHAT_BUBBLE_LINES_SELECTOR} > dl`))
+  assert.ok(replyFittedDlRule, 'fitted reply card dl uses atomic inline-grid to prevent fitter clipping')
+  assert.ok(replyFittedDlRule.includes('  display: inline-grid;'))
+  assert.ok(replyFittedDlRule.includes('  grid-template-columns: minmax(0, 1fr);'))
+  assert.ok(replyFittedDlRule.includes('  width: 100%;'))
+  assert.ok(replyFittedDlRule.includes('  vertical-align: top;'))
   assert.equal(
     (css.match(/::selection/g) ?? []).length,
     CHAT_BUBBLE_SELECTORS.length,

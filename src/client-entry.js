@@ -608,6 +608,7 @@ export function apply(ctx) {
             const snapshot = {
               workspaces: workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : [],
               archivedSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [],
+              deletingSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.deletingSessionIds) ? workspaceSnapshot.deletingSessionIds : [],
               sessions: sessionSnapshot,
               statuses: statusSnapshot,
             }

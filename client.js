@@ -1585,6 +1585,8 @@ const DSH_ANCHORS = Object.freeze({
   userStack: '[class*="_userStack"]',
   bubble: '[class*="_bubble"]',
   bubbleWidth: '[class*="_bubbleWidth"]',
+  bubbleFitted: '[class*="_fitted"]',
+  bubbleLines: '[class*="_lines"]',
   fileLink: '[class*="fileLink"]',
   menuSelected: '[class*="selected"]',
   menuCheck: '[class*="check"]',
@@ -3486,12 +3488,25 @@ function currentWorkspacePath (input = {}, options = {}) {
   return path
 }
 
-function listedSession (sessionId, summaries, archived) {
+function hiddenSessionIds (input) {
+  const hidden = new Set()
+  if (input === null || input === undefined || typeof input !== 'object') return hidden
+  if (Array.isArray(input.archivedSessionIds)) {
+    for (const id of input.archivedSessionIds) hidden.add(id)
+  }
+  if (Array.isArray(input.deletingSessionIds)) {
+    for (const id of input.deletingSessionIds) hidden.add(id)
+  }
+  return hidden
+}
+
+function listedSession (sessionId, summaries, archived, deleting) {
   const summary = summaries[sessionId]
   if (summary === null || summary === undefined || typeof summary !== 'object') return false
   if (summary.blank === true) return false
   if (summary.origin === 'subagent' || summary.origin === 'side') return false
-  return !archived.has(sessionId)
+  if (archived !== null && archived !== undefined && archived.has(sessionId)) return false
+  return !(deleting !== null && deleting !== undefined && deleting.has(sessionId))
 }
 
 function aggregateWorkspaceStatuses (input = {}, options = {}) {
@@ -3500,12 +3515,12 @@ function aggregateWorkspaceStatuses (input = {}, options = {}) {
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
-  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const hidden = hiddenSessionIds(input)
   const nested = !(options !== null && options !== undefined && options.nested === false)
   const empty = () => ({ warning: 0, ongoing: 0, error: 0, done: 0 })
 
   const countSession = (counts, sessionId) => {
-    if (!listedSession(sessionId, summaries, archived)) return
+    if (!listedSession(sessionId, summaries, hidden)) return
     const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
     if (state !== null) counts[state] += 1
   }
@@ -3604,13 +3619,13 @@ function orderedListedSessionIds (input = {}, mode = 'tree') {
   const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
-  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const hidden = hiddenSessionIds(input)
   const ordered = []
   const seenSessions = new Set()
   const push = (sessionId) => {
     if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) return
     seenSessions.add(sessionId)
-    if (listedSession(sessionId, summaries, archived)) ordered.push(sessionId)
+    if (listedSession(sessionId, summaries, hidden)) ordered.push(sessionId)
   }
   if (mode === 'tree') {
     const nodes = workspaces.filter((workspace) =>
@@ -3656,7 +3671,7 @@ function workspacePreviewItems (input = {}, workspaceId, options = {}) {
   const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
-  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const hidden = hiddenSessionIds(input)
   const nested = !(options !== null && options !== undefined && options.nested === false)
   const nodes = workspaces.filter((workspace) =>
     workspace !== null && workspace !== undefined && typeof workspace === 'object' && typeof workspace.workspaceId === 'string'
@@ -3697,7 +3712,7 @@ function workspacePreviewItems (input = {}, workspaceId, options = {}) {
     for (const sessionId of members) {
       if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) continue
       seenSessions.add(sessionId)
-      if (!listedSession(sessionId, summaries, archived)) continue
+      if (!listedSession(sessionId, summaries, hidden)) continue
       const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
       if (state === null) continue
       const summary = summaries[sessionId]
@@ -6383,7 +6398,7 @@ const __mod_28_chat_bubble_js = (() => {
   const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
   const { COLOR_MODE_ON } = __mod_4_color_mode_js
-  const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
 
 const CHAT_BUBBLE_LIGHT_FILL_MIX = 0.10
 
@@ -6676,12 +6691,29 @@ const CHAT_BUBBLE_REPLY_CARD_SELECTOR = 'dl > div'
 
 const CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR = '[class*="_bubble"]:not([class*="_bubbleWidth"]):has(dl)'
 
+const CHAT_BUBBLE_FITTED_SELECTOR = DSH_ANCHORS.bubbleFitted
+const CHAT_BUBBLE_LINES_SELECTOR = DSH_ANCHORS.bubbleLines
+
 function scopedBubbles (suffix = '') {
   return CHAT_BUBBLE_SELECTORS.map((selector) => `${COLOR_MODE_ON} body ${selector}${suffix}`)
 }
 
+function scopedBubbleSurfaces () {
+  return CHAT_BUBBLE_SELECTORS.flatMap((selector) => [
+    `${COLOR_MODE_ON} body ${selector}:not(${CHAT_BUBBLE_FITTED_SELECTOR})`,
+    `${COLOR_MODE_ON} body ${selector}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR}`,
+  ])
+}
+
 function scopedReplyCard (suffix) {
   return `${COLOR_MODE_ON} body ${CHAT_BUBBLE_REPLY_ANCHOR} ${suffix}`
+}
+
+function scopedReplyBubbleSurfaces () {
+  return [
+    scopedReplyCard(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}:not(${CHAT_BUBBLE_FITTED_SELECTOR})`),
+    scopedReplyCard(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR}`),
+  ]
 }
 
 function chatBubbleStyles () {
@@ -6724,12 +6756,14 @@ function chatBubbleStyles () {
   return [
     ...vars,
     cssRule(scopedBubbles(), [
-      ['background', `var(${FILL_VAR})`],
       ['color', `var(${INK_VAR})`],
-      ['box-shadow', `var(${HAIRLINE_VAR})`],
       ['--dsw-alias-state-business-primary', `var(${INK_VAR})`],
       [CHAT_BUBBLE_LINK_TOKEN, `var(${LINK_INK_VAR})`],
       [CHAT_BUBBLE_QUESTION_INK_TOKEN, `var(${QUESTION_VAR})`],
+    ]),
+    cssRule(scopedBubbleSurfaces(), [
+      ['background', `var(${FILL_VAR})`],
+      ['box-shadow', `var(${HAIRLINE_VAR})`],
     ]),
     cssRule(scopedBubbles(' ::selection'), [
       ['color', `var(${SELECTION_INK_VAR})`],
@@ -6765,10 +6799,17 @@ function chatBubbleStyles () {
       ['margin', '0 1px'],
     ]),
 
-    cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR), [
+    cssRule(scopedReplyBubbleSurfaces(), [
       ['padding', '10px'],
       ['background-color', `var(${CARD_OUTER_BG_VAR})`],
       ['box-shadow', `var(${CARD_OUTER_SHADOW_VAR})`],
+    ]),
+
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR} > dl`), [
+      ['display', 'inline-grid'],
+      ['grid-template-columns', 'minmax(0, 1fr)'],
+      ['width', '100%'],
+      ['vertical-align', 'top'],
     ]),
     cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_CARD_SELECTOR), [
       ['background-color', `var(${CARD_BG_VAR})`],
@@ -6844,7 +6885,7 @@ function chatBubbleStyles () {
   ].join('\n\n')
 }
 
-  return { CHAT_BUBBLE_LIGHT_FILL_MIX, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX, CHAT_BUBBLE_LIGHT_QUOTE_MIX, CHAT_BUBBLE_LIGHT_INK_GUARD, CHAT_BUBBLE_SELECTION_INK, CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_LIGHT_CHIP_INK, CHAT_BUBBLE_LIGHT_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_MIX, CHAT_BUBBLE_DARK_CHIP_INK, CHAT_BUBBLE_DARK_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_ICON, CHAT_BUBBLE_DARK_QUOTE_MIX, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX, CHAT_BUBBLE_CARD_SHADOW, CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR, CHAT_BUBBLE_LIGHT_CARD_PILL_MIX, CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX, CHAT_BUBBLE_DARK_PLAN_C, CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR, CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR, CHAT_BUBBLE_DARK_CARD_ICE, CHAT_BUBBLE_DARK_CARD_RIM_MIX, CHAT_BUBBLE_DARK_CARD_DASHED_MIX, CHAT_BUBBLE_DARK_FRAME_RIM_MIX, CHAT_BUBBLE_LIGHT_INK, CHAT_BUBBLE_LIGHT_FILL, CHAT_BUBBLE_DARK_FILL, CHAT_BUBBLE_DARK_INK, CHAT_BUBBLE_LINK_TOKEN, CHAT_BUBBLE_LINK_SELECTOR, CHAT_BUBBLE_CHIP_SELECTOR, CHAT_BUBBLE_QUOTE_SELECTOR, CHAT_BUBBLE_SELECTORS, CHAT_BUBBLE_QUESTION_INK_TOKEN, CHAT_BUBBLE_QUESTION_INK_STEP, chatBubbleQuestionInk, chatBubbleRole, CHAT_BUBBLE_REPLY_ANCHOR, CHAT_BUBBLE_REPLY_CARD_SELECTOR, CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR, chatBubbleStyles }
+  return { CHAT_BUBBLE_LIGHT_FILL_MIX, CHAT_BUBBLE_LIGHT_HAIRLINE_MIX, CHAT_BUBBLE_LIGHT_QUOTE_MIX, CHAT_BUBBLE_LIGHT_INK_GUARD, CHAT_BUBBLE_SELECTION_INK, CHAT_BUBBLE_LINK_INK, CHAT_BUBBLE_LIGHT_CHIP_INK, CHAT_BUBBLE_LIGHT_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_MIX, CHAT_BUBBLE_DARK_CHIP_INK, CHAT_BUBBLE_DARK_CHIP_RIM, CHAT_BUBBLE_DARK_CHIP_ICON, CHAT_BUBBLE_DARK_QUOTE_MIX, CHAT_BUBBLE_DARK_QUOTE_BAR_MIX, CHAT_BUBBLE_CARD_SHADOW, CHAT_BUBBLE_LIGHT_ANSWER_INK_FLOOR, CHAT_BUBBLE_LIGHT_CARD_PILL_MIX, CHAT_BUBBLE_LIGHT_CARD_PILL_INK_FLOOR, CHAT_BUBBLE_LIGHT_CARD_DASHED_MIX, CHAT_BUBBLE_DARK_PLAN_C, CHAT_BUBBLE_DARK_CARD_ANSWER_FLOOR, CHAT_BUBBLE_DARK_CARD_QUESTION_FLOOR, CHAT_BUBBLE_DARK_CARD_ICE, CHAT_BUBBLE_DARK_CARD_RIM_MIX, CHAT_BUBBLE_DARK_CARD_DASHED_MIX, CHAT_BUBBLE_DARK_FRAME_RIM_MIX, CHAT_BUBBLE_LIGHT_INK, CHAT_BUBBLE_LIGHT_FILL, CHAT_BUBBLE_DARK_FILL, CHAT_BUBBLE_DARK_INK, CHAT_BUBBLE_LINK_TOKEN, CHAT_BUBBLE_LINK_SELECTOR, CHAT_BUBBLE_CHIP_SELECTOR, CHAT_BUBBLE_QUOTE_SELECTOR, CHAT_BUBBLE_SELECTORS, CHAT_BUBBLE_QUESTION_INK_TOKEN, CHAT_BUBBLE_QUESTION_INK_STEP, chatBubbleQuestionInk, chatBubbleRole, CHAT_BUBBLE_REPLY_ANCHOR, CHAT_BUBBLE_REPLY_CARD_SELECTOR, CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR, CHAT_BUBBLE_FITTED_SELECTOR, CHAT_BUBBLE_LINES_SELECTOR, chatBubbleStyles }
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js
@@ -9556,6 +9597,7 @@ function apply(ctx) {
             const snapshot = {
               workspaces: workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : [],
               archivedSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.archivedSessionIds) ? workspaceSnapshot.archivedSessionIds : [],
+              deletingSessionIds: workspaceSnapshot && Array.isArray(workspaceSnapshot.deletingSessionIds) ? workspaceSnapshot.deletingSessionIds : [],
               sessions: sessionSnapshot,
               statuses: statusSnapshot,
             }

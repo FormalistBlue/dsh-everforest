@@ -230,7 +230,7 @@
 import { alpha, contrastRatio, mix, labLightness } from './color.js'
 import { FOREGROUNDS, RAMPS } from './palette.js'
 import { COLOR_MODE_ON } from './color-mode.js'
-import { buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
+import { DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } from './css-utils.js'
 
 /**
  * How far the light-scheme bubble fill is blended from the palette `bg_green`
@@ -886,6 +886,14 @@ export const CHAT_BUBBLE_REPLY_CARD_SELECTOR = 'dl > div'
 export const CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR = '[class*="_bubble"]:not([class*="_bubbleWidth"]):has(dl)'
 
 /**
+ * DSH 0.4.1-alpha.2 `UserMessageBubble` fit-mode markers: when `fit` is enabled,
+ * the outer `.bubble.fitted` clears its padding/background (`overflow: clip`)
+ * and moves the painted surface into the child `.lines` block.
+ */
+export const CHAT_BUBBLE_FITTED_SELECTOR = DSH_ANCHORS.bubbleFitted
+export const CHAT_BUBBLE_LINES_SELECTOR = DSH_ANCHORS.bubbleLines
+
+/**
  * Every bubble anchor under the color-mode body scope, as a selector list.
  * Keeping `${COLOR_MODE_ON} body ` ensures every anchor (including
  * `[data-question-reply] ::selection`, specificity (0,2,3)) outranks the global
@@ -895,6 +903,21 @@ export const CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR = '[class*="_bubble"]:not([class*
  */
 function scopedBubbles (suffix = '') {
   return CHAT_BUBBLE_SELECTORS.map((selector) => `${COLOR_MODE_ON} body ${selector}${suffix}`)
+}
+
+/**
+ * Every bubble surface element: the outer `.bubble` for non-fitted bubbles
+ * (DSH <0.4.1-alpha.2 or `fit={false}`), and the inner `> .lines` block when
+ * `UserMessageBubble` renders in `fit` mode (`._fitted`), so `.fitted` keeps
+ * DSH's `background: none; padding: 0` while `.lines` takes Everforest's fill
+ * and hairline instead of falling back to `--dsw-specific-bubble`.
+ * @returns {string[]}
+ */
+function scopedBubbleSurfaces () {
+  return CHAT_BUBBLE_SELECTORS.flatMap((selector) => [
+    `${COLOR_MODE_ON} body ${selector}:not(${CHAT_BUBBLE_FITTED_SELECTOR})`,
+    `${COLOR_MODE_ON} body ${selector}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR}`,
+  ])
 }
 
 /**
@@ -910,10 +933,24 @@ function scopedReplyCard (suffix) {
 }
 
 /**
- * The always-on bubble stylesheet: six variant variable blocks + six shared
- * rules (paint + hairline, text selection, links, file-reference capsule, file
- * icon, quote) + the answered-question card rules (2026-12-07 Plan A; 2026-12-08
- * Plan C re-colours and re-frames the dark reply card through the same rules).
+ * The reply-bubble surface carrying the answered-question `dl`: outer `.bubble`
+ * when not fitted, inner `> .lines` when fitted (avoiding double padding and
+ * ensuring `--dsw-specific-bubble` does not cover `--everforest-qa-outer-bg`).
+ * @returns {string[]}
+ */
+function scopedReplyBubbleSurfaces () {
+  return [
+    scopedReplyCard(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}:not(${CHAT_BUBBLE_FITTED_SELECTOR})`),
+    scopedReplyCard(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR}`),
+  ]
+}
+
+/**
+ * The always-on bubble stylesheet: six variant variable blocks + seven shared
+ * bubble rules (inherited ink/tokens, surface paint + hairline, text selection,
+ * links, file-reference capsule, file icon, quote) + the answered-question card
+ * rules (2026-12-07 Plan A; 2026-12-08 Plan C re-colours and re-frames the dark
+ * reply card through the same rules; 2027-01-01 adapts to `fit` mode).
  * @returns {string}
  */
 export function chatBubbleStyles () {
@@ -956,12 +993,14 @@ export function chatBubbleStyles () {
   return [
     ...vars,
     cssRule(scopedBubbles(), [
-      ['background', `var(${FILL_VAR})`],
       ['color', `var(${INK_VAR})`],
-      ['box-shadow', `var(${HAIRLINE_VAR})`],
       ['--dsw-alias-state-business-primary', `var(${INK_VAR})`],
       [CHAT_BUBBLE_LINK_TOKEN, `var(${LINK_INK_VAR})`],
       [CHAT_BUBBLE_QUESTION_INK_TOKEN, `var(${QUESTION_VAR})`],
+    ]),
+    cssRule(scopedBubbleSurfaces(), [
+      ['background', `var(${FILL_VAR})`],
+      ['box-shadow', `var(${HAIRLINE_VAR})`],
     ]),
     cssRule(scopedBubbles(' ::selection'), [
       ['color', `var(${SELECTION_INK_VAR})`],
@@ -1002,10 +1041,22 @@ export function chatBubbleStyles () {
     // bubble its own muted frame and hairline — the shared paint rule above still
     // serves every other user message, so the reply card is the only bubble that
     // leaves the accent fill in the dark schemes.
-    cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR), [
+    cssRule(scopedReplyBubbleSurfaces(), [
       ['padding', '10px'],
       ['background-color', `var(${CARD_OUTER_BG_VAR})`],
       ['box-shadow', `var(${CARD_OUTER_SHADOW_VAR})`],
+    ]),
+    // DSH 0.4.1-alpha.2 wraps `QuestionReplyView` in `<UserMessageBubble fit>`.
+    // Its fitter measures text-node edges inside `.lines` and translates `.lines`
+    // right under `.fitted { overflow: clip }`, which would slice off the right
+    // padding and border of the nested `dl > div` cards. Making `dl` an
+    // atomic `inline-grid` fills `.lines` so the fitter reads zero trailing gap
+    // without needing `!important`.
+    cssRule(scopedReplyCard(`${CHAT_BUBBLE_REPLY_BUBBLE_SELECTOR}${CHAT_BUBBLE_FITTED_SELECTOR} > ${CHAT_BUBBLE_LINES_SELECTOR} > dl`), [
+      ['display', 'inline-grid'],
+      ['grid-template-columns', 'minmax(0, 1fr)'],
+      ['width', '100%'],
+      ['vertical-align', 'top'],
     ]),
     cssRule(scopedReplyCard(CHAT_BUBBLE_REPLY_CARD_SELECTOR), [
       ['background-color', `var(${CARD_BG_VAR})`],

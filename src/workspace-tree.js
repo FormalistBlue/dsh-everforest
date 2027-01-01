@@ -467,21 +467,42 @@ export function currentWorkspacePath (input = {}, options = {}) {
 }
 
 /**
- * Whether one Session is listed in the sidebar at all: archived Sessions are
- * hidden (or greyed without a status slot), subagent / side Sessions are not
- * rows, and only the selected blank Session ever appears — a blank Session
- * carries no status anyway, so blanks are skipped.
+ * Build the set of Session ids that DSH hides from sidebar groupings: archived
+ * Sessions plus (DSH 0.4.1-alpha.2+) Sessions currently being permanently
+ * deleted (`WorkspaceSnapshot.deletingSessionIds`).
+ * @param {{ archivedSessionIds?: readonly string[], deletingSessionIds?: readonly string[] } | null | undefined} input
+ * @returns {Set<string>}
+ */
+function hiddenSessionIds (input) {
+  const hidden = new Set()
+  if (input === null || input === undefined || typeof input !== 'object') return hidden
+  if (Array.isArray(input.archivedSessionIds)) {
+    for (const id of input.archivedSessionIds) hidden.add(id)
+  }
+  if (Array.isArray(input.deletingSessionIds)) {
+    for (const id of input.deletingSessionIds) hidden.add(id)
+  }
+  return hidden
+}
+
+/**
+ * Whether one Session is listed in the sidebar at all: archived and deleting
+ * Sessions are hidden (or greyed without a status slot), subagent / side
+ * Sessions are not rows, and only the selected blank Session ever appears — a
+ * blank Session carries no status anyway, so blanks are skipped.
  * @param {string} sessionId
  * @param {Record<string, object>} summaries
  * @param {ReadonlySet<string>} archived
+ * @param {ReadonlySet<string>} [deleting]
  * @returns {boolean}
  */
-export function listedSession (sessionId, summaries, archived) {
+export function listedSession (sessionId, summaries, archived, deleting) {
   const summary = summaries[sessionId]
   if (summary === null || summary === undefined || typeof summary !== 'object') return false
   if (summary.blank === true) return false
   if (summary.origin === 'subagent' || summary.origin === 'side') return false
-  return !archived.has(sessionId)
+  if (archived !== null && archived !== undefined && archived.has(sessionId)) return false
+  return !(deleting !== null && deleting !== undefined && deleting.has(sessionId))
 }
 
 /**
@@ -497,10 +518,11 @@ export function listedSession (sessionId, summaries, archived) {
  * flat Workspace grouping where every Workspace is its own section.
  *
  * Inputs are plain snapshots so this stays a pure function:
- *   - `workspaces`: `ctx.workspaces.list.getSnapshot()` (items + archivedSessionIds)
+ *   - `workspaces`: `ctx.workspaces.list.getSnapshot()` (items + archivedSessionIds + deletingSessionIds)
  *   - `sessions`: `ctx.sessions.list.getSnapshot()` (`ids` + `byId` summaries)
  *   - `statuses`: `ctx.uiSession.sessionStatus.getSnapshot()` (Map by Session id)
  *   - `archivedSessionIds`: the Workspace snapshot's archive set
+ *   - `deletingSessionIds`: the Workspace snapshot's deleting set (DSH 0.4.1-alpha.2+)
  * The ungrouped bucket (key `''`, DSH's `UNGROUPED_KEY`) aggregates Sessions
  * outside every Workspace; it has no children.
  *
@@ -509,6 +531,7 @@ export function listedSession (sessionId, summaries, archived) {
  * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
  * @param {Map<string, object> | ReadonlyMap<string, object> | null} [input.statuses]
  * @param {readonly string[]} [input.archivedSessionIds]
+ * @param {readonly string[]} [input.deletingSessionIds]
  * @param {{ nested?: boolean, parents?: Map<string, string | undefined> }} [options]
  * @returns {Map<string, WorkspaceAggregate>} keyed by Workspace id (plus `''`).
  */
@@ -518,12 +541,12 @@ export function aggregateWorkspaceStatuses (input = {}, options = {}) {
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
-  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const hidden = hiddenSessionIds(input)
   const nested = !(options !== null && options !== undefined && options.nested === false)
   const empty = () => ({ warning: 0, ongoing: 0, error: 0, done: 0 })
   /** @param {{warning: number, ongoing: number, error: number, done: number}} counts */
   const countSession = (counts, sessionId) => {
-    if (!listedSession(sessionId, summaries, archived)) return
+    if (!listedSession(sessionId, summaries, hidden)) return
     const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
     if (state !== null) counts[state] += 1
   }
@@ -637,6 +660,7 @@ function summarize (counts) {
  * @param {ReadonlyArray<{ workspaceId: string, path?: string, sessionIds?: readonly string[] }>} [input.workspaces]
  * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
  * @param {readonly string[]} [input.archivedSessionIds]
+ * @param {readonly string[]} [input.deletingSessionIds]
  * @param {'tree' | 'flat' | null} [mode]
  * @returns {string[]}
  */
@@ -645,13 +669,13 @@ export function orderedListedSessionIds (input = {}, mode = 'tree') {
   const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const sessionIds = Array.isArray(sessions.ids) ? sessions.ids : Object.keys(summaries)
-  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const hidden = hiddenSessionIds(input)
   const ordered = []
   const seenSessions = new Set()
   const push = (sessionId) => {
     if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) return
     seenSessions.add(sessionId)
-    if (listedSession(sessionId, summaries, archived)) ordered.push(sessionId)
+    if (listedSession(sessionId, summaries, hidden)) ordered.push(sessionId)
   }
   if (mode === 'tree') {
     const nodes = workspaces.filter((workspace) =>
@@ -704,6 +728,7 @@ export function orderedListedSessionIds (input = {}, mode = 'tree') {
  * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
  * @param {Map<string, object> | ReadonlyMap<string, object> | null} [input.statuses]
  * @param {readonly string[]} [input.archivedSessionIds]
+ * @param {readonly string[]} [input.deletingSessionIds]
  * @param {string} workspaceId
  * @param {{ nested?: boolean }} [options]
  * @returns {Array<{ sessionId: string, title: string, state: 'warning' | 'ongoing' | 'error' | 'done', workspaceId: string, workspaceTitle: string }>}
@@ -714,7 +739,7 @@ export function workspacePreviewItems (input = {}, workspaceId, options = {}) {
   const sessions = input.sessions !== null && input.sessions !== undefined && typeof input.sessions === 'object' ? input.sessions : {}
   const summaries = sessions.byId !== null && sessions.byId !== undefined && typeof sessions.byId === 'object' ? sessions.byId : {}
   const statuses = input.statuses !== null && input.statuses !== undefined && typeof input.statuses.get === 'function' ? input.statuses : null
-  const archived = new Set(Array.isArray(input.archivedSessionIds) ? input.archivedSessionIds : [])
+  const hidden = hiddenSessionIds(input)
   const nested = !(options !== null && options !== undefined && options.nested === false)
   const nodes = workspaces.filter((workspace) =>
     workspace !== null && workspace !== undefined && typeof workspace === 'object' && typeof workspace.workspaceId === 'string'
@@ -755,7 +780,7 @@ export function workspacePreviewItems (input = {}, workspaceId, options = {}) {
     for (const sessionId of members) {
       if (typeof sessionId !== 'string' || seenSessions.has(sessionId)) continue
       seenSessions.add(sessionId)
-      if (!listedSession(sessionId, summaries, archived)) continue
+      if (!listedSession(sessionId, summaries, hidden)) continue
       const state = sessionPrimaryState(statuses === null ? null : statuses.get(sessionId))
       if (state === null) continue
       const summary = summaries[sessionId]

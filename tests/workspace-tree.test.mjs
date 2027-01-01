@@ -286,6 +286,20 @@ test('aggregateWorkspaceStatuses counts only own Sessions in the flat Workspace 
   assert.equal(aggregateWorkspaceStatuses({ workspaces: null, sessions: null, statuses: null }, { nested: false }).get('').total, 0)
 })
 
+test('deletingSessionIds are hidden from workspace aggregation just like archivedSessionIds', () => {
+  const input = {
+    ...fixture(),
+    deletingSessionIds: ['s-a-warn', 's-g-error', 's-stray-run'],
+  }
+  const nested = aggregateWorkspaceStatuses(input)
+  assert.deepEqual(nested.get('root'), { warning: 0, ongoing: 3, error: 0, done: 1, total: 4, primary: 'ongoing' })
+  assert.deepEqual(nested.get('api'), { warning: 0, ongoing: 3, error: 0, done: 0, total: 3, primary: 'ongoing' })
+  assert.deepEqual(nested.get('v2'), { warning: 0, ongoing: 1, error: 0, done: 0, total: 1, primary: 'ongoing' })
+  assert.deepEqual(nested.get(''), { warning: 0, ongoing: 0, error: 0, done: 0, total: 0, primary: null })
+  const flat = aggregateWorkspaceStatuses(input, { nested: false })
+  assert.deepEqual(flat.get('api'), { warning: 0, ongoing: 2, error: 0, done: 0, total: 2, primary: 'ongoing' })
+})
+
 test('workspaceStatusSummary names only the non-zero states in the UI language', () => {
   assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，已失败 2，已完成 3')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 2, done: 0 }, true), '运行中 2')

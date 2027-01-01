@@ -114,6 +114,21 @@ test('collectSessionTriage counts failed unread completions separately from unre
   assert.deepEqual(collectSessionTriage({}, 'tree').counts, { warning: 0, ongoing: 0, unread: 0, failed: 0 })
 })
 
+test('deletingSessionIds are omitted from triage ordering and counts', () => {
+  const input = {
+    ...fixture(),
+    deletingSessionIds: ['a-warn', 'g-error', 'stray-run'],
+  }
+  assert.deepEqual(orderedListedSessionIds(input, 'tree'), [
+    'g-run', 'a-run', 'a-dup', 'root-idle', 'root-done', 'o-run',
+  ])
+  const triage = collectSessionTriage(input, 'tree')
+  assert.deepEqual(triage.counts, { warning: 0, ongoing: 4, unread: 1, failed: 0 })
+  assert.deepEqual(triage.lists.warning, [])
+  assert.deepEqual(triage.lists.failed, [])
+  assert.deepEqual(triage.lists.ongoing, ['g-run', 'a-run', 'a-dup', 'o-run'])
+})
+
 test('nextTriageTarget cycles after the last jump or the active Session', () => {
   const triage = collectSessionTriage(fixture(), 'tree')
   assert.equal(nextTriageTarget(triage, 'warning'), 'a-warn')

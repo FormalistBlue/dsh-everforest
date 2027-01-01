@@ -104,6 +104,13 @@ test('workspacePreviewItems lists one subtree by status priority', () => {
   assert.deepEqual(workspacePreviewItems(input, 'missing', { nested: true }), [])
   // Archived, subagent, blank and idle Sessions never enter the preview.
   assert.equal(workspacePreviewItems(input, 'web', { nested: true }).length, 0)
+  // Deleting Sessions (DSH 0.4.1-alpha.2+) are excluded alongside archived ones.
+  const withDeleting = { ...input, deletingSessionIds: ['a-warn', 'g-error', 'root-done'] }
+  assert.deepEqual(
+    workspacePreviewItems(withDeleting, 'root', { nested: true }).map((item) => item.sessionId),
+    ['g-run', 'a-run', 'a-dup'],
+  )
+  assert.deepEqual(workspacePreviewItems(withDeleting, 'root', { nested: false }), [])
 })
 
 test('workspacePreviewItems falls back from title to displayTitle to id', () => {
