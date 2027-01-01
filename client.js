@@ -9838,6 +9838,7 @@ function observeCursorPreview(box, configRef, scope = typeof window === 'undefin
 
   const spring = createCursorSpring()
   let disposed = false
+  let initFrameHandle = null
   let frameHandle = null
   let stepTimer = null
   let blinkTimer = null
@@ -10025,6 +10026,11 @@ function observeCursorPreview(box, configRef, scope = typeof window === 'undefin
     if (typeof ctx.restore === 'function') ctx.restore()
   }
 
+  function stopInitFrame() {
+    if (initFrameHandle !== null && cancelFrame !== null) cancelFrame(initFrameHandle)
+    initFrameHandle = null
+  }
+
   function stopFrame() {
     if (frameHandle !== null && cancelFrame !== null) cancelFrame(frameHandle)
     frameHandle = null
@@ -10168,6 +10174,7 @@ function observeCursorPreview(box, configRef, scope = typeof window === 'undefin
   function onVisibilityChange() {
     if (disposed) return
     if (isHidden()) {
+      stopInitFrame()
       stopFrame()
       stopBlink()
       stopStep()
@@ -10181,6 +10188,7 @@ function observeCursorPreview(box, configRef, scope = typeof window === 'undefin
     if (disposed || isHidden()) return
     cachedFontKey = ''
     snapCurrentPosition()
+    if (stepTimer === null) scheduleNextStep()
   }
 
   const disposers = []
@@ -10216,17 +10224,16 @@ function observeCursorPreview(box, configRef, scope = typeof window === 'undefin
   const firstTarget = resolveStepTarget(0)
   currentPos = { line: firstTarget.line, col: firstTarget.col }
   lastLinesSignature = getTextSpans().map((node) => node.textContent || '').join('\n')
-  if (requestFrame !== null) {
-    frameHandle = requestFrame(() => {
-      frameHandle = null
+  moveTo(currentPos.line, currentPos.col, { snap: true })
+  if (spring.getTarget() === null && requestFrame !== null) {
+    initFrameHandle = requestFrame(() => {
+      initFrameHandle = null
       if (disposed) return
-      moveTo(currentPos.line, currentPos.col, { snap: true })
-      scheduleNextStep()
+      if (spring.getTarget() === null) snapCurrentPosition()
+      if (stepTimer === null) scheduleNextStep()
     })
-  } else {
-    moveTo(currentPos.line, currentPos.col, { snap: true })
-    scheduleNextStep()
   }
+  scheduleNextStep()
 
   function sync() {
     if (disposed) return
@@ -10260,6 +10267,7 @@ function observeCursorPreview(box, configRef, scope = typeof window === 'undefin
   function dispose() {
     if (disposed) return
     disposed = true
+    stopInitFrame()
     stopFrame()
     stopBlink()
     stopStep()

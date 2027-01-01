@@ -1512,6 +1512,7 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
         },
       }
     },
+    fonts: { ready: Promise.resolve() },
     addEventListener(type, fn) { docListeners.set(type, fn) },
     removeEventListener(type, fn) { if (docListeners.get(type) === fn) docListeners.delete(type) },
   }
@@ -1522,6 +1523,7 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
     addEventListener(type, fn) { boxListeners.set(type, fn) },
     removeEventListener(type, fn) { if (boxListeners.get(type) === fn) boxListeners.delete(type) },
   }
+  let resizeCallback = null
   const scope = {
     devicePixelRatio: 2,
     performance: { now: () => nowMs },
@@ -1531,15 +1533,16 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
       return id
     },
     cancelAnimationFrame(id) { frames.delete(id) },
-    setTimeout(fn) {
+    setTimeout(fn, delay) {
       const id = nextTimerId++
-      timers.set(id, fn)
+      timers.set(id, { fn, delay })
       return id
     },
     clearTimeout(id) { timers.delete(id) },
     getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '400', fontSize: '12px', fontFamily: 'sans-serif' }),
     matchMedia: () => ({ matches: false }),
     ResizeObserver: class {
+      constructor(cb) { resizeCallback = cb }
       observe() {}
       disconnect() { resizeDisconnected = true }
     },
@@ -1550,19 +1553,33 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
   const configRef = { current: { enabled: true, color: '#A7C080', offColor: '#D3C6AA' } }
   const controller = observeCursorPreview(box, configRef, scope)
 
-  // Flush mount frame -> initial static caret painted in active cursor color.
-  for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
-  assert.equal(painted.length, 1)
+  // Initial static caret is painted on mount in the active cursor color.
+  assert.ok(painted.length >= 1)
   assert.equal(painted[0].kind, 'rect')
   assert.equal(painted[0].fill, '#A7C080')
 
-  // Clicking on line 3 triggers an animated 4-corner polygon leap.
+  // An immediate ResizeObserver / fonts.ready callback must not cancel the automatic patrol timer.
+  resizeCallback()
+  const stepEntry = [...timers.entries()].find(([, entry]) => entry.delay === 460)
+  assert.ok(stepEntry, 'automatic patrol timer is scheduled on initial mount without clicking')
+
+  // Firing the scheduled patrol step moves the cursor automatically with the spring animation.
+  timers.delete(stepEntry[0])
+  nowMs += 460
+  stepEntry[1].fn()
+  assert.ok(frames.size > 0, 'automatic patrol step starts spring animation loop')
+  nowMs += 16
+  for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
+  assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'automatic step paints a 4-corner polygon')
+
+  // Clicking on line 3 also triggers an animated 4-corner polygon leap.
+  painted.length = 0
   nowMs += 16
   boxListeners.get('pointerdown')({ clientX: 22 + 10 * 12, clientY: 29 + 2 * 22 + 10 })
   assert.ok(frames.size > 0, 'spring animation schedules a frame loop')
   nowMs += 16
   for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
-  assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'animating leap paints a 4-corner polygon')
+  assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'click leap paints a 4-corner polygon')
 
   // Disabling switches to native offColor and snaps without polygon trail.
   painted.length = 0

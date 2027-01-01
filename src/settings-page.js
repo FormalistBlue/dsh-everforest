@@ -1123,6 +1123,7 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
 
   const spring = createCursorSpring()
   let disposed = false
+  let initFrameHandle = null
   let frameHandle = null
   let stepTimer = null
   let blinkTimer = null
@@ -1310,6 +1311,11 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
     if (typeof ctx.restore === 'function') ctx.restore()
   }
 
+  function stopInitFrame() {
+    if (initFrameHandle !== null && cancelFrame !== null) cancelFrame(initFrameHandle)
+    initFrameHandle = null
+  }
+
   function stopFrame() {
     if (frameHandle !== null && cancelFrame !== null) cancelFrame(frameHandle)
     frameHandle = null
@@ -1453,6 +1459,7 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
   function onVisibilityChange() {
     if (disposed) return
     if (isHidden()) {
+      stopInitFrame()
       stopFrame()
       stopBlink()
       stopStep()
@@ -1466,6 +1473,7 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
     if (disposed || isHidden()) return
     cachedFontKey = ''
     snapCurrentPosition()
+    if (stepTimer === null) scheduleNextStep()
   }
 
   const disposers = []
@@ -1498,21 +1506,21 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
     }).catch(() => {})
   }
 
-  // Initial mount: position at step 0 and start automatic patrol.
+  // Initial mount: position at step 0 and start automatic patrol independently
+  // of any layout/font microtask that might re-snap before the first frame.
   const firstTarget = resolveStepTarget(0)
   currentPos = { line: firstTarget.line, col: firstTarget.col }
   lastLinesSignature = getTextSpans().map((node) => node.textContent || '').join('\n')
-  if (requestFrame !== null) {
-    frameHandle = requestFrame(() => {
-      frameHandle = null
+  moveTo(currentPos.line, currentPos.col, { snap: true })
+  if (spring.getTarget() === null && requestFrame !== null) {
+    initFrameHandle = requestFrame(() => {
+      initFrameHandle = null
       if (disposed) return
-      moveTo(currentPos.line, currentPos.col, { snap: true })
-      scheduleNextStep()
+      if (spring.getTarget() === null) snapCurrentPosition()
+      if (stepTimer === null) scheduleNextStep()
     })
-  } else {
-    moveTo(currentPos.line, currentPos.col, { snap: true })
-    scheduleNextStep()
   }
+  scheduleNextStep()
 
   function sync() {
     if (disposed) return
@@ -1546,6 +1554,7 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
   function dispose() {
     if (disposed) return
     disposed = true
+    stopInitFrame()
     stopFrame()
     stopBlink()
     stopStep()
