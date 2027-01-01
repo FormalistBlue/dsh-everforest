@@ -16,6 +16,12 @@
 ### Fixed
 
 - 修复调整窗口大小后主题卡片不显示
+- 修复工作区预览卡片内滚动时自动关闭
+- 修复主题切换过渡影响其他视图动画
+
+### Changed
+
+- 优化侧栏状态同步与表格监听响应性能
 
 ---
 
@@ -24,6 +30,12 @@
 ### Fixed
 
 - Fix theme cards not showing after resizing the window
+- Fix workspace preview card closing when scrolling inside it
+- Fix theme spotlight transition affecting unrelated view transitions
+
+### Changed
+
+- Improve sidebar status sync and table observer performance
 
 ## [1.8.0] - 2026-12-31
 

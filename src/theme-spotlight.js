@@ -62,24 +62,29 @@ function prefersReducedMotion(scope = globalThis) {
   }
 }
 
+/** `<html>` attribute set only while a spotlight transition is active. */
+export const SPOTLIGHT_ACTIVE_ATTR = 'data-everforest-spotlight'
+
 /**
  * The stylesheet installed once by the Client half.
  *
  * The user-agent cross-fade is disabled for both snapshots (a cross-fade still
  * passes through the grey midpoint); the reveal itself is the clip-path
  * animation started from `run()`. The frame that is clipped has to sit on top:
- * always the new frame here.
+ * always the new frame here. Scoped under `html[data-everforest-spotlight="on"]`
+ * so unrelated View Transitions in DSH or other plugins keep their own motion.
  *
  * @returns {string} CSS source.
  */
 export function themeSpotlightStyles() {
-  return `::view-transition-old(root),
-::view-transition-new(root) {
+  const scope = `html[${SPOTLIGHT_ACTIVE_ATTR}="on"]`
+  return `${scope}::view-transition-old(root),
+${scope}::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
-::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) { z-index: 9999; }`
+${scope}::view-transition-old(root) { z-index: 1; }
+${scope}::view-transition-new(root) { z-index: 9999; }`
 }
 
 /**
@@ -169,11 +174,25 @@ export function createThemeSpotlight({
     timer = null
   }
 
+  function setSpotlightMarker(active) {
+    if (root === null) return
+    try {
+      if (active) {
+        if (typeof root.setAttribute === 'function') root.setAttribute(SPOTLIGHT_ACTIVE_ATTR, 'on')
+      } else if (typeof root.removeAttribute === 'function') {
+        root.removeAttribute(SPOTLIGHT_ACTIVE_ATTR)
+      }
+    } catch {
+      // Detached or mock documentElement without attribute methods.
+    }
+  }
+
   /**
    * Close the spotlight bookkeeping after the transition settled. Also the
    * timer fallback for a skipped/failed transition (`finished` may never fire).
    */
   function finish() {
+    setSpotlightMarker(false)
     if (!running) return
     running = false
     clearTimer()
@@ -199,7 +218,9 @@ export function createThemeSpotlight({
      * Remember the last pointer position: the reveal grows out of it. A
      * capture-phase listener on the document works for every caller (this
      * plugin's controls and DSH's own Appearance row) without touching their
-     * event handlers.
+     * event handlers. Keyboard input clears the remembered point so a
+     * keyboard-driven switch expands from the viewport centre instead of a
+     * stale earlier click.
      *
      * @returns {(() => void) | undefined} disposer, when the DOM supports it.
      */
@@ -209,8 +230,15 @@ export function createThemeSpotlight({
         if (typeof event?.clientX !== 'number' || typeof event?.clientY !== 'number') return
         origin = { x: event.clientX, y: event.clientY }
       }
-      doc.addEventListener('pointerdown', onPointerDown, true)
-      return () => doc.removeEventListener('pointerdown', onPointerDown, true)
+      const onKeyDown = () => {
+        origin = null
+      }
+      doc.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true })
+      doc.addEventListener('keydown', onKeyDown, { capture: true, passive: true })
+      return () => {
+        doc.removeEventListener('pointerdown', onPointerDown, true)
+        doc.removeEventListener('keydown', onKeyDown, true)
+      }
     },
     /**
      * Run one theme change behind a circular reveal that grows the new scheme
@@ -247,6 +275,7 @@ export function createThemeSpotlight({
         ? origin
         : { x: Math.round(width / 2), y: Math.round(height / 2) }
       running = true
+      setSpotlightMarker(true)
       let transition
       try {
         transition = doc.startViewTransition(change)

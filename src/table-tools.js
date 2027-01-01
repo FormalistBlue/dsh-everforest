@@ -111,6 +111,8 @@ const LITERAL_RULES = [
   [`${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, [['border-bottom', '.5px solid var(--dsw-alias-border-l3)']]],
 ]
 
+let cachedRoles = null
+
 /**
  * The four table role colours for all six variants, taken from the
  * color-mode role table (same values the contrast gate checks: G11 header
@@ -118,17 +120,19 @@ const LITERAL_RULES = [
  * @returns {Record<string, { band: string, zebra: string, hover: string, handle: string }>}
  */
 export function tableToolsRoles () {
+  if (cachedRoles !== null) return cachedRoles
   const base = colorModeRoles()
   const roles = {}
   for (const [variant, record] of Object.entries(base)) {
-    roles[variant] = {
+    roles[variant] = Object.freeze({
       band: record.band,
       zebra: record.zebra,
       hover: record.tableHover,
       handle: record.tableHandle,
-    }
+    })
   }
-  return roles
+  cachedRoles = Object.freeze(roles)
+  return cachedRoles
 }
 
 let cachedStyles = null

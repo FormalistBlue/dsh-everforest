@@ -157,12 +157,16 @@ function runningTitleFor (scheme, strength) {
   return { rest, band }
 }
 
+let cachedRoles = null
+
 /**
  * The six variants' colour pairs, keyed by `${scheme}-${strength}`.
  * @returns {Record<string, { rest: string, band: string }>} keyed `light-hard` … `dark-soft`.
  */
 export function runningTitleRoles () {
-  return buildVariantRoles(runningTitleFor)
+  if (cachedRoles !== null) return cachedRoles
+  cachedRoles = Object.freeze(buildVariantRoles(runningTitleFor))
+  return cachedRoles
 }
 
 /** Custom properties emitted per scheme (`light` / `dark`). */

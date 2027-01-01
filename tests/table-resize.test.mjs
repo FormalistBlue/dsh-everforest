@@ -947,3 +947,56 @@ test('onMutations skips CSS queries for text nodes and leaf inline elements, and
     globalThis.Element = previousElement
   }
 })
+
+test('leaf-only mutations skip memory.hasEntries(), dispose clears edge attr, and pointerId isolates drags', () => {
+  let hasEntriesCalls = 0
+  const memory = {
+    hasEntries: () => {
+      hasEntriesCalls += 1
+      return true
+    },
+    read: () => null,
+    write: () => true,
+    forget: () => true,
+  }
+  const table = createFakeTable({ cellWidths: [300, 400] })
+  const document = createFakeDocument([table])
+  const previousObserver = globalThis.MutationObserver
+  const previousElement = globalThis.Element
+  const instances = []
+  class FakeObserver {
+    constructor(callback) {
+      this.callback = callback
+      instances.push(this)
+    }
+    observe() {}
+    disconnect() {}
+  }
+  globalThis.MutationObserver = FakeObserver
+  globalThis.Element = FakeElement
+  try {
+    const dispose = installColumnResize({ document, window: createFakeWindow(), memory })
+    const initialCalls = hasEntriesCalls
+    instances[0].callback([{ addedNodes: [{ nodeType: 3 }, { nodeType: 1, tagName: 'SPAN', childElementCount: 0 }] }])
+    assert.equal(hasEntriesCalls, initialCalls, 'leaf-only streaming mutations must not touch storage')
+
+    // Drag with pointerId 1 ignores stray moves/ups from pointerId 2.
+    const down = edgePress(table)
+    dispatchPointer(document, 'pointerdown', { ...down, pointerId: 1 })
+    dispatchPointer(document, 'pointermove', { pointerType: 'mouse', pointerId: 2, clientX: down.clientX + 50, target: down.target })
+    assert.deepEqual(fakeWidths(table), [300, 400], 'stray pointerId move is ignored')
+    dispatchPointer(document, 'pointerup', { pointerId: 2 })
+    dispatchPointer(document, 'pointermove', { pointerType: 'mouse', pointerId: 1, clientX: down.clientX + 40, target: down.target })
+    assert.deepEqual(fakeWidths(table), [340, 360], 'active pointerId continues dragging')
+    dispatchPointer(document, 'pointerup', { pointerId: 1 })
+
+    // Hovering an edge and disposing must clear data-everforest-edge from the th.
+    dispatchPointer(document, 'pointermove', { pointerType: 'mouse', clientX: down.clientX, target: down.target })
+    assert.equal(down.target.getAttribute(EDGE_ATTR), '')
+    dispose()
+    assert.equal(down.target.getAttribute(EDGE_ATTR), null, 'dispose clears hovered edge marker')
+  } finally {
+    globalThis.MutationObserver = previousObserver
+    globalThis.Element = previousElement
+  }
+})

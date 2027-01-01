@@ -61,6 +61,7 @@ function createMockReact(options = {}) {
 /** Stateful mock React for exercising hook-driven interactions in plain Node. */
 function createStatefulReact() {
   const hooks = []
+  const cleanups = []
   let cursor = 0
   let currentComponent = null
   let currentProps = null
@@ -86,7 +87,10 @@ function createStatefulReact() {
       }]
     },
     useEffect(effect) {
-      if (typeof effect === 'function') effect()
+      if (typeof effect === 'function') {
+        const cleanup = effect()
+        if (typeof cleanup === 'function') cleanups.push(cleanup)
+      }
     },
     useSyncExternalStore(subscribe, getSnapshot) {
       return getSnapshot()
@@ -100,6 +104,10 @@ function createStatefulReact() {
       cursor = 0
       root = Component(props)
       return root
+    },
+    unmount() {
+      while (cleanups.length > 0) cleanups.pop()()
+      currentComponent = null
     },
     getTree() {
       return root
@@ -1329,4 +1337,45 @@ test('a missing palette module still renders six cards with the built-in palette
   assert.equal(first.props.style.backgroundColor, palette.RAMPS.dark.hard.bg0)
   assert.equal(findAll(tree, isSwitch).length, 3)
   assert.equal(findAll(tree, isFeatureCard).length, 3)
+})
+
+test('preview table column drag cleans up window listeners on blur and unmount', () => {
+  const host = createStatefulReact()
+  const Component = createSettingsComponent({ React: host.React, h: host.React.createElement, palette })
+  const tree = host.mount(Component, { t: translateEN, store: createMockStore() })
+  const resizers = findAll(findOne(tree, (node) => node.type === 'table'), byClass('everforest-table-resizer'))
+  const listeners = new Map()
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window')
+  const savedWindow = globalThis.window
+  globalThis.window = {
+    addEventListener(type, handler) { listeners.set(type, handler) },
+    removeEventListener(type, handler) {
+      if (listeners.get(type) === handler) listeners.delete(type)
+    },
+  }
+  try {
+    const classes = new Set()
+    const handle = {
+      classList: {
+        add(name) { classes.add(name) },
+        remove(name) { classes.delete(name) },
+      },
+      closest: (selector) => (selector === 'table' ? { getBoundingClientRect: () => ({ width: 500 }) } : null),
+    }
+    resizers[0].props.onPointerDown({ clientX: 100, currentTarget: handle, preventDefault() {} })
+    assert.equal(listeners.has('pointermove'), true)
+    assert.equal(listeners.has('blur'), true)
+    listeners.get('blur')()
+    assert.equal(listeners.size, 0, 'window blur ends the drag and removes all listeners')
+    assert.equal(classes.has('everforest-is-dragging'), false)
+
+    // Unmounting mid-drag also cleans up every window listener.
+    resizers[0].props.onPointerDown({ clientX: 100, currentTarget: handle, preventDefault() {} })
+    assert.equal(listeners.has('pointermove'), true)
+    host.unmount()
+    assert.equal(listeners.size, 0, 'unmount removes active drag listeners')
+  } finally {
+    if (hadWindow) globalThis.window = savedWindow
+    else delete globalThis.window
+  }
 })

@@ -345,3 +345,37 @@ test('disposing the preview removes its card, marker and listeners', () => {
   island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
   assert.equal(popover.classList.contains('ef-preview-open'), false)
 })
+
+test('scrolling inside the preview keeps it open, scrolling outside closes it, and closed cards stay inert', () => {
+  const { dom, document, popover, island, controller } = createPreviewDom()
+  assert.equal(popover.inert, true, 'closed preview starts inert so hidden buttons are not focusable')
+  assert.ok(workspacePreviewStyles().includes('visibility: hidden'))
+
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  assert.equal(popover.inert, false)
+
+  // Scrolling inside the popover (or its list) must not dismiss it.
+  popover.dispatchEvent(dom.makeEvent('scroll', { bubbles: false }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+  const item = popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`)[0]
+  assert.ok(item)
+  item.dispatchEvent(dom.makeEvent('scroll', { bubbles: false }))
+  assert.equal(popover.classList.contains('ef-preview-open'), true)
+
+  // Scrolling outside the popover still closes it and restores inertness.
+  document.body.dispatchEvent(dom.makeEvent('scroll', { bubbles: false }))
+  assert.equal(popover.classList.contains('ef-preview-open'), false)
+  assert.equal(popover.inert, true)
+  controller.dispose()
+})
+
+test('English preview header uses singular "1 session" when only one item is listed', () => {
+  const { dom, document, popover, island, controller } = createPreviewDom({ groupBy: 'workspace' })
+  document.documentElement.lang = 'en'
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  assert.equal(popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`).length, 1)
+  assert.ok(popover.textContent.includes('1 session'))
+  assert.ok(!popover.textContent.includes('1 sessions'))
+  controller.dispose()
+})

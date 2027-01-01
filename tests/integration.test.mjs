@@ -2616,3 +2616,23 @@ test('the OS-flip wrapper leaves every other theme publish on the instant path',
     harness.disposeAll()
   }
 })
+
+test('plugin unload removes data-everforest-* attributes from documentElement', () => {
+  const loaded = loadBundle()
+  const harness = createHarness()
+  const originalRequire = globalThis.require
+  globalThis.require = () => mockReact
+  try {
+    loaded.module.apply(harness.ctx)
+  } finally {
+    globalThis.require = originalRequire
+  }
+  assert.equal(loaded.htmlAttributes.get('data-everforest-color-mode'), 'on')
+  assert.equal(loaded.htmlAttributes.get('data-everforest-light'), 'hard')
+  assert.equal(loaded.htmlAttributes.get('data-everforest-dark'), 'soft')
+
+  harness.disposeAll()
+  assert.equal(loaded.htmlAttributes.has('data-everforest-color-mode'), false)
+  assert.equal(loaded.htmlAttributes.has('data-everforest-light'), false)
+  assert.equal(loaded.htmlAttributes.has('data-everforest-dark'), false)
+})

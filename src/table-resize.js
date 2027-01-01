@@ -679,24 +679,32 @@ export function installColumnResize (options = {}) {
    */
   function onMutations (records) {
     lastNonHeaderTarget = null
+    const hadTables = tables.size > 0
     pruneDetached()
-    if (!hasRememberedEntries()) {
-      if (tables.size === 0) stopObserver()
-      return
-    }
-    let found = null
+    let candidates = null
     for (const record of records) {
       const added = record.addedNodes
       if (!added || added.length === 0) continue
       for (const node of added) {
         if (node === null || typeof node !== 'object' || node.nodeType !== 1) continue
-        if (found === null) found = new Set()
-        collectTables(node, found)
+        // Streamed inline leaves (`<span>`, `<code>`, `<br>`) cannot contain a
+        // markdown table: skip them before touching storage or CSS queries.
+        if (node.childElementCount === 0 && node.tagName !== 'TABLE') continue
+        if (candidates === null) candidates = []
+        candidates.push(node)
       }
     }
-    if (found !== null) {
-      for (const table of found) restore(table)
+    if (candidates === null) {
+      if (hadTables && tables.size === 0 && !hasRememberedEntries()) stopObserver()
+      return
     }
+    if (!hasRememberedEntries()) {
+      if (tables.size === 0) stopObserver()
+      return
+    }
+    const found = new Set()
+    for (const node of candidates) collectTables(node, found)
+    for (const table of found) restore(table)
   }
 
   /** Restore what is already mounted, then watch for later mounts. */
@@ -719,6 +727,7 @@ export function installColumnResize (options = {}) {
   function onPointerMove (event) {
     if (event.pointerType === 'touch') return
     if (drag !== null) {
+      if (typeof drag.pointerId === 'number' && typeof event.pointerId === 'number' && event.pointerId !== drag.pointerId) return
       // Always recompute from the drag's starting widths: the pointer
       // coordinate is absolute, so accumulating on the already-moved widths
       // would double-apply every step.
@@ -794,6 +803,7 @@ export function installColumnResize (options = {}) {
       index: hit.index,
       wide: state.wide,
       wrapper: hit.table.parentElement,
+      pointerId: typeof event.pointerId === 'number' ? event.pointerId : null,
       startX: event.clientX,
       startWidths: state.widths.slice(),
       widths: state.widths.slice(),
@@ -819,7 +829,8 @@ export function installColumnResize (options = {}) {
 
   // Touch never starts a drag (see the pointerdown guard), so the up / cancel
   // handlers only have to end a mouse or pen drag.
-  function onPointerUp () {
+  function onPointerUp (event) {
+    if (drag !== null && typeof drag.pointerId === 'number' && typeof event?.pointerId === 'number' && event.pointerId !== drag.pointerId) return
     finishDrag()
   }
 
@@ -856,7 +867,7 @@ export function installColumnResize (options = {}) {
     stopObserver()
     observed.clear()
     tables.clear()
-    edgeCell = null
+    setEdge(null)
     lastNonHeaderTarget = null
     if (drag !== null && drag.wrapper !== null) drag.wrapper.removeAttribute(DRAG_ATTR)
     drag = null

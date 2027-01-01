@@ -1720,18 +1720,22 @@ const LITERAL_RULES = [
   [`${TABLE_FRAME}.md-table-wide::-webkit-scrollbar-track`, [['border-bottom', '.5px solid var(--dsw-alias-border-l3)']]],
 ]
 
+let cachedRoles = null
+
 function tableToolsRoles () {
+  if (cachedRoles !== null) return cachedRoles
   const base = colorModeRoles()
   const roles = {}
   for (const [variant, record] of Object.entries(base)) {
-    roles[variant] = {
+    roles[variant] = Object.freeze({
       band: record.band,
       zebra: record.zebra,
       hover: record.tableHover,
       handle: record.tableHandle,
-    }
+    })
   }
-  return roles
+  cachedRoles = Object.freeze(roles)
+  return cachedRoles
 }
 
 let cachedStyles = null
@@ -2452,24 +2456,31 @@ function installColumnResize (options = {}) {
 
   function onMutations (records) {
     lastNonHeaderTarget = null
+    const hadTables = tables.size > 0
     pruneDetached()
-    if (!hasRememberedEntries()) {
-      if (tables.size === 0) stopObserver()
-      return
-    }
-    let found = null
+    let candidates = null
     for (const record of records) {
       const added = record.addedNodes
       if (!added || added.length === 0) continue
       for (const node of added) {
         if (node === null || typeof node !== 'object' || node.nodeType !== 1) continue
-        if (found === null) found = new Set()
-        collectTables(node, found)
+
+        if (node.childElementCount === 0 && node.tagName !== 'TABLE') continue
+        if (candidates === null) candidates = []
+        candidates.push(node)
       }
     }
-    if (found !== null) {
-      for (const table of found) restore(table)
+    if (candidates === null) {
+      if (hadTables && tables.size === 0 && !hasRememberedEntries()) stopObserver()
+      return
     }
+    if (!hasRememberedEntries()) {
+      if (tables.size === 0) stopObserver()
+      return
+    }
+    const found = new Set()
+    for (const node of candidates) collectTables(node, found)
+    for (const table of found) restore(table)
   }
 
   function startMemory () {
@@ -2490,6 +2501,7 @@ function installColumnResize (options = {}) {
   function onPointerMove (event) {
     if (event.pointerType === 'touch') return
     if (drag !== null) {
+      if (typeof drag.pointerId === 'number' && typeof event.pointerId === 'number' && event.pointerId !== drag.pointerId) return
 
       const widths = nextColumnWidths(drag.startWidths, drag.index, event.clientX - drag.startX, drag.wide)
       if (widths.every((width, index) => width === drag.widths[index])) return
@@ -2558,6 +2570,7 @@ function installColumnResize (options = {}) {
       index: hit.index,
       wide: state.wide,
       wrapper: hit.table.parentElement,
+      pointerId: typeof event.pointerId === 'number' ? event.pointerId : null,
       startX: event.clientX,
       startWidths: state.widths.slice(),
       widths: state.widths.slice(),
@@ -2580,7 +2593,8 @@ function installColumnResize (options = {}) {
     if (finished.moved && !canceled) remember(finished.table)
   }
 
-  function onPointerUp () {
+  function onPointerUp (event) {
+    if (drag !== null && typeof drag.pointerId === 'number' && typeof event?.pointerId === 'number' && event.pointerId !== drag.pointerId) return
     finishDrag()
   }
 
@@ -2617,7 +2631,7 @@ function installColumnResize (options = {}) {
     stopObserver()
     observed.clear()
     tables.clear()
-    edgeCell = null
+    setEdge(null)
     lastNonHeaderTarget = null
     if (drag !== null && drag.wrapper !== null) drag.wrapper.removeAttribute(DRAG_ATTR)
     drag = null
@@ -3130,8 +3144,12 @@ function runningTitleFor (scheme, strength) {
   return { rest, band }
 }
 
+let cachedRoles = null
+
 function runningTitleRoles () {
-  return buildVariantRoles(runningTitleFor)
+  if (cachedRoles !== null) return cachedRoles
+  cachedRoles = Object.freeze(buildVariantRoles(runningTitleFor))
+  return cachedRoles
 }
 
 const RUNNING_TITLE_REST_VAR = '--everforest-running-title-rest'
@@ -3278,12 +3296,25 @@ const WORKSPACE_TREE_SCOPE = `html[${WORKSPACE_TREE_ATTR}="on"] body`
 
 const WORKSPACE_FLAT_SCOPE = `html[${WORKSPACE_FLAT_ATTR}="on"] body`
 
+const workspaceGroupByCache = new WeakMap()
+
 function readWorkspaceGroupBy (storage) {
   if (storage === null || storage === undefined) return null
   if (typeof storage.length !== 'number' || typeof storage.key !== 'function' || typeof storage.getItem !== 'function') return null
+  const length = storage.length
+  const cached = workspaceGroupByCache.get(storage)
+  if (cached !== undefined && cached.length === length) {
+    try {
+      if (storage.getItem(cached.key) === cached.raw) return cached.groupBy
+    } catch {
+
+    }
+  }
   let bestVersion = -1
+  let bestKey = null
+  let bestRaw = null
   let bestGroupBy = null
-  for (let index = 0; index < storage.length; index += 1) {
+  for (let index = 0; index < length; index += 1) {
     let key = null
     try {
       key = storage.key(index)
@@ -3296,15 +3327,24 @@ function readWorkspaceGroupBy (storage) {
     if (version === null) continue
     const number = Number(version[1])
     if (number < bestVersion) continue
+    let raw = null
     let value = null
     try {
-      value = JSON.parse(storage.getItem(key))
+      raw = storage.getItem(key)
+      value = JSON.parse(raw)
     } catch {
       value = null
     }
     if (value === null || typeof value !== 'object' || typeof value.groupBy !== 'string') continue
     bestVersion = number
+    bestKey = key
+    bestRaw = raw
     bestGroupBy = value.groupBy
+  }
+  if (bestKey !== null && typeof bestRaw === 'string' && bestGroupBy !== null) {
+    workspaceGroupByCache.set(storage, { length, key: bestKey, raw: bestRaw, groupBy: bestGroupBy })
+  } else {
+    workspaceGroupByCache.delete(storage)
   }
   return bestGroupBy
 }
@@ -3419,7 +3459,9 @@ function currentWorkspacePath (input = {}, options = {}) {
   if (owner === undefined) return path
   path.set(owner.workspaceId, 'self')
   if (!nested) return path
-  const parents = parentWorkspaceMap(workspaces)
+  const parents = options !== null && options !== undefined && options.parents instanceof Map
+    ? options.parents
+    : parentWorkspaceMap(workspaces)
   const seen = new Set([owner.workspaceId])
   let parent = parents.get(owner.workspaceId)
   while (parent !== undefined && !seen.has(parent)) {
@@ -3487,7 +3529,9 @@ function aggregateWorkspaceStatuses (input = {}, options = {}) {
     return flatAggregates
   }
 
-  const parents = parentWorkspaceMap(workspaces)
+  const parents = options !== null && options !== undefined && options.parents instanceof Map
+    ? options.parents
+    : parentWorkspaceMap(workspaces)
   const children = new Map()
   for (const workspace of workspaces) {
     if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
@@ -3665,15 +3709,20 @@ function mixToMeet (color, surfaces, target, toward) {
   return mix(color, toward, 1)
 }
 
+let cachedWorkspaceTreeRoles = null
+
 function workspaceTreeRoles () {
-  return buildVariantRoles((scheme, strength) => {
+  if (cachedWorkspaceTreeRoles !== null) return cachedWorkspaceTreeRoles
+  const titleRoles = runningTitleRoles()
+  const baseRoles = colorModeRoles()
+  cachedWorkspaceTreeRoles = Object.freeze(buildVariantRoles((scheme, strength) => {
     const variant = `${scheme}-${strength}`
     const state = { ...DEFAULT_STATE, [scheme]: strength }
     const overlay = tokensFor(state)
     const pick = (name) => overlay[name][scheme]
     const palette = resolvePalette(state)[scheme]
-    const base = colorModeRoles()[variant]
-    const title = runningTitleRoles()[variant]
+    const base = baseRoles[variant]
+    const title = titleRoles[variant]
     const ink = pick('--dsw-alias-label-primary')
     const inverted = pick('--dsw-alias-label-primary-inverted')
     const warnInk = scheme === 'dark' ? inverted : ink
@@ -3733,7 +3782,8 @@ function workspaceTreeRoles () {
         done: islandDone,
       }),
     })
-  })
+  }))
+  return cachedWorkspaceTreeRoles
 }
 
 function treeVariantScope (scheme, strength) {
@@ -4165,10 +4215,10 @@ function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     const aggregate = active && aggregates instanceof Map ? aggregates.get(key) : undefined
     if (aggregate === undefined || aggregate.primary === null || aggregate.total <= 0) {
       if (typeof row.removeAttribute === 'function') {
-        row.removeAttribute(WORKSPACE_STATUS_ATTR)
-        row.removeAttribute(WORKSPACE_COUNT_ATTR)
-        row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
-        row.removeAttribute(WORKSPACE_TRAY_ATTR)
+        if (row.getAttribute(WORKSPACE_STATUS_ATTR) !== null) row.removeAttribute(WORKSPACE_STATUS_ATTR)
+        if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== null) row.removeAttribute(WORKSPACE_COUNT_ATTR)
+        if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
+        if (row.getAttribute(WORKSPACE_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_TRAY_ATTR)
       }
       clearWorkspaceBreakdown(row)
       continue
@@ -4218,7 +4268,7 @@ function markWorkspaceCurrentRows (doc, path) {
       if (typeof row.setAttribute === 'function' && row.getAttribute(WORKSPACE_CURRENT_ATTR) !== relation) {
         row.setAttribute(WORKSPACE_CURRENT_ATTR, relation)
       }
-    } else if (typeof row.removeAttribute === 'function') {
+    } else if (typeof row.removeAttribute === 'function' && row.getAttribute(WORKSPACE_CURRENT_ATTR) !== null) {
       row.removeAttribute(WORKSPACE_CURRENT_ATTR)
     }
   }
@@ -4277,6 +4327,8 @@ function installWorkspaceTreeStatus (options = {}) {
   const removeListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function'
     ? win.removeEventListener.bind(win)
     : null
+  const addDocListener = typeof doc.addEventListener === 'function' ? doc.addEventListener.bind(doc) : null
+  const removeDocListener = typeof doc.removeEventListener === 'function' ? doc.removeEventListener.bind(doc) : null
 
   const recompute = () => {
     if (sources === null || mode === null) {
@@ -4286,9 +4338,10 @@ function installWorkspaceTreeStatus (options = {}) {
       return
     }
     try {
-      aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
-      currentPath = currentWorkspacePath(sources, { nested: mode === 'tree' })
-      parents = mode === 'tree' ? parentWorkspaceMap(sources.workspaces) : new Map()
+      const nested = mode === 'tree'
+      parents = nested ? parentWorkspaceMap(sources.workspaces) : new Map()
+      aggregates = aggregateWorkspaceStatuses(sources, { nested, parents })
+      currentPath = currentWorkspacePath(sources, { nested, parents })
     } catch (error) {
       aggregates = new Map()
       currentPath = new Map()
@@ -4330,8 +4383,11 @@ function installWorkspaceTreeStatus (options = {}) {
   }
 
   const poll = () => {
-    if (disposed) return
+    if (disposed || doc.hidden === true) return
     if (syncMode()) apply()
+  }
+  const onVisibilityChange = () => {
+    if (!disposed && doc.hidden !== true) poll()
   }
   const schedule = () => {
     if (disposed) return
@@ -4345,7 +4401,29 @@ function installWorkspaceTreeStatus (options = {}) {
     }
     refresh()
   }
+  const isOwnMetricsNode = (node) =>
+    node !== null
+    && node !== undefined
+    && node.nodeType === 1
+    && typeof node.getAttribute === 'function'
+    && node.getAttribute(WORKSPACE_METRICS_ATTR) !== null
+  const isOwnMetricsMutation = (record) => {
+    if (isOwnMetricsNode(record?.target)) return true
+    const added = record?.addedNodes
+    const removed = record?.removedNodes
+    const addedCount = added !== null && added !== undefined && typeof added.length === 'number' ? added.length : 0
+    const removedCount = removed !== null && removed !== undefined && typeof removed.length === 'number' ? removed.length : 0
+    if (addedCount === 0 && removedCount === 0) return false
+    for (let index = 0; index < addedCount; index += 1) {
+      if (!isOwnMetricsNode(added[index])) return false
+    }
+    for (let index = 0; index < removedCount; index += 1) {
+      if (!isOwnMetricsNode(removed[index])) return false
+    }
+    return true
+  }
   const touchesSidebar = (record) => {
+    if (isOwnMetricsMutation(record)) return false
     const target = record?.target
     if (target !== null && target !== undefined && typeof target.closest === 'function') {
       try {
@@ -4381,7 +4459,10 @@ function installWorkspaceTreeStatus (options = {}) {
       observer = null
     }
   }
-  const onStorage = () => refresh()
+  const onStorage = (event) => {
+    if (event !== null && event !== undefined && typeof event.key === 'string' && !event.key.startsWith(WORKSPACE_TREE_STORAGE_PREFIX)) return
+    refresh()
+  }
   if (addListener !== null && storage !== null) {
     try {
       addListener('storage', onStorage)
@@ -4389,7 +4470,14 @@ function installWorkspaceTreeStatus (options = {}) {
 
     }
   }
-  if (setTimer !== null) timer = setTimer(poll, 500)
+  if (addDocListener !== null && storage !== null) {
+    try {
+      addDocListener('visibilitychange', onVisibilityChange)
+    } catch {
+
+    }
+  }
+  if (setTimer !== null && storage !== null) timer = setTimer(poll, 500)
   syncMode()
   apply()
 
@@ -4444,6 +4532,13 @@ function installWorkspaceTreeStatus (options = {}) {
       if (removeListener !== null && storage !== null) {
         try {
           removeListener('storage', onStorage)
+        } catch {
+
+        }
+      }
+      if (removeDocListener !== null && storage !== null) {
+        try {
+          removeDocListener('visibilitychange', onVisibilityChange)
         } catch {
 
         }
@@ -4576,7 +4671,10 @@ function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST
   return mix(color, toward, 1)
 }
 
+let cachedTriageRoles = null
+
 function sessionTriageRoles () {
+  if (cachedTriageRoles !== null) return cachedTriageRoles
   const treeRoles = workspaceTreeRoles()
   const roles = {}
   for (const scheme of SCHEMES) {
@@ -4619,7 +4717,8 @@ function sessionTriageRoles () {
       })
     }
   }
-  return Object.freeze(roles)
+  cachedTriageRoles = Object.freeze(roles)
+  return cachedTriageRoles
 }
 
 function closestWithAttr (node, attr, boundary) {
@@ -5042,17 +5141,17 @@ function installSessionTriage (options = {}) {
     const chinese = documentIsChinese(doc)
     const copy = triageCopy(chinese)
     const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
-    el.setAttribute('aria-label', copy.groupLabel)
 
     if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
     if (key === lastKey) return
     lastKey = key
+    el.setAttribute('aria-label', copy.groupLabel)
     try { build(copy, counts) } catch {  }
   }
   function jump (status) {
     if (disposed || !TRIAGE_STATUSES.includes(status)) return false
-    syncMode()
-    recompute()
+    const modeChanged = syncMode()
+    if (!modeChanged) recompute()
     const summaries = sources !== null && sources !== undefined && sources.sessions !== null && sources.sessions !== undefined && sources.sessions.byId !== null && sources.sessions.byId !== undefined
       ? sources.sessions.byId
       : null
@@ -5065,8 +5164,8 @@ function installSessionTriage (options = {}) {
   }
   function jumpPrimary () {
     if (disposed) return false
-    syncMode()
-    recompute()
+    const modeChanged = syncMode()
+    if (!modeChanged) recompute()
     for (const status of TRIAGE_SHORTCUT_ORDER) {
       if ((triage.counts[status] ?? 0) > 0) return jump(status)
     }
@@ -5076,8 +5175,8 @@ function installSessionTriage (options = {}) {
     update (next) {
       if (disposed) return
       sources = next ?? null
-      syncMode()
-      recompute()
+      const modeChanged = syncMode()
+      if (!modeChanged) recompute()
       render()
     },
     clearSources () {
@@ -5099,6 +5198,7 @@ function installSessionTriage (options = {}) {
       revealer.dispose()
       if (bar !== null) {
         try {
+          if (typeof bar.removeEventListener === 'function') bar.removeEventListener('click', onClick)
           if (bar.parentNode !== null && bar.parentNode !== undefined && typeof bar.parentNode.removeChild === 'function') bar.parentNode.removeChild(bar)
         } catch {  }
         bar = null
@@ -5141,7 +5241,7 @@ function previewCopy (chinese) {
     : {
         label: 'Workspace preview',
         jump: 'Open →',
-        count: (n) => `${n} sessions`,
+        count: (n) => (n === 1 ? '1 session' : `${n} sessions`),
         states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
       }
 }
@@ -5209,15 +5309,18 @@ function workspacePreviewStyles () {
   font-size: 12.5px;
   line-height: 1.45;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transform: translateY(4px) scale(0.985);
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0.14s;
 }
 
 [${PREVIEW_ATTR}].ef-preview-open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translateY(0) scale(1);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0s;
 }
 
 html[${PREVIEW_OPEN_ATTR}="on"] div:has(> [class*="hoverContent"]) {
@@ -5376,6 +5479,7 @@ function installWorkspacePreview (options = {}) {
   popover.className = 'ef-preview'
   popover.setAttribute('role', 'dialog')
   popover.setAttribute('aria-hidden', 'true')
+  popover.inert = true
   try {
     doc.body.appendChild(popover)
   } catch {
@@ -5529,6 +5633,7 @@ function installWorkspacePreview (options = {}) {
     try {
       popover.classList.remove('ef-preview-open')
       popover.setAttribute('aria-hidden', 'true')
+      popover.inert = true
       if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.removeAttribute === 'function') {
         doc.documentElement.removeAttribute(PREVIEW_OPEN_ATTR)
       }
@@ -5566,6 +5671,7 @@ function installWorkspacePreview (options = {}) {
     }
     position(anchor)
     try {
+      popover.inert = false
       popover.classList.add('ef-preview-open')
       popover.removeAttribute('aria-hidden')
       if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.setAttribute === 'function') {
@@ -5660,8 +5766,9 @@ function installWorkspacePreview (options = {}) {
     if (disposed || !isOpen) return
     if (event !== null && event !== undefined && (event.key === 'Escape' || event.key === 'Esc')) close()
   }
-  function onScroll () {
+  function onScroll (event) {
     if (disposed || !isOpen) return
+    if (containsNode(popover, event !== null && event !== undefined ? event.target : null)) return
     close()
   }
   function onResize () {
@@ -5674,7 +5781,7 @@ function installWorkspacePreview (options = {}) {
       addListener('click', onClick, true)
       addListener('pointerover', onPointerOver, true)
       addListener('pointerout', onPointerOut, true)
-      addListener('scroll', onScroll, true)
+      addListener('scroll', onScroll, { capture: true, passive: true })
     }
     if (addWinListener !== null) {
       addWinListener('keydown', onKeyDown, true)
@@ -8291,13 +8398,17 @@ function createSettingsComponent(dependencies) {
     return snapshot
   }
 
+  const activeColorsCache = new Map()
+
   function activeThemeColors(state, scheme) {
+    const key = `${state.light}|${state.dark}|${scheme}`
+    if (activeColorsCache.has(key)) return activeColorsCache.get(key)
     const overlay = tokensFor({ light: state.light, dark: state.dark })
     const pick = (name) => {
       const entry = overlay[name]
       return entry && typeof entry === 'object' ? entry[scheme] : undefined
     }
-    return {
+    const colors = {
       sidebar: pick('--dsw-specific-sidebar-fill'),
       bgBase: pick('--dsw-alias-bg-base'),
       borderL1: pick('--dsw-alias-border-l1'),
@@ -8306,6 +8417,8 @@ function createSettingsComponent(dependencies) {
       labelPrimary: pick('--dsw-alias-label-primary'),
       labelSecondary: pick('--dsw-alias-label-secondary'),
     }
+    activeColorsCache.set(key, colors)
+    return colors
   }
 
   function renderMiniWorkspace(scheme, strength) {
@@ -8602,7 +8715,7 @@ function createSettingsComponent(dependencies) {
     }))
   }
 
-  function beginColumnResize(event, index, columns, setColumns) {
+  function beginColumnResize(event, index, columns, setColumns, dragCleanupRef) {
     if (event && typeof event.preventDefault === 'function') event.preventDefault()
     const handle = event ? event.currentTarget : null
     const table = handle && typeof handle.closest === 'function' ? handle.closest('table') : null
@@ -8611,6 +8724,7 @@ function createSettingsComponent(dependencies) {
     const tableWidth = rect && typeof rect.width === 'number' ? rect.width : 0
     if (!tableWidth) return
     if (typeof window === 'undefined' || window === null || typeof window.addEventListener !== 'function') return
+    if (dragCleanupRef && typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
     const startX = event.clientX
     const start = index === 0 ? columns.first : columns.second
     if (handle.classList && typeof handle.classList.add === 'function') handle.classList.add('everforest-is-dragging')
@@ -8631,19 +8745,23 @@ function createSettingsComponent(dependencies) {
       })
     }
     const finish = () => {
+      if (dragCleanupRef && dragCleanupRef.current === finish) dragCleanupRef.current = null
       if (handle.classList && typeof handle.classList.remove === 'function') handle.classList.remove('everforest-is-dragging')
       if (typeof window.removeEventListener === 'function') {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', finish)
         window.removeEventListener('pointercancel', finish)
+        window.removeEventListener('blur', finish)
       }
     }
+    if (dragCleanupRef) dragCleanupRef.current = finish
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', finish)
     window.addEventListener('pointercancel', finish)
+    window.addEventListener('blur', finish)
   }
 
-  function renderTablePreview(table, enabled, colors, t, columns, setColumns) {
+  function renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef) {
     if (!table) return null
     const headers = [
       t('preview.table.service'),
@@ -8668,7 +8786,7 @@ function createSettingsComponent(dependencies) {
           className: 'everforest-table-resizer',
           'data-resizer': String(index),
           title: t('preview.table.resize'),
-          onPointerDown: (event) => beginColumnResize(event, index, columns, setColumns),
+          onPointerDown: (event) => beginColumnResize(event, index, columns, setColumns, dragCleanupRef),
         })
         : null
       return el('th', {
@@ -8717,7 +8835,7 @@ function createSettingsComponent(dependencies) {
     ]))
   }
 
-  function renderFeatures(state, theme, t, store, strengths, columns, setColumns) {
+  function renderFeatures(state, theme, t, store, strengths, columns, setColumns, dragCleanupRef) {
     const headingId = 'everforest-features-title'
     const activeScheme = theme.colorScheme
     const activeStrength = strengths.includes(state[activeScheme])
@@ -8736,7 +8854,7 @@ function createSettingsComponent(dependencies) {
       let preview = null
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
-      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns)
+      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
       const surface = key === 'tableTools' ? colors.bgBase : colors.sidebar
       return el('article', {
         key,
@@ -8795,8 +8913,15 @@ function createSettingsComponent(dependencies) {
     const snapshot = useSnapshot(store)
     const [tableColumns, setTableColumns] = React.useState(() => ({ ...DEFAULT_TABLE_COLUMNS }))
     const rootRef = React.useRef(null)
+    const dragCleanupRef = React.useRef(null)
 
-    React.useEffect(() => observeThemeRepaint(rootRef.current), [])
+    React.useEffect(() => {
+      const stopRepaint = observeThemeRepaint(rootRef.current)
+      return () => {
+        if (typeof stopRepaint === 'function') stopRepaint()
+        if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
+      }
+    }, [])
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
     const strengths = strengthList()
@@ -8832,7 +8957,7 @@ function createSettingsComponent(dependencies) {
     return el('div', { className: 'everforest-page', ref: rootRef }, [
       header,
       renderThemeModule(state, theme, t, store, strengths, defaults),
-      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns),
+      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns, dragCleanupRef),
     ])
   }
 
@@ -8857,14 +8982,17 @@ function prefersReducedMotion(scope = globalThis) {
   }
 }
 
+const SPOTLIGHT_ACTIVE_ATTR = 'data-everforest-spotlight'
+
 function themeSpotlightStyles() {
-  return `::view-transition-old(root),
-::view-transition-new(root) {
+  const scope = `html[${SPOTLIGHT_ACTIVE_ATTR}="on"]`
+  return `${scope}::view-transition-old(root),
+${scope}::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
-::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) { z-index: 9999; }`
+${scope}::view-transition-old(root) { z-index: 1; }
+${scope}::view-transition-new(root) { z-index: 9999; }`
 }
 
 function resolveSchemePreference(preference, scope = globalThis) {
@@ -8910,7 +9038,21 @@ function createThemeSpotlight({
     timer = null
   }
 
+  function setSpotlightMarker(active) {
+    if (root === null) return
+    try {
+      if (active) {
+        if (typeof root.setAttribute === 'function') root.setAttribute(SPOTLIGHT_ACTIVE_ATTR, 'on')
+      } else if (typeof root.removeAttribute === 'function') {
+        root.removeAttribute(SPOTLIGHT_ACTIVE_ATTR)
+      }
+    } catch {
+
+    }
+  }
+
   function finish() {
+    setSpotlightMarker(false)
     if (!running) return
     running = false
     clearTimer()
@@ -8938,8 +9080,15 @@ function createThemeSpotlight({
         if (typeof event?.clientX !== 'number' || typeof event?.clientY !== 'number') return
         origin = { x: event.clientX, y: event.clientY }
       }
-      doc.addEventListener('pointerdown', onPointerDown, true)
-      return () => doc.removeEventListener('pointerdown', onPointerDown, true)
+      const onKeyDown = () => {
+        origin = null
+      }
+      doc.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true })
+      doc.addEventListener('keydown', onKeyDown, { capture: true, passive: true })
+      return () => {
+        doc.removeEventListener('pointerdown', onPointerDown, true)
+        doc.removeEventListener('keydown', onKeyDown, true)
+      }
     },
 
     run(change, { origin: originMode = 'pointer' } = {}) {
@@ -8960,6 +9109,7 @@ function createThemeSpotlight({
         ? origin
         : { x: Math.round(width / 2), y: Math.round(height / 2) }
       running = true
+      setSpotlightMarker(true)
       let transition
       try {
         transition = doc.startViewTransition(change)
@@ -9011,7 +9161,7 @@ function createThemeSpotlight({
   }
 }
 
-  return { SPOTLIGHT_DURATION_MS, themeSpotlightStyles, resolveSchemePreference, shouldRevealSystemFlip, createThemeSpotlight }
+  return { SPOTLIGHT_DURATION_MS, SPOTLIGHT_ACTIVE_ATTR, themeSpotlightStyles, resolveSchemePreference, shouldRevealSystemFlip, createThemeSpotlight }
 })()
 
 // ---------------------------------------------------------------- src/client-entry.js
@@ -9271,6 +9421,14 @@ function apply(ctx) {
       layerDispose?.()
       layerDispose = null
       layerPair = null
+      if (typeof document !== 'undefined') {
+        const root = document.documentElement
+        if (root && typeof root.removeAttribute === 'function') {
+          for (const attribute of Object.values(COLOR_MODE_ATTRS)) {
+            root.removeAttribute(attribute)
+          }
+        }
+      }
     }
   }, 'everforest: token layer')
 

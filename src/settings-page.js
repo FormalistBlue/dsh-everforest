@@ -1208,14 +1208,18 @@ export function createSettingsComponent(dependencies) {
     return snapshot
   }
 
+  const activeColorsCache = new Map()
+
   /** Actual theme tokens of the active variant (inline artwork values). */
   function activeThemeColors(state, scheme) {
+    const key = `${state.light}|${state.dark}|${scheme}`
+    if (activeColorsCache.has(key)) return activeColorsCache.get(key)
     const overlay = tokensFor({ light: state.light, dark: state.dark })
     const pick = (name) => {
       const entry = overlay[name]
       return entry && typeof entry === 'object' ? entry[scheme] : undefined
     }
-    return {
+    const colors = {
       sidebar: pick('--dsw-specific-sidebar-fill'),
       bgBase: pick('--dsw-alias-bg-base'),
       borderL1: pick('--dsw-alias-border-l1'),
@@ -1224,6 +1228,8 @@ export function createSettingsComponent(dependencies) {
       labelPrimary: pick('--dsw-alias-label-primary'),
       labelSecondary: pick('--dsw-alias-label-secondary'),
     }
+    activeColorsCache.set(key, colors)
+    return colors
   }
 
   /** Mini workspace artwork for one palette candidate. */
@@ -1527,7 +1533,7 @@ export function createSettingsComponent(dependencies) {
   }
 
   /** Drag one table header divider and update the preview's column widths. */
-  function beginColumnResize(event, index, columns, setColumns) {
+  function beginColumnResize(event, index, columns, setColumns, dragCleanupRef) {
     if (event && typeof event.preventDefault === 'function') event.preventDefault()
     const handle = event ? event.currentTarget : null
     const table = handle && typeof handle.closest === 'function' ? handle.closest('table') : null
@@ -1536,6 +1542,7 @@ export function createSettingsComponent(dependencies) {
     const tableWidth = rect && typeof rect.width === 'number' ? rect.width : 0
     if (!tableWidth) return
     if (typeof window === 'undefined' || window === null || typeof window.addEventListener !== 'function') return
+    if (dragCleanupRef && typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
     const startX = event.clientX
     const start = index === 0 ? columns.first : columns.second
     if (handle.classList && typeof handle.classList.add === 'function') handle.classList.add('everforest-is-dragging')
@@ -1556,20 +1563,24 @@ export function createSettingsComponent(dependencies) {
       })
     }
     const finish = () => {
+      if (dragCleanupRef && dragCleanupRef.current === finish) dragCleanupRef.current = null
       if (handle.classList && typeof handle.classList.remove === 'function') handle.classList.remove('everforest-is-dragging')
       if (typeof window.removeEventListener === 'function') {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', finish)
         window.removeEventListener('pointercancel', finish)
+        window.removeEventListener('blur', finish)
       }
     }
+    if (dragCleanupRef) dragCleanupRef.current = finish
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', finish)
     window.addEventListener('pointercancel', finish)
+    window.addEventListener('blur', finish)
   }
 
   /** Table enhancements preview; off restores DSH's plain table look. */
-  function renderTablePreview(table, enabled, colors, t, columns, setColumns) {
+  function renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef) {
     if (!table) return null
     const headers = [
       t('preview.table.service'),
@@ -1594,7 +1605,7 @@ export function createSettingsComponent(dependencies) {
           className: 'everforest-table-resizer',
           'data-resizer': String(index),
           title: t('preview.table.resize'),
-          onPointerDown: (event) => beginColumnResize(event, index, columns, setColumns),
+          onPointerDown: (event) => beginColumnResize(event, index, columns, setColumns, dragCleanupRef),
         })
         : null
       return el('th', {
@@ -1644,7 +1655,7 @@ export function createSettingsComponent(dependencies) {
   }
 
   /** Features section: Variant 2A standalone cards with live previews. */
-  function renderFeatures(state, theme, t, store, strengths, columns, setColumns) {
+  function renderFeatures(state, theme, t, store, strengths, columns, setColumns, dragCleanupRef) {
     const headingId = 'everforest-features-title'
     const activeScheme = theme.colorScheme
     const activeStrength = strengths.includes(state[activeScheme])
@@ -1663,7 +1674,7 @@ export function createSettingsComponent(dependencies) {
       let preview = null
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
-      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns)
+      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
       const surface = key === 'tableTools' ? colors.bgBase : colors.sidebar
       return el('article', {
         key,
@@ -1730,9 +1741,16 @@ export function createSettingsComponent(dependencies) {
     const snapshot = useSnapshot(store)
     const [tableColumns, setTableColumns] = React.useState(() => ({ ...DEFAULT_TABLE_COLUMNS }))
     const rootRef = React.useRef(null)
+    const dragCleanupRef = React.useRef(null)
     // Re-record the theme module's paint when the window resizes or the card
     // grids scroll back into view (Chromium 152 can leave them unpainted).
-    React.useEffect(() => observeThemeRepaint(rootRef.current), [])
+    React.useEffect(() => {
+      const stopRepaint = observeThemeRepaint(rootRef.current)
+      return () => {
+        if (typeof stopRepaint === 'function') stopRepaint()
+        if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
+      }
+    }, [])
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
     const strengths = strengthList()
@@ -1769,7 +1787,7 @@ export function createSettingsComponent(dependencies) {
     return el('div', { className: 'everforest-page', ref: rootRef }, [
       header,
       renderThemeModule(state, theme, t, store, strengths, defaults),
-      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns),
+      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns, dragCleanupRef),
     ])
   }
 

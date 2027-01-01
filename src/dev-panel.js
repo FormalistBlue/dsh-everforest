@@ -504,6 +504,12 @@ export function createDevPanel(dependencies) {
     // asynchronous, a drag needs the current origin on every move).
     const uiRef = typeof React.useRef === 'function' ? React.useRef(ui) : { current: ui }
     if (uiRef.current === null || uiRef.current === undefined) uiRef.current = ui
+    const dragCleanupRef = typeof React.useRef === 'function' ? React.useRef(null) : { current: null }
+    if (typeof React.useEffect === 'function') {
+      React.useEffect(() => () => {
+        if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
+      }, [])
+    }
     const snapshot = useSnapshot()
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
@@ -535,6 +541,7 @@ export function createDevPanel(dependencies) {
       const target = event && event.target
       if (target && typeof target.closest === 'function' && target.closest('button')) return
       if (!event || typeof event.clientX !== 'number') return
+      if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
       const origin = uiRef.current
       const startX = event.clientX
       const startY = event.clientY
@@ -546,18 +553,22 @@ export function createDevPanel(dependencies) {
         updateUi({ ...uiRef.current, left, top }, false)
       }
       const onUp = () => {
-        if (typeof window !== 'undefined') {
+        if (dragCleanupRef.current === onUp) dragCleanupRef.current = null
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
           window.removeEventListener('pointermove', onMove)
           window.removeEventListener('pointerup', onUp)
           window.removeEventListener('pointercancel', onUp)
+          window.removeEventListener('blur', onUp)
         }
         writePanelUi(storage, uiRef.current)
       }
 
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        dragCleanupRef.current = onUp
         window.addEventListener('pointermove', onMove)
         window.addEventListener('pointerup', onUp)
         window.addEventListener('pointercancel', onUp)
+        window.addEventListener('blur', onUp)
       }
     }
 

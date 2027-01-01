@@ -12,6 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  SPOTLIGHT_ACTIVE_ATTR,
   SPOTLIGHT_DURATION_MS,
   createThemeSpotlight,
   resolveSchemePreference,
@@ -27,10 +28,20 @@ import {
 function createFakeDocument({ transitions = [], width = 1000, height = 800 } = {}) {
   const listeners = new Map()
   const animations = []
+  const attributes = new Map()
   const documentElement = {
     animate(keyframes, options) {
       animations.push({ keyframes, options })
       return { cancel() {}, finished: Promise.resolve() }
+    },
+    getAttribute(name) {
+      return attributes.has(name) ? attributes.get(name) : null
+    },
+    setAttribute(name, value) {
+      attributes.set(name, String(value))
+    },
+    removeAttribute(name) {
+      attributes.delete(name)
     },
   }
   const doc = {
@@ -96,19 +107,17 @@ function createClock() {
 
 const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-test('stylesheet disables the UA cross-fade and keeps the new snapshot on top', () => {
+test('stylesheet scopes view-transition overrides to active spotlight runs', () => {
   const css = themeSpotlightStyles()
-  assert.match(css, /::view-transition-old\(root\)/)
-  assert.match(css, /::view-transition-new\(root\)/)
+  const scope = `html[${SPOTLIGHT_ACTIVE_ATTR}="on"]`
+  assert.ok(css.includes(`${scope}::view-transition-old(root)`))
+  assert.ok(css.includes(`${scope}::view-transition-new(root)`))
   assert.match(css, /animation: none;/)
   assert.match(css, /mix-blend-mode: normal;/)
-  assert.match(css, /::view-transition-old\(root\) \{ z-index: 1; \}/)
-  assert.match(css, /::view-transition-new\(root\) \{ z-index: 9999; \}/)
-  // The reveal only ever clips the new frame; the old frame is not animated, so
-  // no z-order swap keyed on a per-run attribute is needed.
-  assert.doesNotMatch(css, /html\[/)
+  assert.ok(css.includes(`${scope}::view-transition-old(root) { z-index: 1; }`))
+  assert.ok(css.includes(`${scope}::view-transition-new(root) { z-index: 9999; }`))
   // The reveal motion itself is a Web Animations clip-path animation started
-  // from `run()`; the stylesheet only removes the UA cross-fade.
+  // from `run()`; the stylesheet only removes the UA cross-fade while active.
   assert.doesNotMatch(css, /@keyframes/)
 })
 
@@ -278,4 +287,35 @@ test('missing DOM is a no-op controller', () => {
   assert.equal(changed, 1)
   assert.equal(controller.trackOrigin(), undefined)
   assert.doesNotThrow(() => controller.dispose())
+})
+
+test('run() toggles SPOTLIGHT_ACTIVE_ATTR on documentElement and keydown clears stale pointer origin', async () => {
+  const doc = createFakeDocument()
+  const clock = createClock()
+  const controller = createThemeSpotlight({ document: doc, schedule: clock.schedule, cancel: clock.cancel })
+  const stopTracking = controller.trackOrigin()
+
+  doc.fire('pointerdown', { clientX: 120, clientY: 80 })
+  doc.fire('keydown', { key: 'Enter' })
+
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), null)
+  controller.run(() => {})
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), 'on', 'active marker is set while transitioning')
+  doc.transitions[0].callback()
+  doc.transitions[0].resolveReady()
+  await flushMicrotasks()
+  const [animation] = doc.animations
+  // Keydown cleared the stale pointerdown origin so keyboard switch grows from center.
+  assert.match(String(animation.keyframes.clipPath[0]), /^circle\(0px at 500px 400px\)$/)
+
+  doc.transitions[0].resolveFinished()
+  await flushMicrotasks()
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), null, 'active marker is cleared on finish')
+
+  // dispose() also clears the marker if unloaded mid-transition.
+  controller.run(() => {})
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), 'on')
+  controller.dispose()
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), null)
+  stopTracking()
 })

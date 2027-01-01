@@ -477,6 +477,14 @@ export function apply(ctx) {
       layerDispose?.()
       layerDispose = null
       layerPair = null
+      if (typeof document !== 'undefined') {
+        const root = document.documentElement
+        if (root && typeof root.removeAttribute === 'function') {
+          for (const attribute of Object.values(COLOR_MODE_ATTRS)) {
+            root.removeAttribute(attribute)
+          }
+        }
+      }
     }
   }, 'everforest: token layer')
 

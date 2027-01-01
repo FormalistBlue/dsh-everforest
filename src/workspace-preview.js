@@ -66,7 +66,7 @@ function previewCopy (chinese) {
     : {
         label: 'Workspace preview',
         jump: 'Open →',
-        count: (n) => `${n} sessions`,
+        count: (n) => (n === 1 ? '1 session' : `${n} sessions`),
         states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
       }
 }
@@ -139,15 +139,18 @@ export function workspacePreviewStyles () {
   font-size: 12.5px;
   line-height: 1.45;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transform: translateY(4px) scale(0.985);
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0.14s;
 }
 
 [${PREVIEW_ATTR}].ef-preview-open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translateY(0) scale(1);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0s;
 }
 
 html[${PREVIEW_OPEN_ATTR}="on"] div:has(> [class*="hoverContent"]) {
@@ -311,6 +314,7 @@ export function installWorkspacePreview (options = {}) {
   popover.className = 'ef-preview'
   popover.setAttribute('role', 'dialog')
   popover.setAttribute('aria-hidden', 'true')
+  popover.inert = true
   try {
     doc.body.appendChild(popover)
   } catch {
@@ -464,6 +468,7 @@ export function installWorkspacePreview (options = {}) {
     try {
       popover.classList.remove('ef-preview-open')
       popover.setAttribute('aria-hidden', 'true')
+      popover.inert = true
       if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.removeAttribute === 'function') {
         doc.documentElement.removeAttribute(PREVIEW_OPEN_ATTR)
       }
@@ -501,6 +506,7 @@ export function installWorkspacePreview (options = {}) {
     }
     position(anchor)
     try {
+      popover.inert = false
       popover.classList.add('ef-preview-open')
       popover.removeAttribute('aria-hidden')
       if (doc.documentElement !== null && doc.documentElement !== undefined && typeof doc.documentElement.setAttribute === 'function') {
@@ -595,8 +601,9 @@ export function installWorkspacePreview (options = {}) {
     if (disposed || !isOpen) return
     if (event !== null && event !== undefined && (event.key === 'Escape' || event.key === 'Esc')) close()
   }
-  function onScroll () {
+  function onScroll (event) {
     if (disposed || !isOpen) return
+    if (containsNode(popover, event !== null && event !== undefined ? event.target : null)) return
     close()
   }
   function onResize () {
@@ -609,7 +616,7 @@ export function installWorkspacePreview (options = {}) {
       addListener('click', onClick, true)
       addListener('pointerover', onPointerOver, true)
       addListener('pointerout', onPointerOut, true)
-      addListener('scroll', onScroll, true)
+      addListener('scroll', onScroll, { capture: true, passive: true })
     }
     if (addWinListener !== null) {
       addWinListener('keydown', onKeyDown, true)

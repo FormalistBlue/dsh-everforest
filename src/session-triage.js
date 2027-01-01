@@ -201,6 +201,8 @@ function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST
   return mix(color, toward, 1)
 }
 
+let cachedTriageRoles = null
+
 /**
  * The proposal-2 triage colours of the six variants: the state accents (the
  * workspace count-island marks, with the warning yellow), the guarded text
@@ -209,6 +211,7 @@ function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST
  * @returns {Record<string, { surface: string, accent: Record<string, string>, ink: Record<string, string>, idleLabel: Record<string, string>, idleCount: Record<string, string>, hover: Record<string, string>, line: string }>}
  */
 export function sessionTriageRoles () {
+  if (cachedTriageRoles !== null) return cachedTriageRoles
   const treeRoles = workspaceTreeRoles()
   const roles = {}
   for (const scheme of SCHEMES) {
@@ -251,7 +254,8 @@ export function sessionTriageRoles () {
       })
     }
   }
-  return Object.freeze(roles)
+  cachedTriageRoles = Object.freeze(roles)
+  return cachedTriageRoles
 }
 
 /** Find the nearest ancestor (including the node itself) carrying `attr`. */
@@ -690,19 +694,19 @@ export function installSessionTriage (options = {}) {
     const chinese = documentIsChinese(doc)
     const copy = triageCopy(chinese)
     const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
-    el.setAttribute('aria-label', copy.groupLabel)
     // The bar stays mounted and visible even when every count is zero (the
     // user asked for it on 2026-12-31): an empty state still reads as
     // 待确认 0 / 运行中 0 / 已完成 0, with the failed chip omitted.
     if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
     if (key === lastKey) return
     lastKey = key
+    el.setAttribute('aria-label', copy.groupLabel)
     try { build(copy, counts) } catch { /* the DOM may be tearing down */ }
   }
   function jump (status) {
     if (disposed || !TRIAGE_STATUSES.includes(status)) return false
-    syncMode()
-    recompute()
+    const modeChanged = syncMode()
+    if (!modeChanged) recompute()
     const summaries = sources !== null && sources !== undefined && sources.sessions !== null && sources.sessions !== undefined && sources.sessions.byId !== null && sources.sessions.byId !== undefined
       ? sources.sessions.byId
       : null
@@ -715,8 +719,8 @@ export function installSessionTriage (options = {}) {
   }
   function jumpPrimary () {
     if (disposed) return false
-    syncMode()
-    recompute()
+    const modeChanged = syncMode()
+    if (!modeChanged) recompute()
     for (const status of TRIAGE_SHORTCUT_ORDER) {
       if ((triage.counts[status] ?? 0) > 0) return jump(status)
     }
@@ -726,8 +730,8 @@ export function installSessionTriage (options = {}) {
     update (next) {
       if (disposed) return
       sources = next ?? null
-      syncMode()
-      recompute()
+      const modeChanged = syncMode()
+      if (!modeChanged) recompute()
       render()
     },
     clearSources () {
@@ -749,6 +753,7 @@ export function installSessionTriage (options = {}) {
       revealer.dispose()
       if (bar !== null) {
         try {
+          if (typeof bar.removeEventListener === 'function') bar.removeEventListener('click', onClick)
           if (bar.parentNode !== null && bar.parentNode !== undefined && typeof bar.parentNode.removeChild === 'function') bar.parentNode.removeChild(bar)
         } catch { /* already detached */ }
         bar = null

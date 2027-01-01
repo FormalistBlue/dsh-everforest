@@ -206,6 +206,16 @@ export const WORKSPACE_TREE_SCOPE = `html[${WORKSPACE_TREE_ATTR}="on"] body`
 export const WORKSPACE_FLAT_SCOPE = `html[${WORKSPACE_FLAT_ATTR}="on"] body`
 
 /**
+ * Per-Storage cache of the winning `dsh.workspace.view.vN` key and its raw
+ * JSON payload. Avoids rescanning all `localStorage` keys and re-parsing JSON
+ * on every 500ms poll or multi-controller `syncMode()` call when nothing in
+ * storage changed. Keyed by `Storage` instance so separate test doubles stay
+ * isolated.
+ * @type {WeakMap<object, { length: number, key: string, raw: string, groupBy: string }>}
+ */
+const workspaceGroupByCache = new WeakMap()
+
+/**
  * Read the sidebar grouping from DSH's persisted view store.
  *
  * The store key carries a version suffix; the highest parseable `vN` wins so a
@@ -219,9 +229,20 @@ export const WORKSPACE_FLAT_SCOPE = `html[${WORKSPACE_FLAT_ATTR}="on"] body`
 export function readWorkspaceGroupBy (storage) {
   if (storage === null || storage === undefined) return null
   if (typeof storage.length !== 'number' || typeof storage.key !== 'function' || typeof storage.getItem !== 'function') return null
+  const length = storage.length
+  const cached = workspaceGroupByCache.get(storage)
+  if (cached !== undefined && cached.length === length) {
+    try {
+      if (storage.getItem(cached.key) === cached.raw) return cached.groupBy
+    } catch {
+      // Fall through to full scan.
+    }
+  }
   let bestVersion = -1
+  let bestKey = null
+  let bestRaw = null
   let bestGroupBy = null
-  for (let index = 0; index < storage.length; index += 1) {
+  for (let index = 0; index < length; index += 1) {
     let key = null
     try {
       key = storage.key(index)
@@ -234,15 +255,24 @@ export function readWorkspaceGroupBy (storage) {
     if (version === null) continue
     const number = Number(version[1])
     if (number < bestVersion) continue
+    let raw = null
     let value = null
     try {
-      value = JSON.parse(storage.getItem(key))
+      raw = storage.getItem(key)
+      value = JSON.parse(raw)
     } catch {
       value = null
     }
     if (value === null || typeof value !== 'object' || typeof value.groupBy !== 'string') continue
     bestVersion = number
+    bestKey = key
+    bestRaw = raw
     bestGroupBy = value.groupBy
+  }
+  if (bestKey !== null && typeof bestRaw === 'string' && bestGroupBy !== null) {
+    workspaceGroupByCache.set(storage, { length, key: bestKey, raw: bestRaw, groupBy: bestGroupBy })
+  } else {
+    workspaceGroupByCache.delete(storage)
   }
   return bestGroupBy
 }
@@ -420,7 +450,9 @@ export function currentWorkspacePath (input = {}, options = {}) {
   if (owner === undefined) return path
   path.set(owner.workspaceId, 'self')
   if (!nested) return path
-  const parents = parentWorkspaceMap(workspaces)
+  const parents = options !== null && options !== undefined && options.parents instanceof Map
+    ? options.parents
+    : parentWorkspaceMap(workspaces)
   const seen = new Set([owner.workspaceId])
   let parent = parents.get(owner.workspaceId)
   while (parent !== undefined && !seen.has(parent)) {
@@ -474,7 +506,7 @@ export function listedSession (sessionId, summaries, archived) {
  * @param {{ ids?: readonly string[], byId?: Record<string, object> } | null} [input.sessions]
  * @param {Map<string, object> | ReadonlyMap<string, object> | null} [input.statuses]
  * @param {readonly string[]} [input.archivedSessionIds]
- * @param {{ nested?: boolean }} [options]
+ * @param {{ nested?: boolean, parents?: Map<string, string | undefined> }} [options]
  * @returns {Map<string, WorkspaceAggregate>} keyed by Workspace id (plus `''`).
  */
 export function aggregateWorkspaceStatuses (input = {}, options = {}) {
@@ -528,7 +560,9 @@ export function aggregateWorkspaceStatuses (input = {}, options = {}) {
     return flatAggregates
   }
 
-  const parents = parentWorkspaceMap(workspaces)
+  const parents = options !== null && options !== undefined && options.parents instanceof Map
+    ? options.parents
+    : parentWorkspaceMap(workspaces)
   const children = new Map()
   for (const workspace of workspaces) {
     if (workspace === null || workspace === undefined || typeof workspace !== 'object') continue
@@ -778,19 +812,24 @@ function mixToMeet (color, surfaces, target, toward) {
  * @property {{ surface: string, ink: string, border: string, warning: string, ongoing: string, error: string, done: string }} island
  */
 
+let cachedWorkspaceTreeRoles = null
+
 /**
  * The six variants' workspace-tree roles.
  * @returns {Record<string, WorkspaceTreeRoles>}
  */
 export function workspaceTreeRoles () {
-  return buildVariantRoles((scheme, strength) => {
+  if (cachedWorkspaceTreeRoles !== null) return cachedWorkspaceTreeRoles
+  const titleRoles = runningTitleRoles()
+  const baseRoles = colorModeRoles()
+  cachedWorkspaceTreeRoles = Object.freeze(buildVariantRoles((scheme, strength) => {
     const variant = `${scheme}-${strength}`
     const state = { ...DEFAULT_STATE, [scheme]: strength }
     const overlay = tokensFor(state)
     const pick = (name) => overlay[name][scheme]
     const palette = resolvePalette(state)[scheme]
-    const base = colorModeRoles()[variant]
-    const title = runningTitleRoles()[variant]
+    const base = baseRoles[variant]
+    const title = titleRoles[variant]
     const ink = pick('--dsw-alias-label-primary')
     const inverted = pick('--dsw-alias-label-primary-inverted')
     const warnInk = scheme === 'dark' ? inverted : ink
@@ -867,7 +906,8 @@ export function workspaceTreeRoles () {
         done: islandDone,
       }),
     })
-  })
+  }))
+  return cachedWorkspaceTreeRoles
 }
 
 /**
@@ -1435,10 +1475,10 @@ export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     const aggregate = active && aggregates instanceof Map ? aggregates.get(key) : undefined
     if (aggregate === undefined || aggregate.primary === null || aggregate.total <= 0) {
       if (typeof row.removeAttribute === 'function') {
-        row.removeAttribute(WORKSPACE_STATUS_ATTR)
-        row.removeAttribute(WORKSPACE_COUNT_ATTR)
-        row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
-        row.removeAttribute(WORKSPACE_TRAY_ATTR)
+        if (row.getAttribute(WORKSPACE_STATUS_ATTR) !== null) row.removeAttribute(WORKSPACE_STATUS_ATTR)
+        if (row.getAttribute(WORKSPACE_COUNT_ATTR) !== null) row.removeAttribute(WORKSPACE_COUNT_ATTR)
+        if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
+        if (row.getAttribute(WORKSPACE_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_TRAY_ATTR)
       }
       clearWorkspaceBreakdown(row)
       continue
@@ -1499,7 +1539,7 @@ export function markWorkspaceCurrentRows (doc, path) {
       if (typeof row.setAttribute === 'function' && row.getAttribute(WORKSPACE_CURRENT_ATTR) !== relation) {
         row.setAttribute(WORKSPACE_CURRENT_ATTR, relation)
       }
-    } else if (typeof row.removeAttribute === 'function') {
+    } else if (typeof row.removeAttribute === 'function' && row.getAttribute(WORKSPACE_CURRENT_ATTR) !== null) {
       row.removeAttribute(WORKSPACE_CURRENT_ATTR)
     }
   }
@@ -1572,6 +1612,8 @@ export function installWorkspaceTreeStatus (options = {}) {
   const removeListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function'
     ? win.removeEventListener.bind(win)
     : null
+  const addDocListener = typeof doc.addEventListener === 'function' ? doc.addEventListener.bind(doc) : null
+  const removeDocListener = typeof doc.removeEventListener === 'function' ? doc.removeEventListener.bind(doc) : null
 
   const recompute = () => {
     if (sources === null || mode === null) {
@@ -1581,9 +1623,10 @@ export function installWorkspaceTreeStatus (options = {}) {
       return
     }
     try {
-      aggregates = aggregateWorkspaceStatuses(sources, { nested: mode === 'tree' })
-      currentPath = currentWorkspacePath(sources, { nested: mode === 'tree' })
-      parents = mode === 'tree' ? parentWorkspaceMap(sources.workspaces) : new Map()
+      const nested = mode === 'tree'
+      parents = nested ? parentWorkspaceMap(sources.workspaces) : new Map()
+      aggregates = aggregateWorkspaceStatuses(sources, { nested, parents })
+      currentPath = currentWorkspacePath(sources, { nested, parents })
     } catch (error) {
       aggregates = new Map()
       currentPath = new Map()
@@ -1627,10 +1670,14 @@ export function installWorkspaceTreeStatus (options = {}) {
   // (localStorage writes fire no `storage` event in the writing window). When
   // the mode is unchanged there is nothing to repaint, so the poll skips the
   // two whole-document queries; the observer and service pushes still call
-  // `refresh()` because they need to annotate re-rendered rows.
+  // `refresh()` because they need to annotate re-rendered rows. While the tab
+  // or window is hidden the poll pauses and catches up on `visibilitychange`.
   const poll = () => {
-    if (disposed) return
+    if (disposed || doc.hidden === true) return
     if (syncMode()) apply()
+  }
+  const onVisibilityChange = () => {
+    if (!disposed && doc.hidden !== true) poll()
   }
   const schedule = () => {
     if (disposed) return
@@ -1644,7 +1691,29 @@ export function installWorkspaceTreeStatus (options = {}) {
     }
     refresh()
   }
+  const isOwnMetricsNode = (node) =>
+    node !== null
+    && node !== undefined
+    && node.nodeType === 1
+    && typeof node.getAttribute === 'function'
+    && node.getAttribute(WORKSPACE_METRICS_ATTR) !== null
+  const isOwnMetricsMutation = (record) => {
+    if (isOwnMetricsNode(record?.target)) return true
+    const added = record?.addedNodes
+    const removed = record?.removedNodes
+    const addedCount = added !== null && added !== undefined && typeof added.length === 'number' ? added.length : 0
+    const removedCount = removed !== null && removed !== undefined && typeof removed.length === 'number' ? removed.length : 0
+    if (addedCount === 0 && removedCount === 0) return false
+    for (let index = 0; index < addedCount; index += 1) {
+      if (!isOwnMetricsNode(added[index])) return false
+    }
+    for (let index = 0; index < removedCount; index += 1) {
+      if (!isOwnMetricsNode(removed[index])) return false
+    }
+    return true
+  }
   const touchesSidebar = (record) => {
+    if (isOwnMetricsMutation(record)) return false
     const target = record?.target
     if (target !== null && target !== undefined && typeof target.closest === 'function') {
       try {
@@ -1680,7 +1749,10 @@ export function installWorkspaceTreeStatus (options = {}) {
       observer = null
     }
   }
-  const onStorage = () => refresh()
+  const onStorage = (event) => {
+    if (event !== null && event !== undefined && typeof event.key === 'string' && !event.key.startsWith(WORKSPACE_TREE_STORAGE_PREFIX)) return
+    refresh()
+  }
   if (addListener !== null && storage !== null) {
     try {
       addListener('storage', onStorage)
@@ -1688,7 +1760,14 @@ export function installWorkspaceTreeStatus (options = {}) {
       // Storage events are only an optional fast path.
     }
   }
-  if (setTimer !== null) timer = setTimer(poll, 500)
+  if (addDocListener !== null && storage !== null) {
+    try {
+      addDocListener('visibilitychange', onVisibilityChange)
+    } catch {
+      // Visibility pause is optional.
+    }
+  }
+  if (setTimer !== null && storage !== null) timer = setTimer(poll, 500)
   syncMode()
   apply()
 
@@ -1745,6 +1824,13 @@ export function installWorkspaceTreeStatus (options = {}) {
           removeListener('storage', onStorage)
         } catch {
           // Ignore a window that is already unloading.
+        }
+      }
+      if (removeDocListener !== null && storage !== null) {
+        try {
+          removeDocListener('visibilitychange', onVisibilityChange)
+        } catch {
+          // Ignore a document that is already tearing down.
         }
       }
       mode = null

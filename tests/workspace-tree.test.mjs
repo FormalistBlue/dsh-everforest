@@ -1049,3 +1049,93 @@ test('markWorkspaceStatusRows tray off still marks flat Workspace rows', () => {
   assert.equal(root.getAttribute(WORKSPACE_STATUS_ATTR), 'done')
   assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '1')
 })
+
+test('readWorkspaceGroupBy caches unchanged storage and notices edits or newer versions', () => {
+  const key5 = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const map = new Map([[key5, JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY })]])
+  let keyScans = 0
+  const storage = {
+    get length () { return map.size },
+    key (index) {
+      keyScans += 1
+      return [...map.keys()][index] ?? null
+    },
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)) },
+  }
+  assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
+  const afterFirst = keyScans
+  assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
+  assert.equal(keyScans, afterFirst, 'unchanged storage reuses the cached groupBy without rescanning keys')
+
+  storage.setItem(key5, JSON.stringify({ groupBy: 'workspace' }))
+  assert.equal(readWorkspaceGroupBy(storage), 'workspace', 'editing the cached key invalidates the cache')
+
+  storage.setItem(`${WORKSPACE_TREE_STORAGE_PREFIX}v6`, JSON.stringify({ groupBy: 'flat' }))
+  assert.equal(readWorkspaceGroupBy(storage), 'flat', 'adding a higher-version key invalidates the cache')
+})
+
+test('workspace-tree pauses polling while hidden, ignores unrelated storage keys and own-metrics mutations', () => {
+  const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
+  const htmlAttributes = new Map()
+  const row = fakeWorkspaceRow('root')
+  const docListeners = new Map()
+  const winListeners = new Map()
+  const intervals = []
+  let queries = 0
+  const doc = {
+    hidden: false,
+    documentElement: {
+      lang: 'zh-CN',
+      getAttribute: (name) => htmlAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
+      removeAttribute: (name) => { htmlAttributes.delete(name) },
+    },
+    querySelectorAll: () => { queries += 1; return [row] },
+    createElement: (tag) => fakeElement(tag),
+    addEventListener: (type, fn) => { docListeners.set(type, fn) },
+    removeEventListener: (type) => { docListeners.delete(type) },
+  }
+  let observerCallback = null
+  const windowStub = {
+    MutationObserver: class {
+      constructor (cb) { observerCallback = cb }
+      observe () {}
+      disconnect () {}
+    },
+    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length },
+    clearInterval: () => {},
+    addEventListener: (type, fn) => { winListeners.set(type, fn) },
+    removeEventListener: (type) => { winListeners.delete(type) },
+  }
+  const controller = installWorkspaceTreeStatus({ document: doc, window: windowStub, storage })
+  controller.update(fixture())
+  const baselineQueries = queries
+
+  // Hidden tab pauses the 500ms poll; becoming visible catches up immediately.
+  doc.hidden = true
+  storage.setItem(key, JSON.stringify({ groupBy: 'workspace' }))
+  intervals[0].fn()
+  assert.equal(htmlAttributes.get(WORKSPACE_TREE_ATTR), 'on', 'poll is a no-op while document is hidden')
+  assert.equal(queries, baselineQueries)
+  doc.hidden = false
+  docListeners.get('visibilitychange')()
+  assert.equal(htmlAttributes.get(WORKSPACE_FLAT_ATTR), 'on', 'visibilitychange catches up on return')
+
+  // Unrelated storage writes do not trigger a sidebar rescan.
+  const afterVisibleQueries = queries
+  winListeners.get('storage')({ key: 'dsh-everforest/v1' })
+  assert.equal(queries, afterVisibleQueries, 'unrelated storage key is ignored')
+
+  // Self-triggered own-metrics cluster mutations inside the sidebar are ignored.
+  const ownCluster = fakeElement('span')
+  ownCluster.setAttribute(WORKSPACE_METRICS_ATTR, 'warning:1')
+  ownCluster.nodeType = 1
+  const sidebarTarget = { closest: () => ({}) }
+  observerCallback([{ target: sidebarTarget, addedNodes: [ownCluster], removedNodes: [] }])
+  assert.equal(queries, afterVisibleQueries, 'own metrics mutation does not schedule an extra refresh')
+
+  controller.dispose()
+  assert.equal(docListeners.has('visibilitychange'), false)
+})
