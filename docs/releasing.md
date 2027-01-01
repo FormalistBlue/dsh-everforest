@@ -199,6 +199,14 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 > - **验收口径**：`node --test` **508/508**；palette / build / contrast 三项 `--check` 全绿；`release-notes --version 1.8.0 --check` 1,378 字节（中文 + English 合计）；`npm pack --dry-run` 17 个文件（119.8 kB packed / 497.1 kB unpacked，shasum `d4124b5a8fa7b954bcf35ab1f246153b1c16cc54`）。
 > - **2026-12-31 已发布**：tag `v1.8.0`（commit `ba5365c`，功能 commit `d092e7d`）→ publish run `52992908937` → npm `latest` = 1.8.0（`dist.shasum` `d4124b5a8fa7b954bcf35ab1f246153b1c16cc54`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4672871920`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.8.0>，正文取自 CHANGELOG 1.8.0 小节，1,378 字节，与本地 `release-notes` 输出一致）；verify run `52992889693` 成功（Ubuntu / Windows × Node 20/22/24 六格）。registry 传播约 4 分钟：发布瞬间 `1.8.0` 版本端点短暂 404、`latest` 仍为 1.7.9，约 15:47 UTC 复核 `latest: 1.8.0`、`dist.shasum` 与本地一致，tarball 200。
 
+> **1.8.1 发布注意（已发布，2027-01-01）**
+>
+> - **只改 Client 半部，升级不需要重启 DSH**：本版发布 1.8.0 之后的 Client 侧修复——① 适配 DSH 0.4.1-alpha.2：`UserMessageBubble` 的 `fit` 模式改画 `.bubble.fitted > .lines` 表面，用户气泡与回复卡恢复主题配色，fitted 回复卡的 `dl` 不再被裁剪；② 侧栏工作区统计、全局状态跳转条与工作区悬停预览排除 `deletingSessionIds`（永久删除中的会话），不再把 DSH 已隐藏的会话计入；③ 修复调整窗口大小后主题卡片不显示、工作区预览卡片内滚动自动关闭、主题切换聚光灯影响其他视图动画，并优化侧栏状态同步与表格监听性能。Host 半部（`index.js` / `src/host-config.js`）与 `Config` schema 未变，刷新页面即可（HMR 会热替换 `client.js`）。
+> - **升级版本必须重建 `client.js`**：`scripts/build.mjs` 把 `package.json#version` 写进 `client.js` 第一行注释；本次已在发布提交 `38656fc` 里重建（356,340 字节 / 10,218 行）。
+> - **token / API 契约不变**：颜色 token 仍为 **248** 条（82 static + 142 alias + 13 specific + 11 shiki），`ui-theme` 提取 SHA 与 0.4.1-alpha.1 相同；`engines.dsh` 仍为 `>=0.2.1-rc.2`（不设上限），2027-01-01 复核 0.4.1-alpha.2 满足该下限；DSH 0.4.1-alpha.2 的 `WorkspaceSnapshot.deletingSessionIds` 与 `UserMessageBubble` 类名已适配。
+> - **验收口径**：`node --test` **524/524**；`npm run check`（palette / build / contrast）全绿；`release-notes --version 1.8.1 --check` 780 字节（中文 + English 合计）；`npm pack --dry-run` 17 个文件（122.4 kB packed / 509.1 kB unpacked，shasum `b69df61dbf2210419422492f7981432260b78b29`）。
+> - **2027-01-01 已发布**：tag `v1.8.1`（commit `38656fc`，兼容修复 commit `527da5c` / `8c04bf4`）→ publish run `53161109062` → npm `latest` = 1.8.1（`dist.shasum` `b69df61dbf2210419422492f7981432260b78b29`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4695922182`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.8.1>，正文取自 CHANGELOG 1.8.1 小节，与本地 `release-notes` 输出一致，780 字节）；verify run `53161109052` 成功（Ubuntu / Windows × Node 20/22/24 六格）。
+
 ## 0. 发布前必须确认
 
 - npm 账号已注册并**验证邮箱**；为账号启用 **2FA**（发布时要求 OTP 或使用自动化 token）。
