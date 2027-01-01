@@ -20,6 +20,7 @@ import {
   editableKind,
   installCursorAnimation,
   intersectRects,
+  resolveCaretIndex,
   resolveEditableTarget,
   stepDampedSpring,
 } from '../src/cursor-animation.js'
@@ -252,6 +253,21 @@ test('intersectRects returns the overlapping box or null when disjoint', () => {
     intersectRects({ left: 0, top: 0, right: 10, bottom: 10 }, { left: 20, top: 0, right: 30, bottom: 10 }),
     null,
   )
+})
+
+test('resolveCaretIndex keeps the caret on the selection focus edge', () => {
+  // Collapsed selection: caret sits at the single offset.
+  assert.equal(resolveCaretIndex(3, 3, 'none'), 3)
+  // Forward drag: focus is at the end of the selected range.
+  assert.equal(resolveCaretIndex(2, 7, 'forward'), 7)
+  // Backward drag: focus is at the start of the selected range.
+  assert.equal(resolveCaretIndex(2, 7, 'backward'), 2)
+  // Programmatic selections without a direction fall back to the end.
+  assert.equal(resolveCaretIndex(2, 7, 'none'), 7)
+  assert.equal(resolveCaretIndex(2, 7, undefined), 7)
+  // Invalid offsets are rejected instead of producing NaN geometry.
+  assert.equal(resolveCaretIndex(null, 7, 'forward'), null)
+  assert.equal(resolveCaretIndex(2, undefined, 'forward'), null)
 })
 
 // ---------------------------------------------------------------------------
@@ -538,7 +554,7 @@ test('installCursorAnimation animates polygon trail on move, blinks at idle with
   for (const set of harness.winListeners.values()) assert.equal(set.size, 0)
 })
 
-test('IME composition, text selection and prefers-reduced-motion yield safely to native behavior', () => {
+test('IME composition and prefers-reduced-motion yield safely; selections keep the animated caret', () => {
   const harness = createControllerHarness()
   const editor = makeFakeEditable('DIV', { isContentEditable: true })
   let caretState = {
@@ -569,22 +585,46 @@ test('IME composition, text selection and prefers-reduced-motion yield safely to
   harness.dispatchDoc('input', { target: editor }, true)
   assert.equal(editor.getAttribute(CURSOR_HOST_ATTR), 'on')
 
-  // Non-collapsed text selection hides custom caret.
+  // Non-collapsed text selection keeps painting the custom caret at its focus
+  // edge, and dragging that edge continues the elastic trail.
   harness.paintOps.length = 0
-  caretState = { kind: 'selection' }
-  harness.dispatchDoc('selectionchange', {})
-  assert.equal(harness.paintOps.some((op) => op.op === 'fillRect'), false)
-  assert.equal(harness.paintOps.some((op) => op.op === 'fill'), false)
-
-  // Collapsing selection back to a caret snaps cleanly.
   caretState = {
     kind: 'caret',
-    geometry: { x: 120, y: 60, width: CARET_WIDTH_PX, height: 18 },
-    logicalKey: { type: 'dom', node: editor, offset: 6, length: 10 },
+    geometry: { x: 150, y: 60, width: CARET_WIDTH_PX, height: 18 },
+    logicalKey: { type: 'dom', node: editor, offset: 5, length: 10 },
+    layout: { rectLeft: 20, rectTop: 40, rectWidth: 302, scrollLeft: 0, scrollTop: 0 },
+  }
+  harness.dispatchDoc('selectionchange', {})
+  assert.equal(editor.getAttribute(CURSOR_HOST_ATTR), 'on', 'selection must keep suppressing the native caret')
+  assert.equal(harness.paintOps.some((op) => op.op === 'fill'), true, 'selection focus edge starts a trail')
+  assert.equal(harness.pendingFrameCount(), 1, 'selection drag must animate with rAF')
+
+  harness.paintOps.length = 0
+  caretState = {
+    kind: 'caret',
+    geometry: { x: 220, y: 60, width: CARET_WIDTH_PX, height: 18 },
+    logicalKey: { type: 'dom', node: editor, offset: 8, length: 10 },
+    layout: { rectLeft: 20, rectTop: 40, rectWidth: 302, scrollLeft: 0, scrollTop: 0 },
+  }
+  harness.dispatchDoc('selectionchange', {})
+  assert.equal(harness.paintOps.some((op) => op.op === 'fill'), true, 'continuing the drag retargets the trail')
+  for (let i = 0; i < 40 && harness.pendingFrameCount() > 0; i += 1) {
+    harness.stepFrame(16)
+  }
+  assert.equal(harness.pendingFrameCount(), 0, 'selection caret settles like a normal caret')
+
+  // Collapsing selection at the same focus edge settles into a plain caret
+  // (blink bar) instead of dragging a stale trail from pre-selection.
+  harness.paintOps.length = 0
+  caretState = {
+    kind: 'caret',
+    geometry: { x: 220, y: 60, width: CARET_WIDTH_PX, height: 18 },
+    logicalKey: { type: 'dom', node: editor, offset: 8, length: 10 },
     layout: { rectLeft: 20, rectTop: 40, rectWidth: 302, scrollLeft: 0, scrollTop: 0 },
   }
   harness.dispatchDoc('selectionchange', {})
   assert.equal(harness.paintOps.some((op) => op.op === 'fillRect'), true)
+  assert.equal(harness.paintOps.some((op) => op.op === 'fill'), false, 'collapsing must not drag a stale trail')
 
   // Dynamic prefers-reduced-motion restores native caret immediately.
   harness.setReducedMotion(true)

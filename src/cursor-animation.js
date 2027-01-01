@@ -18,6 +18,9 @@
 //   - Native carets are hidden solely via `[data-everforest-cursor-active="on"]`
 //     while the overlay is actively painting, and immediately restored during
 //     IME composition, reduced-motion, measurement fallback, blur, or dispose.
+//   - While text is selected (mouse drag or keyboard), the custom caret sits at
+//     the selection's focus edge and keeps the same spring trail, mirroring the
+//     native caret that stays visible at the moving end of a selection.
 
 import { DEFAULT_STATE, resolvePalette } from './palette.js'
 import { contrastRatio, mix } from './color.js'
@@ -621,6 +624,20 @@ export function editableKind (element) {
   return 'contenteditable'
 }
 
+/**
+ * Resolve the character index where the custom caret belongs inside an
+ * `<input>` / `<textarea>`. A non-collapsed selection keeps the caret on its
+ * focus edge (the end the pointer drags), matching native browser behavior,
+ * so drag-selecting text still paints and animates the cursor. `direction`
+ * comes from `element.selectionDirection`: `'backward'` means the focus edge
+ * is the start of the selection, while `'forward'`/`'none'` use the end.
+ */
+export function resolveCaretIndex (start, end, direction) {
+  if (typeof start !== 'number' || typeof end !== 'number') return null
+  if (start === end) return start
+  return direction === 'backward' ? start : end
+}
+
 // ---------------------------------------------------------------------------
 // Caret measurement & clipping
 // ---------------------------------------------------------------------------
@@ -803,14 +820,17 @@ function createMirrorMeasurer (doc, win) {
   function measure (element, kind) {
     let start
     let end
+    let direction = 'none'
     try {
       start = element.selectionStart
       end = element.selectionEnd
+      if (typeof element.selectionDirection === 'string') direction = element.selectionDirection
     } catch {
       return null
     }
     if (typeof start !== 'number' || typeof end !== 'number') return null
-    if (start !== end) return { kind: 'selection' }
+    const caretIndex = resolveCaretIndex(start, end, direction)
+    if (caretIndex === null) return null
     if (!ensureNodes()) return null
     if (typeof element.getBoundingClientRect !== 'function') return null
 
@@ -850,8 +870,8 @@ function createMirrorMeasurer (doc, win) {
     }
 
     const value = typeof element.value === 'string' ? element.value : ''
-    if (beforeNode) beforeNode.nodeValue = value.slice(0, start)
-    if (afterNode) afterNode.nodeValue = kind === 'textarea' ? value.slice(start) : ''
+    if (beforeNode) beforeNode.nodeValue = value.slice(0, caretIndex)
+    if (afterNode) afterNode.nodeValue = kind === 'textarea' ? value.slice(caretIndex) : ''
 
     const mirrorRect = mirror.getBoundingClientRect()
     const markerRect = marker.getBoundingClientRect()
@@ -894,7 +914,7 @@ function createMirrorMeasurer (doc, win) {
       },
       logicalKey: {
         type: 'text',
-        start,
+        start: caretIndex,
         length: value.length,
       },
       layout: {
@@ -924,6 +944,55 @@ function createMirrorMeasurer (doc, win) {
 }
 
 /**
+ * Whether the selection focus (the moving caret end) sits at the end of the
+ * selected range rather than its start. Uses DOM tree order so multi-node
+ * contenteditable selections resolve correctly.
+ */
+function selectionFocusAtEnd (selection) {
+  const focusNode = selection.focusNode
+  const anchorNode = selection.anchorNode
+  if (!focusNode || !anchorNode) return true
+  if (focusNode === anchorNode) {
+    const focusOffset = Number.isInteger(selection.focusOffset) ? selection.focusOffset : 0
+    const anchorOffset = Number.isInteger(selection.anchorOffset) ? selection.anchorOffset : 0
+    return focusOffset >= anchorOffset
+  }
+  if (typeof anchorNode.compareDocumentPosition === 'function') {
+    const position = anchorNode.compareDocumentPosition(focusNode)
+    if (position & 4) return true
+    if (position & 2) return false
+  }
+  return true
+}
+
+/**
+ * Build a collapsed DOM Range at `(caretNode, caretOffset)` without mutating
+ * the editor tree. Falls back to cloning the selection range only when the
+ * selection is already collapsed.
+ */
+function createCollapsedCaretRange (host, win, selection, caretNode, caretOffset) {
+  const doc = host.ownerDocument || win.document
+  if (doc && typeof doc.createRange === 'function') {
+    try {
+      const range = doc.createRange()
+      range.setStart(caretNode, caretOffset)
+      range.collapse(true)
+      return range
+    } catch {
+      // Fall through to the selection range clone below.
+    }
+  }
+  let baseRange = null
+  try {
+    baseRange = selection.getRangeAt(0)
+  } catch {
+    return null
+  }
+  if (!baseRange || selection.isCollapsed !== true) return null
+  return typeof baseRange.cloneRange === 'function' ? baseRange.cloneRange() : baseRange
+}
+
+/**
  * Measure caret geometry inside a `contenteditable` host without mutating its
  * DOM tree (safe for React / ProseMirror / Lexical / Slate / TipTap).
  */
@@ -931,29 +1000,75 @@ function measureContentEditable (host, win) {
   if (!win || typeof win.getSelection !== 'function') return null
   const selection = win.getSelection()
   if (!selection || !(selection.rangeCount > 0)) return null
-  if (!selection.isCollapsed) return { kind: 'selection' }
-  const anchorNode = selection.anchorNode
-  if (!anchorNode) return null
-  if (anchorNode !== host && (typeof host.contains !== 'function' || !host.contains(anchorNode))) {
+  const caretNode = selection.focusNode || selection.anchorNode
+  if (!caretNode) return null
+  if (caretNode !== host && (typeof host.contains !== 'function' || !host.contains(caretNode))) {
     return null
   }
-
-  const baseRange = selection.getRangeAt(0)
-  if (!baseRange) return null
-  const range = typeof baseRange.cloneRange === 'function' ? baseRange.cloneRange() : baseRange
+  const caretOffset = Number.isInteger(selection.focusOffset)
+    ? selection.focusOffset
+    : (Number.isInteger(selection.anchorOffset) ? selection.anchorOffset : 0)
 
   let caretRect = null
-  if (typeof range.getClientRects === 'function') {
-    const rects = range.getClientRects()
-    if (rects && rects.length > 0) {
-      const candidate = rects[rects.length - 1]
-      if (isRectUsable(candidate)) caretRect = candidate
+  if (selection.isCollapsed !== true) {
+    // Non-collapsed selection: the caret lives at the focus edge, which is the
+    // first or last client rect of the selected range depending on drag
+    // direction. Measuring the selected range directly matches the native
+    // caret visible at the moving end while dragging.
+    let selectionRange = null
+    try {
+      selectionRange = selection.getRangeAt(0)
+    } catch {
+      selectionRange = null
+    }
+    if (selectionRange) {
+      const focusAtEnd = selectionFocusAtEnd(selection)
+      const rects = typeof selectionRange.getClientRects === 'function'
+        ? selectionRange.getClientRects()
+        : null
+      let edge = null
+      if (rects && rects.length > 0) {
+        if (focusAtEnd) {
+          for (let index = rects.length - 1; index >= 0; index -= 1) {
+            if (isRectUsable(rects[index])) { edge = rects[index]; break }
+          }
+        } else {
+          for (let index = 0; index < rects.length; index += 1) {
+            if (isRectUsable(rects[index])) { edge = rects[index]; break }
+          }
+        }
+      }
+      if (!edge && typeof selectionRange.getBoundingClientRect === 'function') {
+        const box = selectionRange.getBoundingClientRect()
+        if (isRectUsable(box)) edge = box
+      }
+      if (edge) {
+        caretRect = {
+          left: focusAtEnd ? edge.right : edge.left,
+          top: edge.top,
+          height: edge.height,
+        }
+      }
     }
   }
-  if (!caretRect && typeof range.getBoundingClientRect === 'function') {
-    const candidate = range.getBoundingClientRect()
-    if (isRectUsable(candidate)) caretRect = candidate
-  }
+
+  if (!caretRect) {
+    // Collapsed caret (or an unmeasurable selected range): measure a collapsed
+    // range at the focus point without mutating the editor DOM.
+    const range = createCollapsedCaretRange(host, win, selection, caretNode, caretOffset)
+    if (!range) return null
+
+    if (typeof range.getClientRects === 'function') {
+      const rects = range.getClientRects()
+      if (rects && rects.length > 0) {
+        const candidate = rects[rects.length - 1]
+        if (isRectUsable(candidate)) caretRect = candidate
+      }
+    }
+    if (!caretRect && typeof range.getBoundingClientRect === 'function') {
+      const candidate = range.getBoundingClientRect()
+      if (isRectUsable(candidate)) caretRect = candidate
+    }
 
   // Empty block / trailing `<br>` fallback without mutating the editor DOM.
   if (!caretRect) {
@@ -994,14 +1109,15 @@ function measureContentEditable (host, win) {
       }
     }
   }
+  }
 
   if (!caretRect || typeof host.getBoundingClientRect !== 'function') return null
   const hostRect = host.getBoundingClientRect()
   if (!hostRect || !Number.isFinite(hostRect.left) || !Number.isFinite(hostRect.top)) return null
 
-  const anchorTextLen = typeof anchorNode.nodeValue === 'string'
-    ? anchorNode.nodeValue.length
-    : (anchorNode.childNodes ? anchorNode.childNodes.length : 0)
+  const caretTextLen = typeof caretNode.nodeValue === 'string'
+    ? caretNode.nodeValue.length
+    : (caretNode.childNodes ? caretNode.childNodes.length : 0)
 
   return {
     kind: 'caret',
@@ -1013,9 +1129,9 @@ function measureContentEditable (host, win) {
     },
     logicalKey: {
       type: 'dom',
-      node: anchorNode,
-      offset: selection.anchorOffset,
-      length: anchorTextLen,
+      node: caretNode,
+      offset: caretOffset,
+      length: caretTextLen,
     },
     layout: {
       rectLeft: hostRect.left,
@@ -1352,19 +1468,6 @@ export function installCursorAnimation (options = {}) {
       return
     }
 
-    if (measurement.kind === 'selection') {
-      // Text range selected: hide custom caret and reset so collapsing later
-      // snaps cleanly instead of dragging a trail from pre-selection.
-      setHostSuppressed(activeElement, true)
-      stopFrame()
-      stopBlink()
-      spring.reset()
-      lastLogicalKey = null
-      lastLayout = null
-      clearCanvas()
-      return
-    }
-
     lastClip = clipForActive()
     lastCaretColor = resolveCaretColor(activeElement, win)
     setHostSuppressed(activeElement, true)
@@ -1478,7 +1581,9 @@ export function installCursorAnimation (options = {}) {
 
   const onPointerMove = () => {
     if (!pointerDown || !activeElement) return
-    sync()
+    // Defer past the pointer event's default action so the selection has
+    // already moved to the pointer before the caret is re-measured.
+    scheduleSync()
   }
 
   const onPointerUp = () => {
