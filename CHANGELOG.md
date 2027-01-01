@@ -18,6 +18,8 @@
 - 修复调整窗口大小后主题卡片不显示
 - 修复工作区预览卡片内滚动时自动关闭
 - 修复主题切换过渡影响其他视图动画
+- 修复 DSH 0.4.1-alpha.2 用户气泡与回复卡配色
+- 修复删除中的会话仍出现在状态统计与预览
 
 ### Changed
 
@@ -32,6 +34,8 @@
 - Fix theme cards not showing after resizing the window
 - Fix workspace preview card closing when scrolling inside it
 - Fix theme spotlight transition affecting unrelated view transitions
+- Fix user bubble and reply card colours on DSH 0.4.1-alpha.2
+- Exclude deleting sessions from status counts and previews
 
 ### Changed
 
