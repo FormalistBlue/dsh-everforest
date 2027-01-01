@@ -19,6 +19,7 @@ import * as palette from '../src/palette.js'
 import { EN, NS, ZH } from '../src/locale.js'
 import {
   SETTINGS_STYLES,
+  computeSelectionRanges,
   computeVerticalCaretMetrics,
   createSettingsComponent,
   observeCursorPreview,
@@ -1089,6 +1090,9 @@ test('turning a feature off shows its off state in the 2A preview', () => {
   assert.equal(cursorBoxOn.props['data-cursor-preview'], 'on')
   assert.equal(cursorBoxOn.props['data-cursor-color'], cursorRole.color)
   assert.equal(findAll(cursorBoxOn, byClass('everforest-preview-cursor-line')).length, 3)
+  const selBands = findAll(cursorBoxOn, byClass('everforest-preview-cursor-sel'))
+  assert.equal(selBands.length, 3)
+  assert.equal(selBands[0].props.style.backgroundColor, palette.RAMPS.dark.soft.bgVisual)
   assert.ok(findOne(cursorBoxOn, byClass('everforest-preview-cursor-canvas')))
   assert.equal(textContent(findOne(cursorBoxOn, byClass('everforest-preview-cursor-hint'))), EN['preview.cursor.hint'])
 
@@ -1516,10 +1520,17 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
     addEventListener(type, fn) { docListeners.set(type, fn) },
     removeEventListener(type, fn) { if (docListeners.get(type) === fn) docListeners.delete(type) },
   }
+  const selNodes = lines.map(() => ({ style: {} }))
+  const attrs = new Map()
   const box = {
     ownerDocument: doc,
+    setAttribute(name, value) { attrs.set(name, value) },
     querySelector: (selector) => (selector === '.everforest-preview-cursor-canvas' ? canvas : null),
-    querySelectorAll: (selector) => (selector === '.everforest-preview-cursor-text' ? spans : []),
+    querySelectorAll: (selector) => {
+      if (selector === '.everforest-preview-cursor-text') return spans
+      if (selector === '.everforest-preview-cursor-sel') return selNodes
+      return []
+    },
     addEventListener(type, fn) { boxListeners.set(type, fn) },
     removeEventListener(type, fn) { if (boxListeners.get(type) === fn) boxListeners.delete(type) },
   }
@@ -1572,14 +1583,42 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
   for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
   assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'automatic step paints a 4-corner polygon')
 
-  // Clicking on line 3 also triggers an animated 4-corner polygon leap.
+  // Pressing and dragging across lines highlights the selection bands and animates the moving caret edge.
   painted.length = 0
   nowMs += 16
-  boxListeners.get('pointerdown')({ clientX: 22 + 10 * 12, clientY: 29 + 2 * 22 + 10 })
-  assert.ok(frames.size > 0, 'spring animation schedules a frame loop')
+  boxListeners.get('pointerdown')({ button: 0, pointerId: 1, clientX: 22 + 2 * 12, clientY: 29 + 10 })
+  assert.equal(attrs.get('data-has-selection'), 'false')
+  assert.equal(scopeListeners.has('pointermove'), true)
+  assert.equal(scopeListeners.has('pointerup'), true)
+  assert.equal([...timers.values()].some((entry) => entry.delay === 3200), false, 'patrol pauses while dragging')
+
+  nowMs += 16
+  scopeListeners.get('pointermove')({ pointerId: 1, clientX: 22 + 8 * 12, clientY: 29 + 2 * 22 + 10 })
+  assert.equal(attrs.get('data-has-selection'), 'true')
+  assert.equal(selNodes[0].style.display, 'block', 'start line highlighted')
+  assert.equal(selNodes[1].style.display, 'block', 'middle line highlighted')
+  assert.equal(selNodes[2].style.display, 'block', 'end line highlighted')
+  assert.ok(frames.size > 0, 'drag selection drives spring animation loop')
   nowMs += 16
   for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
-  assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'click leap paints a 4-corner polygon')
+  assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'dragging paints a 4-corner trailing polygon')
+
+  // Releasing removes temporary drag listeners, keeps the selection briefly, and schedules patrol resume.
+  scopeListeners.get('pointerup')({ pointerId: 1 })
+  assert.equal(scopeListeners.has('pointermove'), false)
+  assert.equal(scopeListeners.has('pointerup'), false)
+  assert.equal(attrs.get('data-has-selection'), 'true')
+  const resumeEntry = [...timers.entries()].find(([, entry]) => entry.delay === 3200)
+  assert.ok(resumeEntry, 'patrol resumes after manual drag pause')
+
+  // When automatic patrol resumes, the manual selection clears cleanly.
+  timers.delete(resumeEntry[0])
+  nowMs += 3200
+  resumeEntry[1].fn()
+  assert.equal(attrs.get('data-has-selection'), 'false')
+  assert.equal(selNodes[0].style.display, 'none')
+  assert.equal(selNodes[1].style.display, 'none')
+  assert.equal(selNodes[2].style.display, 'none')
 
   // Disabling switches to native offColor and snaps without polygon trail.
   painted.length = 0
@@ -1596,5 +1635,23 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
   assert.equal(frames.size, 0)
   assert.equal(timers.size, 0)
   assert.equal(resizeDisconnected, true)
+})
+
+test('computeSelectionRanges orders single-line and multi-line selections in both drag directions', () => {
+  const lengths = [14, 13, 14]
+  assert.deepEqual(computeSelectionRanges({ line: 0, col: 4 }, { line: 0, col: 4 }, lengths), [])
+  assert.deepEqual(computeSelectionRanges({ line: 1, col: 2 }, { line: 1, col: 7 }, lengths), [
+    { line: 1, startCol: 2, endCol: 7 },
+  ])
+  // Backward single-line drag normalizes startCol < endCol.
+  assert.deepEqual(computeSelectionRanges({ line: 1, col: 9 }, { line: 1, col: 3 }, lengths), [
+    { line: 1, startCol: 3, endCol: 9 },
+  ])
+  // Backward multi-line drag across all 3 lines.
+  assert.deepEqual(computeSelectionRanges({ line: 2, col: 5 }, { line: 0, col: 10 }, lengths), [
+    { line: 0, startCol: 10, endCol: 14 },
+    { line: 1, startCol: 0, endCol: 13 },
+    { line: 2, startCol: 0, endCol: 5 },
+  ])
 })
 

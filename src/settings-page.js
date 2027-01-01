@@ -844,10 +844,25 @@ export const SETTINGS_STYLES = `
   line-height: 20px;
   overflow: hidden;
   cursor: text;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
+.everforest-preview-cursor-selection {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.everforest-preview-cursor-sel {
+  position: absolute;
+  display: none;
+  border-radius: 2px;
+  pointer-events: none;
+}
 .everforest-preview-cursor-line {
+  position: relative;
+  z-index: 1;
   display: block;
   height: 20px;
   line-height: 20px;
@@ -1074,12 +1089,41 @@ export function computeVerticalCaretMetrics(caretTop, caretHeight, lineHeight, f
 }
 
 /**
+ * Resolve ordered per-line selection slices between `anchor` and `focus`.
+ * Supports single-line, multi-line, forward and backward drags.
+ *
+ * @param {{ line: number, col: number } | null} anchor
+ * @param {{ line: number, col: number } | null} focus
+ * @param {number[]} lineLengths
+ * @returns {Array<{ line: number, startCol: number, endCol: number }>}
+ */
+export function computeSelectionRanges(anchor, focus, lineLengths) {
+  if (!anchor || !focus || !Array.isArray(lineLengths) || lineLengths.length === 0) return []
+  if (anchor.line === focus.line && anchor.col === focus.col) return []
+  const forward = anchor.line < focus.line || (anchor.line === focus.line && anchor.col <= focus.col)
+  const rawStart = forward ? anchor : focus
+  const rawEnd = forward ? focus : anchor
+  const maxLine = lineLengths.length - 1
+  const startLine = Math.max(0, Math.min(maxLine, rawStart.line))
+  const endLine = Math.max(0, Math.min(maxLine, rawEnd.line))
+  const slices = []
+  for (let line = startLine; line <= endLine; line += 1) {
+    const len = Math.max(0, lineLengths[line] ?? 0)
+    const startCol = line === startLine ? Math.max(0, Math.min(len, rawStart.col)) : 0
+    const endCol = line === endLine ? Math.max(0, Math.min(len, rawEnd.col)) : len
+    if (endCol > startCol) slices.push({ line, startCol, endCol })
+  }
+  return slices
+}
+
+/**
  * Drive the live multi-line cursor preview inside `.everforest-preview-cursor-box`.
  *
  * Uses the same four-corner critically damped spring (`createCursorSpring`) as
  * the real editor overlay, runs `requestAnimationFrame` only while corners are
  * in motion, pauses when hidden or under `prefers-reduced-motion: reduce`, and
- * lets the user click any character position to trigger an immediate leap.
+ * lets the user click or drag-select across lines to see the animated caret
+ * follow the moving selection edge.
  *
  * @param {Element | null} box - the `.everforest-preview-cursor-box` element.
  * @param {{ current: { enabled: boolean, color: string, offColor: string } }} configRef
@@ -1130,6 +1174,11 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
   let blinkVisible = true
   let stepIndex = 0
   let currentPos = { line: 0, col: 0 }
+  let selectionAnchor = null
+  let selectionFocus = null
+  let dragging = false
+  let activePointerId = null
+  let dragCleanup = null
   let canvasWidth = 0
   let canvasHeight = 0
   let canvasDpr = 1
@@ -1393,14 +1442,54 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
     return { line: lineIdx, col, wait: step.wait }
   }
 
+  function renderSelection() {
+    const selNodes = Array.from(box.querySelectorAll('.everforest-preview-cursor-sel'))
+    const spans = getTextSpans()
+    const lineLengths = spans.map((node) => (node.textContent || '').length)
+    const slices = computeSelectionRanges(selectionAnchor, selectionFocus, lineLengths)
+    if (typeof box.setAttribute === 'function') {
+      box.setAttribute('data-has-selection', slices.length > 0 ? 'true' : 'false')
+    }
+    if (selNodes.length === 0) return
+    const byLine = new Map()
+    for (const slice of slices) byLine.set(slice.line, slice)
+    for (let i = 0; i < selNodes.length; i += 1) {
+      const node = selNodes[i]
+      if (!node || !node.style) continue
+      const slice = byLine.get(i)
+      if (!slice) {
+        node.style.display = 'none'
+        continue
+      }
+      const startGeom = measureCaret(slice.line, slice.startCol)
+      const endGeom = measureCaret(slice.line, slice.endCol)
+      if (!startGeom || !endGeom || !(endGeom.x > startGeom.x)) {
+        node.style.display = 'none'
+        continue
+      }
+      node.style.display = 'block'
+      node.style.left = startGeom.x + 'px'
+      node.style.top = Math.max(0, startGeom.y - 1) + 'px'
+      node.style.width = (endGeom.x - startGeom.x) + 'px'
+      node.style.height = (startGeom.height + 2) + 'px'
+    }
+  }
+
+  function clearSelection() {
+    selectionAnchor = null
+    selectionFocus = null
+    renderSelection()
+  }
+
   function scheduleNextStep(delayOverride) {
     stopStep()
-    if (disposed || isHidden() || isReducedMotion()) return
+    if (disposed || dragging || isHidden() || isReducedMotion()) return
     const current = CURSOR_PREVIEW_STEPS[stepIndex % CURSOR_PREVIEW_STEPS.length]
     const delay = typeof delayOverride === 'number' ? delayOverride : current.wait
     stepTimer = setTimer(() => {
       stepTimer = null
-      if (disposed || isHidden() || isReducedMotion()) return
+      if (disposed || dragging || isHidden() || isReducedMotion()) return
+      clearSelection()
       stepIndex = (stepIndex + 1) % CURSOR_PREVIEW_STEPS.length
       const next = resolveStepTarget(stepIndex)
       moveTo(next.line, next.col)
@@ -1415,31 +1504,33 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
       lastLinesSignature = sig
       cachedFontKey = ''
       cachedFontMetrics = null
+      selectionAnchor = null
+      selectionFocus = null
     }
     const lineIdx = Math.max(0, Math.min(spans.length - 1, currentPos.line))
     const len = spans[lineIdx] ? (spans[lineIdx].textContent || '').length : 0
     const col = Math.max(0, Math.min(len, currentPos.col))
     moveTo(lineIdx, col, { snap: true })
+    renderSelection()
   }
 
-  function onPointerDown(event) {
-    if (disposed || !event || typeof event.clientX !== 'number' || typeof event.clientY !== 'number') return
+  function hitTestPoint(clientX, clientY) {
     const spans = getTextSpans()
-    if (spans.length === 0) return
+    if (spans.length === 0) return null
     let bestLine = 0
     let bestDistY = Infinity
     for (let i = 0; i < spans.length; i += 1) {
       const host = spans[i].parentElement || spans[i]
       if (typeof host.getBoundingClientRect !== 'function') continue
       const r = host.getBoundingClientRect()
-      const dy = Math.abs(event.clientY - (r.top + r.bottom) / 2)
+      const dy = Math.abs(clientY - (r.top + r.bottom) / 2)
       if (dy < bestDistY) {
         bestDistY = dy
         bestLine = i
       }
     }
     const originRect = canvas.getBoundingClientRect()
-    const targetX = event.clientX - originRect.left
+    const targetX = clientX - originRect.left
     const text = spans[bestLine] ? (spans[bestLine].textContent || '') : ''
     let bestCol = 0
     let bestDistX = Infinity
@@ -1452,13 +1543,97 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
         bestCol = col
       }
     }
-    moveTo(bestLine, bestCol)
-    scheduleNextStep(CURSOR_PREVIEW_MANUAL_PAUSE_MS)
+    return { line: bestLine, col: bestCol }
+  }
+
+  function endDrag(resumePatrol) {
+    if (typeof dragCleanup === 'function') {
+      const cleanup = dragCleanup
+      dragCleanup = null
+      cleanup()
+    }
+    if (activePointerId !== null && typeof box.releasePointerCapture === 'function') {
+      try {
+        box.releasePointerCapture(activePointerId)
+      } catch {
+        // Ignore if capture was already released.
+      }
+    }
+    activePointerId = null
+    dragging = false
+    if (resumePatrol && !disposed) {
+      scheduleNextStep(CURSOR_PREVIEW_MANUAL_PAUSE_MS)
+    }
+  }
+
+  function onPointerDown(event) {
+    if (disposed || !event || typeof event.clientX !== 'number' || typeof event.clientY !== 'number') return
+    if (typeof event.button === 'number' && event.button !== 0) return
+    const hit = hitTestPoint(event.clientX, event.clientY)
+    if (!hit) return
+    if (typeof event.preventDefault === 'function') event.preventDefault()
+
+    endDrag(false)
+    stopStep()
+    dragging = true
+    activePointerId = typeof event.pointerId === 'number' ? event.pointerId : null
+    selectionAnchor = { line: hit.line, col: hit.col }
+    selectionFocus = { line: hit.line, col: hit.col }
+    renderSelection()
+    moveTo(hit.line, hit.col)
+
+    if (activePointerId !== null && typeof box.setPointerCapture === 'function') {
+      try {
+        box.setPointerCapture(activePointerId)
+      } catch {
+        // Ignore synthetic events without an active pointer.
+      }
+    }
+
+    const onPointerMove = (moveEvent) => {
+      if (disposed || !dragging || !moveEvent) return
+      if (typeof moveEvent.clientX !== 'number' || typeof moveEvent.clientY !== 'number') return
+      if (activePointerId !== null && typeof moveEvent.pointerId === 'number' && moveEvent.pointerId !== activePointerId) {
+        return
+      }
+      const next = hitTestPoint(moveEvent.clientX, moveEvent.clientY)
+      if (!next) return
+      if (selectionFocus && next.line === selectionFocus.line && next.col === selectionFocus.col) return
+      selectionFocus = { line: next.line, col: next.col }
+      renderSelection()
+      moveTo(next.line, next.col)
+    }
+    const onPointerEnd = (endEvent) => {
+      if (activePointerId !== null && endEvent && typeof endEvent.pointerId === 'number' && endEvent.pointerId !== activePointerId) {
+        return
+      }
+      endDrag(true)
+    }
+    const onWindowBlur = () => endDrag(true)
+
+    const target = typeof scope.addEventListener === 'function' ? scope : box
+    if (typeof target.addEventListener === 'function') {
+      target.addEventListener('pointermove', onPointerMove)
+      target.addEventListener('pointerup', onPointerEnd)
+      target.addEventListener('pointercancel', onPointerEnd)
+      if (target === scope) scope.addEventListener('blur', onWindowBlur)
+      dragCleanup = () => {
+        if (typeof target.removeEventListener === 'function') {
+          target.removeEventListener('pointermove', onPointerMove)
+          target.removeEventListener('pointerup', onPointerEnd)
+          target.removeEventListener('pointercancel', onPointerEnd)
+          if (target === scope) scope.removeEventListener('blur', onWindowBlur)
+        }
+      }
+    } else {
+      endDrag(true)
+    }
   }
 
   function onVisibilityChange() {
     if (disposed) return
     if (isHidden()) {
+      endDrag(false)
       stopInitFrame()
       stopFrame()
       stopBlink()
@@ -1473,7 +1648,7 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
     if (disposed || isHidden()) return
     cachedFontKey = ''
     snapCurrentPosition()
-    if (stepTimer === null) scheduleNextStep()
+    if (!dragging && stepTimer === null) scheduleNextStep()
   }
 
   const disposers = []
@@ -1517,7 +1692,7 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
       initFrameHandle = null
       if (disposed) return
       if (spring.getTarget() === null) snapCurrentPosition()
-      if (stepTimer === null) scheduleNextStep()
+      if (!dragging && stepTimer === null) scheduleNextStep()
     })
   }
   scheduleNextStep()
@@ -1531,12 +1706,14 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
     lastEnabled = cfg.enabled
 
     if (sig !== lastLinesSignature) {
+      endDrag(false)
       snapCurrentPosition()
       scheduleNextStep()
       return
     }
     if (enabledChanged) {
       if (cfg.enabled && !isReducedMotion() && !isHidden()) {
+        clearSelection()
         // Jump immediately to a diagonal cross-line step so toggling on gives instant feedback.
         stepIndex = 5
         const target = resolveStepTarget(stepIndex)
@@ -1554,11 +1731,13 @@ export function observeCursorPreview(box, configRef, scope = typeof window === '
   function dispose() {
     if (disposed) return
     disposed = true
+    endDrag(false)
     stopInitFrame()
     stopFrame()
     stopBlink()
     stopStep()
     for (const fn of disposers) fn()
+    clearSelection()
     clearCanvas()
   }
 
@@ -2285,9 +2464,14 @@ export function createSettingsComponent(dependencies) {
     ]))
   }
 
-  /** Cursor animation preview: live multi-line four-corner spring patrol with click-to-jump. */
-  function renderCursorPreview(cursor, enabled, colors, t, cursorBoxRef) {
+  /** Cursor animation preview: live multi-line four-corner spring patrol with click and drag selection. */
+  function renderCursorPreview(cursor, enabled, colors, selectionBg, t, cursorBoxRef) {
     if (!cursor) return null
+    const selectionBands = CURSOR_PREVIEW_LINE_KEYS.map((_, index) => el('span', {
+      key: 'sel-' + index,
+      className: 'everforest-preview-cursor-sel',
+      style: { backgroundColor: selectionBg },
+    }))
     const lines = CURSOR_PREVIEW_LINE_KEYS.map((lineKey, index) => el('div', {
       key: 'line-' + index,
       className: 'everforest-preview-cursor-line',
@@ -2304,6 +2488,11 @@ export function createSettingsComponent(dependencies) {
         color: colors.labelPrimary,
       },
     }, [
+      el('div', {
+        key: 'selection',
+        className: 'everforest-preview-cursor-selection',
+        'aria-hidden': 'true',
+      }, selectionBands),
       ...lines,
       el('canvas', {
         key: 'canvas',
@@ -2335,6 +2524,7 @@ export function createSettingsComponent(dependencies) {
     const table = roles.table[variant]
     const cursor = roles.cursor[variant]
     const colors = activeThemeColors(state, activeScheme)
+    const selectionBg = miniColors(activeScheme, activeStrength).ramp.bgVisual
 
     const cards = FEATURE_KEYS.map((key) => {
       const enabled = state[key] !== false
@@ -2343,7 +2533,7 @@ export function createSettingsComponent(dependencies) {
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
       else if (key === 'tableTools') preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
-      else preview = renderCursorPreview(cursor, enabled, colors, t, cursorBoxRef)
+      else preview = renderCursorPreview(cursor, enabled, colors, selectionBg, t, cursorBoxRef)
       const surface = (key === 'tableTools' || key === 'cursorAnimation') ? colors.bgBase : colors.sidebar
       return el('article', {
         key,

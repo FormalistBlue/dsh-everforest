@@ -75,7 +75,7 @@ export const EN = {
   'preview.cursor.line1': 'Use exponential backoff on retries,',
   'preview.cursor.line2': 'keep context logs after a timeout,',
   'preview.cursor.line3': 'and verify the elastic cursor trail.',
-  'preview.cursor.hint': 'Click text to jump',
+  'preview.cursor.hint': 'Click or drag to select',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -137,7 +137,7 @@ export const ZH = {
   'preview.cursor.line1': '把接口重试间隔调成指数退避，',
   'preview.cursor.line2': '并在超时后保留上下文日志；',
   'preview.cursor.line3': '最后补一条用例验证光标拖尾。',
-  'preview.cursor.hint': '点击文字试跳',
+  'preview.cursor.hint': '点击或拖动选中',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',
