@@ -31,7 +31,13 @@ import { tokensFor } from './tokens.js'
 import { tableToolsRoles } from './table-tools.js'
 import { sessionTriageRoles } from './session-triage.js'
 import { workspaceTreeRoles } from './workspace-tree.js'
-import { cursorAnimationRoles } from './cursor-animation.js'
+import {
+  BLINK_INTERVAL_MS,
+  BLINK_PAUSE_MS,
+  CARET_WIDTH_PX,
+  createCursorSpring,
+  cursorAnimationRoles,
+} from './cursor-animation.js'
 
 /**
  * Stylesheet for the Settings page.
@@ -827,61 +833,58 @@ export const SETTINGS_STYLES = `
   opacity: .9;
 }
 .everforest-preview-cursor-box {
+  position: relative;
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 0;
-  min-height: 36px;
-  padding: 8px 12px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
   border-radius: 7px;
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
   overflow: hidden;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.everforest-preview-cursor-text {
+.everforest-preview-cursor-line {
+  display: block;
+  height: 20px;
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.everforest-preview-cursor-stage {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 16px;
-  margin-left: 2px;
+.everforest-preview-cursor-text {
+  display: inline;
 }
-.everforest-preview-cursor-trail {
-  display: block;
-  width: 26px;
-  height: 16px;
-  overflow: visible;
-  transform-origin: right center;
-  animation: everforest-preview-cursor-smear 2.4s cubic-bezier(.22, 1, .36, 1) infinite;
+.everforest-preview-cursor-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
 }
-.everforest-preview-cursor-caret {
-  display: inline-block;
-  width: 2px;
-  height: 15px;
-  border-radius: 1px;
+.everforest-preview-cursor-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  line-height: 16px;
+  opacity: .72;
+  pointer-events: none;
 }
-@keyframes everforest-preview-cursor-smear {
-  0%, 16% {
-    transform: translateX(-16px) scaleX(.08);
-    opacity: .95;
-  }
-  28% {
-    transform: translateX(0) scaleX(1);
-    opacity: 1;
-  }
-  42%, 100% {
-    transform: translateX(0) scaleX(.08);
-    opacity: .95;
+@media (max-width: 420px) {
+  .everforest-preview-cursor-hint {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .everforest-preview-spinner,
-  .everforest-preview-cursor-trail {
+  .everforest-preview-spinner {
     animation: none;
   }
   .everforest-reset,
@@ -989,6 +992,568 @@ export function observeThemeRepaint(root, scope = typeof window === 'undefined' 
     pending = null
     module.classList.remove(REPAINT_CLASS)
   }
+}
+
+/** Locale keys for the three sample lines inside the cursor animation preview. */
+const CURSOR_PREVIEW_LINE_KEYS = [
+  'preview.cursor.line1',
+  'preview.cursor.line2',
+  'preview.cursor.line3',
+]
+
+/**
+ * Choreographed patrol path for the cursor preview.
+ *
+ * Columns are expressed as a ratio of each line's length plus a character
+ * offset so the same sequence works naturally for both Chinese (~14 chars) and
+ * English (~35 chars) copy, covering short typing steps (50ms spring), long
+ * horizontal sweeps and diagonal cross-line leaps (125ms elastic trail).
+ */
+const CURSOR_PREVIEW_STEPS = [
+  { line: 0, ratio: 0.25, delta: 0, wait: 460 },
+  { line: 0, ratio: 0.25, delta: 1, wait: 115 },
+  { line: 0, ratio: 0.25, delta: 2, wait: 115 },
+  { line: 0, ratio: 0.25, delta: 3, wait: 115 },
+  { line: 0, ratio: 0.25, delta: 4, wait: 520 },
+  { line: 2, ratio: 0.92, delta: 0, wait: 760 },
+  { line: 2, ratio: 0.14, delta: 0, wait: 620 },
+  { line: 0, ratio: 0.88, delta: 0, wait: 760 },
+  { line: 1, ratio: 0.34, delta: 0, wait: 640 },
+  { line: 1, ratio: 0.82, delta: 0, wait: 560 },
+]
+
+/** Pause automatic patrol after a manual click inside the preview (ms). */
+const CURSOR_PREVIEW_MANUAL_PAUSE_MS = 3200
+
+/**
+ * Compute vertically centered caret `{ y, height }` aligned to the visible
+ * glyph ink bounds rather than the raw inline font-box (whose descender space
+ * often shifts carets downward relative to CJK and uppercase Latin glyphs).
+ *
+ * @param {number} caretTop - inline text-run top relative to the canvas origin.
+ * @param {number} caretHeight - inline text-run height.
+ * @param {number} lineHeight - containing line-box height.
+ * @param {number} fontSize - computed font size in px.
+ * @param {{ fontAscent: number, fontDescent: number, inkAscent: number, inkDescent: number } | null} [fontMetrics]
+ * @returns {{ y: number, height: number }}
+ */
+export function computeVerticalCaretMetrics(caretTop, caretHeight, lineHeight, fontSize, fontMetrics = null) {
+  const safeFontSize = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 12
+  const safeCaretTop = Number.isFinite(caretTop) ? caretTop : 0
+  const safeCaretHeight = Number.isFinite(caretHeight) && caretHeight > 0 ? caretHeight : safeFontSize * 1.3
+  const maxHeight = Number.isFinite(lineHeight) && lineHeight > 6 ? lineHeight - 4 : safeFontSize * 1.3
+  const minHeight = Math.round(safeFontSize * 1.15)
+  const height = Math.max(minHeight, Math.min(maxHeight, Math.round(safeFontSize * 1.2)))
+  const boxCenterY = safeCaretTop + safeCaretHeight / 2
+
+  if (
+    fontMetrics
+    && Number.isFinite(fontMetrics.fontAscent)
+    && Number.isFinite(fontMetrics.fontDescent)
+    && Number.isFinite(fontMetrics.inkAscent)
+    && Number.isFinite(fontMetrics.inkDescent)
+    && fontMetrics.fontAscent > 0
+    && fontMetrics.fontDescent >= 0
+    && fontMetrics.inkAscent > 0
+    && fontMetrics.inkDescent >= 0
+  ) {
+    const fontTotal = fontMetrics.fontAscent + fontMetrics.fontDescent
+    if (fontTotal > 0) {
+      const baselineY = safeCaretTop + safeCaretHeight * (fontMetrics.fontAscent / fontTotal)
+      const inkTop = baselineY - fontMetrics.inkAscent
+      // Cap descent influence so Latin descenders or antialias halos do not drag the caret down.
+      const inkBottom = baselineY + Math.min(fontMetrics.inkDescent, safeFontSize * 0.14)
+      const inkCenterY = (inkTop + inkBottom) / 2
+      const blendedCenterY = (boxCenterY + inkCenterY) / 2
+      const clampedCenterY = Math.max(boxCenterY - 1.5, Math.min(boxCenterY + 1, blendedCenterY))
+      return { y: clampedCenterY - height / 2, height }
+    }
+  }
+
+  return { y: boxCenterY - height / 2, height }
+}
+
+/**
+ * Drive the live multi-line cursor preview inside `.everforest-preview-cursor-box`.
+ *
+ * Uses the same four-corner critically damped spring (`createCursorSpring`) as
+ * the real editor overlay, runs `requestAnimationFrame` only while corners are
+ * in motion, pauses when hidden or under `prefers-reduced-motion: reduce`, and
+ * lets the user click any character position to trigger an immediate leap.
+ *
+ * @param {Element | null} box - the `.everforest-preview-cursor-box` element.
+ * @param {{ current: { enabled: boolean, color: string, offColor: string } }} configRef
+ * @param {object | undefined} [scope] - window-like object; bare environments return no-ops.
+ * @returns {{ sync: (triggerDemo?: boolean) => void, dispose: () => void }}
+ */
+export function observeCursorPreview(box, configRef, scope = typeof window === 'undefined' ? undefined : window) {
+  const noop = { sync: () => {}, dispose: () => {} }
+  if (
+    !box
+    || typeof box.querySelector !== 'function'
+    || typeof box.querySelectorAll !== 'function'
+    || !scope
+    || typeof scope !== 'object'
+  ) {
+    return noop
+  }
+  const canvas = box.querySelector('.everforest-preview-cursor-canvas')
+  if (!canvas || typeof canvas.getContext !== 'function') return noop
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return noop
+
+  const doc = box.ownerDocument || (typeof scope.document === 'object' ? scope.document : null)
+  const now = () => (
+    scope.performance && typeof scope.performance.now === 'function'
+      ? scope.performance.now()
+      : Date.now()
+  )
+  const requestFrame = typeof scope.requestAnimationFrame === 'function'
+    ? (callback) => scope.requestAnimationFrame(callback)
+    : null
+  const cancelFrame = typeof scope.cancelAnimationFrame === 'function'
+    ? (handle) => scope.cancelAnimationFrame(handle)
+    : null
+  const setTimer = typeof scope.setTimeout === 'function'
+    ? (callback, ms) => scope.setTimeout(callback, ms)
+    : setTimeout
+  const clearTimer = typeof scope.clearTimeout === 'function'
+    ? (handle) => scope.clearTimeout(handle)
+    : clearTimeout
+
+  const spring = createCursorSpring()
+  let disposed = false
+  let frameHandle = null
+  let stepTimer = null
+  let blinkTimer = null
+  let blinkVisible = true
+  let stepIndex = 0
+  let currentPos = { line: 0, col: 0 }
+  let canvasWidth = 0
+  let canvasHeight = 0
+  let canvasDpr = 1
+  let cachedFontKey = ''
+  let cachedFontMetrics = null
+  let lastLinesSignature = ''
+  let lastEnabled = configRef && configRef.current ? configRef.current.enabled !== false : true
+
+  function currentConfig() {
+    const cfg = configRef && configRef.current ? configRef.current : {}
+    return {
+      enabled: cfg.enabled !== false,
+      color: typeof cfg.color === 'string' && cfg.color ? cfg.color : '#A7C080',
+      offColor: typeof cfg.offColor === 'string' && cfg.offColor ? cfg.offColor : '#D3C6AA',
+    }
+  }
+
+  function isReducedMotion() {
+    try {
+      return typeof scope.matchMedia === 'function'
+        && scope.matchMedia('(prefers-reduced-motion: reduce)').matches === true
+    } catch {
+      return false
+    }
+  }
+
+  function isHidden() {
+    return doc !== null && doc.hidden === true
+  }
+
+  function getTextSpans() {
+    return Array.from(box.querySelectorAll('.everforest-preview-cursor-text'))
+  }
+
+  function readFontMetrics(span, spans) {
+    if (typeof scope.getComputedStyle !== 'function' || typeof ctx.measureText !== 'function') return null
+    const cs = scope.getComputedStyle(span)
+    if (!cs) return null
+    const fontStyle = cs.fontStyle || 'normal'
+    const fontWeight = cs.fontWeight || '400'
+    const fontSize = cs.fontSize || '12px'
+    const fontFamily = cs.fontFamily || 'sans-serif'
+    const fontSpec = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`
+    const rawSample = spans.map((node) => node.textContent || '').join('')
+    const stripped = rawSample.replace(/[，。；：、,.!?;:()（）「」【】\s]/g, '')
+    const sample = stripped || rawSample || 'Hg'
+    const key = fontSpec + '|' + sample
+    if (key === cachedFontKey) return cachedFontMetrics
+    cachedFontKey = key
+    try {
+      ctx.save()
+      ctx.font = fontSpec
+      const measured = ctx.measureText(sample)
+      ctx.restore()
+      if (
+        measured
+        && Number.isFinite(measured.fontBoundingBoxAscent)
+        && Number.isFinite(measured.fontBoundingBoxDescent)
+        && Number.isFinite(measured.actualBoundingBoxAscent)
+        && Number.isFinite(measured.actualBoundingBoxDescent)
+        && measured.fontBoundingBoxAscent > 0
+        && measured.actualBoundingBoxAscent > 0
+      ) {
+        cachedFontMetrics = {
+          fontAscent: measured.fontBoundingBoxAscent,
+          fontDescent: measured.fontBoundingBoxDescent,
+          inkAscent: measured.actualBoundingBoxAscent,
+          inkDescent: measured.actualBoundingBoxDescent,
+        }
+      } else {
+        cachedFontMetrics = null
+      }
+    } catch {
+      cachedFontMetrics = null
+    }
+    return cachedFontMetrics
+  }
+
+  function measureCaret(lineIdx, colIdx) {
+    const spans = getTextSpans()
+    const span = spans[lineIdx]
+    if (!span || typeof span.getBoundingClientRect !== 'function' || typeof canvas.getBoundingClientRect !== 'function') {
+      return null
+    }
+    const originRect = canvas.getBoundingClientRect()
+    if (!(originRect.width > 0 && originRect.height > 0)) return null
+    const lineEl = span.parentElement || span
+    const lineRect = typeof lineEl.getBoundingClientRect === 'function' ? lineEl.getBoundingClientRect() : span.getBoundingClientRect()
+    const textNode = span.firstChild
+    const cs = typeof scope.getComputedStyle === 'function' ? scope.getComputedStyle(span) : null
+    const fontSize = cs && Number.isFinite(Number.parseFloat(cs.fontSize)) ? Number.parseFloat(cs.fontSize) : 12
+    const fontMetrics = readFontMetrics(span, spans)
+
+    let caretRect = null
+    if (textNode && textNode.nodeType === 3 && doc && typeof doc.createRange === 'function') {
+      const text = textNode.nodeValue || ''
+      const clamped = Math.max(0, Math.min(text.length, colIdx))
+      const range = doc.createRange()
+      range.setStart(textNode, clamped)
+      range.setEnd(textNode, clamped)
+      const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : null
+      if (rects && rects.length > 0 && rects[0].height > 0) {
+        caretRect = rects[0]
+      } else if (clamped === text.length && text.length > 0) {
+        range.selectNodeContents(textNode)
+        const fullRect = range.getBoundingClientRect()
+        if (fullRect && fullRect.height > 0) {
+          caretRect = { left: fullRect.right, top: fullRect.top, height: fullRect.height }
+        }
+      }
+    }
+    if (!caretRect) {
+      const fallback = span.getBoundingClientRect()
+      caretRect = { left: fallback.left, top: fallback.top, height: fallback.height || fontSize * 1.3 }
+    }
+
+    const rawX = caretRect.left - originRect.left
+    const maxX = Math.max(1, originRect.width - CARET_WIDTH_PX - 1)
+    const x = Math.max(1, Math.min(maxX, rawX))
+    const vertical = computeVerticalCaretMetrics(
+      caretRect.top - originRect.top,
+      caretRect.height,
+      lineRect.height,
+      fontSize,
+      fontMetrics,
+    )
+    return { x, y: vertical.y, width: CARET_WIDTH_PX, height: vertical.height }
+  }
+
+  function syncCanvasSize() {
+    if (typeof canvas.getBoundingClientRect !== 'function') return false
+    const rect = canvas.getBoundingClientRect()
+    if (!(rect.width > 0 && rect.height > 0)) return false
+    const dpr = Number.isFinite(scope.devicePixelRatio) && scope.devicePixelRatio > 0 ? scope.devicePixelRatio : 1
+    const w = Math.max(1, Math.round(rect.width * dpr))
+    const h = Math.max(1, Math.round(rect.height * dpr))
+    if (w !== canvasWidth || h !== canvasHeight || dpr !== canvasDpr) {
+      canvasWidth = w
+      canvasHeight = h
+      canvasDpr = dpr
+      canvas.width = w
+      canvas.height = h
+    }
+    return true
+  }
+
+  function clearCanvas() {
+    if (typeof ctx.setTransform === 'function') ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, canvas.width || canvasWidth, canvas.height || canvasHeight)
+  }
+
+  function paint(animatedCorners) {
+    if (disposed || !syncCanvasSize()) return
+    clearCanvas()
+    const target = spring.getTarget()
+    if (!target) return
+    if (!animatedCorners && !blinkVisible) return
+    const cfg = currentConfig()
+    const fill = cfg.enabled ? cfg.color : cfg.offColor
+
+    if (typeof ctx.save === 'function') ctx.save()
+    if (typeof ctx.setTransform === 'function') ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0)
+    ctx.fillStyle = fill
+    if (animatedCorners && animatedCorners.length === 4) {
+      ctx.beginPath()
+      ctx.moveTo(animatedCorners[0].x, animatedCorners[0].y)
+      ctx.lineTo(animatedCorners[1].x, animatedCorners[1].y)
+      ctx.lineTo(animatedCorners[2].x, animatedCorners[2].y)
+      ctx.lineTo(animatedCorners[3].x, animatedCorners[3].y)
+      ctx.closePath()
+      ctx.fill()
+    } else {
+      const sx = Math.round(target.x * canvasDpr) / canvasDpr
+      const sy = Math.round(target.y * canvasDpr) / canvasDpr
+      const sw = Math.max(1, Math.round(target.width * canvasDpr)) / canvasDpr
+      const sh = Math.max(1, Math.round(target.height * canvasDpr)) / canvasDpr
+      ctx.fillRect(sx, sy, sw, sh)
+    }
+    if (typeof ctx.restore === 'function') ctx.restore()
+  }
+
+  function stopFrame() {
+    if (frameHandle !== null && cancelFrame !== null) cancelFrame(frameHandle)
+    frameHandle = null
+  }
+
+  function stopBlink() {
+    if (blinkTimer !== null) clearTimer(blinkTimer)
+    blinkTimer = null
+  }
+
+  function stopStep() {
+    if (stepTimer !== null) clearTimer(stepTimer)
+    stepTimer = null
+  }
+
+  function scheduleBlink(delayMs) {
+    stopBlink()
+    if (disposed || isHidden() || isReducedMotion() || spring.isActive()) return
+    blinkTimer = setTimer(() => {
+      blinkTimer = null
+      if (disposed || isHidden() || isReducedMotion() || spring.isActive()) return
+      blinkVisible = !blinkVisible
+      paint(null)
+      scheduleBlink(BLINK_INTERVAL_MS)
+    }, delayMs)
+  }
+
+  function runFrame() {
+    frameHandle = null
+    if (disposed || isHidden()) return
+    const target = spring.getTarget()
+    if (!target) return
+    const cfg = currentConfig()
+    const corners = spring.update(target, now(), { logicalChanged: false })
+    paint(cfg.enabled ? corners : null)
+    if (cfg.enabled && spring.isActive() && requestFrame !== null) {
+      frameHandle = requestFrame(runFrame)
+    } else {
+      if (!cfg.enabled) spring.snap(target, now())
+      scheduleBlink(BLINK_PAUSE_MS)
+    }
+  }
+
+  function moveTo(lineIdx, colIdx, options = {}) {
+    const geom = measureCaret(lineIdx, colIdx)
+    if (!geom) return
+    currentPos = { line: lineIdx, col: colIdx }
+    const cfg = currentConfig()
+    const snap = options.snap === true || !cfg.enabled || isReducedMotion()
+    const timestamp = now()
+    blinkVisible = true
+    stopBlink()
+    stopFrame()
+    if (snap) {
+      spring.snap(geom, timestamp)
+      paint(null)
+      scheduleBlink(BLINK_PAUSE_MS)
+      return
+    }
+    const corners = spring.update(geom, timestamp, { snapImmediately: false, logicalChanged: true })
+    paint(corners)
+    if (spring.isActive() && requestFrame !== null) {
+      frameHandle = requestFrame(runFrame)
+    } else {
+      scheduleBlink(BLINK_PAUSE_MS)
+    }
+  }
+
+  function resolveStepTarget(index) {
+    const step = CURSOR_PREVIEW_STEPS[index % CURSOR_PREVIEW_STEPS.length]
+    const spans = getTextSpans()
+    const lineIdx = Math.max(0, Math.min(spans.length - 1, step.line))
+    const text = spans[lineIdx] ? (spans[lineIdx].textContent || '') : ''
+    const col = Math.max(0, Math.min(text.length, Math.round(text.length * step.ratio) + (step.delta || 0)))
+    return { line: lineIdx, col, wait: step.wait }
+  }
+
+  function scheduleNextStep(delayOverride) {
+    stopStep()
+    if (disposed || isHidden() || isReducedMotion()) return
+    const current = CURSOR_PREVIEW_STEPS[stepIndex % CURSOR_PREVIEW_STEPS.length]
+    const delay = typeof delayOverride === 'number' ? delayOverride : current.wait
+    stepTimer = setTimer(() => {
+      stepTimer = null
+      if (disposed || isHidden() || isReducedMotion()) return
+      stepIndex = (stepIndex + 1) % CURSOR_PREVIEW_STEPS.length
+      const next = resolveStepTarget(stepIndex)
+      moveTo(next.line, next.col)
+      scheduleNextStep()
+    }, delay)
+  }
+
+  function snapCurrentPosition() {
+    const spans = getTextSpans()
+    const sig = spans.map((node) => node.textContent || '').join('\n')
+    if (sig !== lastLinesSignature) {
+      lastLinesSignature = sig
+      cachedFontKey = ''
+      cachedFontMetrics = null
+    }
+    const lineIdx = Math.max(0, Math.min(spans.length - 1, currentPos.line))
+    const len = spans[lineIdx] ? (spans[lineIdx].textContent || '').length : 0
+    const col = Math.max(0, Math.min(len, currentPos.col))
+    moveTo(lineIdx, col, { snap: true })
+  }
+
+  function onPointerDown(event) {
+    if (disposed || !event || typeof event.clientX !== 'number' || typeof event.clientY !== 'number') return
+    const spans = getTextSpans()
+    if (spans.length === 0) return
+    let bestLine = 0
+    let bestDistY = Infinity
+    for (let i = 0; i < spans.length; i += 1) {
+      const host = spans[i].parentElement || spans[i]
+      if (typeof host.getBoundingClientRect !== 'function') continue
+      const r = host.getBoundingClientRect()
+      const dy = Math.abs(event.clientY - (r.top + r.bottom) / 2)
+      if (dy < bestDistY) {
+        bestDistY = dy
+        bestLine = i
+      }
+    }
+    const originRect = canvas.getBoundingClientRect()
+    const targetX = event.clientX - originRect.left
+    const text = spans[bestLine] ? (spans[bestLine].textContent || '') : ''
+    let bestCol = 0
+    let bestDistX = Infinity
+    for (let col = 0; col <= text.length; col += 1) {
+      const geom = measureCaret(bestLine, col)
+      if (!geom) continue
+      const dx = Math.abs(geom.x - targetX)
+      if (dx < bestDistX) {
+        bestDistX = dx
+        bestCol = col
+      }
+    }
+    moveTo(bestLine, bestCol)
+    scheduleNextStep(CURSOR_PREVIEW_MANUAL_PAUSE_MS)
+  }
+
+  function onVisibilityChange() {
+    if (disposed) return
+    if (isHidden()) {
+      stopFrame()
+      stopBlink()
+      stopStep()
+      return
+    }
+    snapCurrentPosition()
+    scheduleNextStep()
+  }
+
+  function onResize() {
+    if (disposed || isHidden()) return
+    cachedFontKey = ''
+    snapCurrentPosition()
+  }
+
+  const disposers = []
+  if (typeof box.addEventListener === 'function') {
+    box.addEventListener('pointerdown', onPointerDown)
+    disposers.push(() => {
+      if (typeof box.removeEventListener === 'function') box.removeEventListener('pointerdown', onPointerDown)
+    })
+  }
+  if (typeof scope.ResizeObserver === 'function') {
+    const observer = new scope.ResizeObserver(onResize)
+    observer.observe(box)
+    disposers.push(() => observer.disconnect())
+  }
+  if (typeof scope.addEventListener === 'function') {
+    scope.addEventListener('resize', onResize, { passive: true })
+    disposers.push(() => {
+      if (typeof scope.removeEventListener === 'function') scope.removeEventListener('resize', onResize)
+    })
+  }
+  if (doc && typeof doc.addEventListener === 'function') {
+    doc.addEventListener('visibilitychange', onVisibilityChange)
+    disposers.push(() => {
+      if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVisibilityChange)
+    })
+  }
+  if (doc && doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === 'function') {
+    doc.fonts.ready.then(() => {
+      if (!disposed) onResize()
+    }).catch(() => {})
+  }
+
+  // Initial mount: position at step 0 and start automatic patrol.
+  const firstTarget = resolveStepTarget(0)
+  currentPos = { line: firstTarget.line, col: firstTarget.col }
+  lastLinesSignature = getTextSpans().map((node) => node.textContent || '').join('\n')
+  if (requestFrame !== null) {
+    frameHandle = requestFrame(() => {
+      frameHandle = null
+      if (disposed) return
+      moveTo(currentPos.line, currentPos.col, { snap: true })
+      scheduleNextStep()
+    })
+  } else {
+    moveTo(currentPos.line, currentPos.col, { snap: true })
+    scheduleNextStep()
+  }
+
+  function sync() {
+    if (disposed) return
+    const cfg = currentConfig()
+    const spans = getTextSpans()
+    const sig = spans.map((node) => node.textContent || '').join('\n')
+    const enabledChanged = cfg.enabled !== lastEnabled
+    lastEnabled = cfg.enabled
+
+    if (sig !== lastLinesSignature) {
+      snapCurrentPosition()
+      scheduleNextStep()
+      return
+    }
+    if (enabledChanged) {
+      if (cfg.enabled && !isReducedMotion() && !isHidden()) {
+        // Jump immediately to a diagonal cross-line step so toggling on gives instant feedback.
+        stepIndex = 5
+        const target = resolveStepTarget(stepIndex)
+        moveTo(target.line, target.col)
+        scheduleNextStep()
+      } else {
+        snapCurrentPosition()
+        scheduleNextStep()
+      }
+      return
+    }
+    paint(spring.isActive() && cfg.enabled ? spring.getCorners() : null)
+  }
+
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    stopFrame()
+    stopBlink()
+    stopStep()
+    for (const fn of disposers) fn()
+    clearCanvas()
+  }
+
+  return { sync, dispose }
 }
 
 /** Sample rows for the workspace status tray preview. */
@@ -1711,54 +2276,44 @@ export function createSettingsComponent(dependencies) {
     ]))
   }
 
-  /** Cursor animation preview: tapered smear when on, static bar when off. */
-  function renderCursorPreview(cursor, enabled, colors, t) {
+  /** Cursor animation preview: live multi-line four-corner spring patrol with click-to-jump. */
+  function renderCursorPreview(cursor, enabled, colors, t, cursorBoxRef) {
     if (!cursor) return null
-    const indicator = enabled
-      ? el('span', { key: 'stage', className: 'everforest-preview-cursor-stage' },
-        h('svg', {
-          className: 'everforest-preview-cursor-trail',
-          viewBox: '0 0 26 16',
-          fill: 'none',
-          'aria-hidden': 'true',
-        }, [
-          h('polygon', {
-            key: 'smear',
-            points: '0,4 24,0.5 26,0.5 26,15.5 24,15.5 0,12',
-            fill: cursor.color,
-            fillOpacity: '0.32',
-          }),
-          h('rect', {
-            key: 'head',
-            x: '24',
-            y: '0.5',
-            width: '2',
-            height: '15',
-            rx: '1',
-            fill: cursor.color,
-          }),
-        ]))
-      : el('span', { key: 'stage', className: 'everforest-preview-cursor-stage' },
-        el('span', {
-          key: 'caret',
-          className: 'everforest-preview-cursor-caret',
-          style: { backgroundColor: colors.labelPrimary },
-        }))
+    const lines = CURSOR_PREVIEW_LINE_KEYS.map((lineKey, index) => el('div', {
+      key: 'line-' + index,
+      className: 'everforest-preview-cursor-line',
+    }, el('span', { className: 'everforest-preview-cursor-text' }, t(lineKey))))
     return el('div', {
+      ref: cursorBoxRef,
       className: 'everforest-preview-cursor-box',
+      'data-cursor-preview': enabled ? 'on' : 'off',
+      'data-cursor-color': enabled ? cursor.color : colors.labelPrimary,
+      title: t('preview.cursor.hint'),
       style: {
         backgroundColor: colors.inputMajor || colors.bgBase,
         border: '0.5px solid ' + colors.borderL2,
         color: colors.labelPrimary,
       },
     }, [
-      el('span', { key: 'text', className: 'everforest-preview-cursor-text' }, t('preview.cursor.text')),
-      indicator,
+      ...lines,
+      el('canvas', {
+        key: 'canvas',
+        className: 'everforest-preview-cursor-canvas',
+        'aria-hidden': 'true',
+      }),
+      el('span', {
+        key: 'hint',
+        className: 'everforest-preview-cursor-hint',
+        style: {
+          backgroundColor: colors.bgBase,
+          color: colors.labelSecondary,
+        },
+      }, t('preview.cursor.hint')),
     ])
   }
 
   /** Features section: Variant 2A standalone cards with live previews. */
-  function renderFeatures(state, theme, t, store, strengths, columns, setColumns, dragCleanupRef) {
+  function renderFeatures(state, theme, t, store, strengths, columns, setColumns, dragCleanupRef, cursorBoxRef) {
     const headingId = 'everforest-features-title'
     const activeScheme = theme.colorScheme
     const activeStrength = strengths.includes(state[activeScheme])
@@ -1779,7 +2334,7 @@ export function createSettingsComponent(dependencies) {
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
       else if (key === 'tableTools') preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
-      else preview = renderCursorPreview(cursor, enabled, colors, t)
+      else preview = renderCursorPreview(cursor, enabled, colors, t, cursorBoxRef)
       const surface = (key === 'tableTools' || key === 'cursorAnimation') ? colors.bgBase : colors.sidebar
       return el('article', {
         key,
@@ -1847,19 +2402,49 @@ export function createSettingsComponent(dependencies) {
     const [tableColumns, setTableColumns] = React.useState(() => ({ ...DEFAULT_TABLE_COLUMNS }))
     const rootRef = React.useRef(null)
     const dragCleanupRef = React.useRef(null)
-    // Re-record the theme module's paint when the window resizes or the card
-    // grids scroll back into view (Chromium 152 can leave them unpainted).
-    React.useEffect(() => {
-      const stopRepaint = observeThemeRepaint(rootRef.current)
-      return () => {
-        if (typeof stopRepaint === 'function') stopRepaint()
-        if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
-      }
-    }, [])
+    const cursorBoxRef = React.useRef(null)
+    const cursorConfigRef = React.useRef({ enabled: true, color: '#A7C080', offColor: '#D3C6AA' })
+    const cursorControllerRef = React.useRef(null)
+
     const state = stateFromSnapshot(snapshot)
     const theme = themeFromSnapshot(snapshot)
     const strengths = strengthList()
     const defaults = defaultPair()
+    const activeScheme = theme.colorScheme
+    const activeStrength = strengths.includes(state[activeScheme])
+      ? state[activeScheme]
+      : defaults[activeScheme]
+    const activeCursor = previewRoles().cursor[activeScheme + '-' + activeStrength]
+    const activeColors = activeThemeColors(state, activeScheme)
+    const cursorEnabled = state.cursorAnimation !== false
+    const cursorColor = activeCursor ? activeCursor.color : activeColors.labelPrimary
+    const cursorOffColor = activeColors.labelPrimary
+    cursorConfigRef.current = {
+      enabled: cursorEnabled,
+      color: cursorColor,
+      offColor: cursorOffColor,
+    }
+
+    // Re-record the theme module's paint when the window resizes or the card
+    // grids scroll back into view (Chromium 152 can leave them unpainted), and
+    // run the live four-corner spring preview inside the cursor animation card.
+    React.useEffect(() => {
+      const stopRepaint = observeThemeRepaint(rootRef.current)
+      const cursorController = observeCursorPreview(cursorBoxRef.current, cursorConfigRef)
+      cursorControllerRef.current = cursorController
+      return () => {
+        if (typeof stopRepaint === 'function') stopRepaint()
+        if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current()
+        if (cursorController && typeof cursorController.dispose === 'function') cursorController.dispose()
+        cursorControllerRef.current = null
+      }
+    }, [])
+
+    React.useEffect(() => {
+      if (cursorControllerRef.current && typeof cursorControllerRef.current.sync === 'function') {
+        cursorControllerRef.current.sync()
+      }
+    }, [cursorEnabled, cursorColor, cursorOffColor])
 
     /** Translate one key, expanding `{name}` parameters. */
     function t(key, params) {
@@ -1892,7 +2477,7 @@ export function createSettingsComponent(dependencies) {
     return el('div', { className: 'everforest-page', ref: rootRef }, [
       header,
       renderThemeModule(state, theme, t, store, strengths, defaults),
-      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns, dragCleanupRef),
+      renderFeatures(state, theme, t, store, strengths, tableColumns, setTableColumns, dragCleanupRef, cursorBoxRef),
     ])
   }
 

@@ -72,7 +72,10 @@ export const EN = {
   'preview.table.ok': 'OK',
   'preview.table.syncing': 'Syncing',
   'preview.table.resize': 'Drag the header divider to resize columns',
-  'preview.cursor.text': 'Smooth elastic cursor across every input',
+  'preview.cursor.line1': 'Use exponential backoff on retries,',
+  'preview.cursor.line2': 'keep context logs after a timeout,',
+  'preview.cursor.line3': 'and verify the elastic cursor trail.',
+  'preview.cursor.hint': 'Click text to jump',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -131,7 +134,10 @@ export const ZH = {
   'preview.table.ok': '正常',
   'preview.table.syncing': '同步中',
   'preview.table.resize': '拖动表头分隔线调整列宽',
-  'preview.cursor.text': '在单行与多行输入框中平滑滑动并带弹性拖尾',
+  'preview.cursor.line1': '把接口重试间隔调成指数退避，',
+  'preview.cursor.line2': '并在超时后保留上下文日志；',
+  'preview.cursor.line3': '最后补一条用例验证光标拖尾。',
+  'preview.cursor.hint': '点击文字试跳',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',

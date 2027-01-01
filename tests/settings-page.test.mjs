@@ -17,7 +17,13 @@ import { fileURLToPath } from 'node:url'
 
 import * as palette from '../src/palette.js'
 import { EN, NS, ZH } from '../src/locale.js'
-import { SETTINGS_STYLES, createSettingsComponent, observeThemeRepaint } from '../src/settings-page.js'
+import {
+  SETTINGS_STYLES,
+  computeVerticalCaretMetrics,
+  createSettingsComponent,
+  observeCursorPreview,
+  observeThemeRepaint,
+} from '../src/settings-page.js'
 import { workspaceTreeRoles } from '../src/workspace-tree.js'
 import { sessionTriageRoles } from '../src/session-triage.js'
 import { tableToolsRoles } from '../src/table-tools.js'
@@ -565,7 +571,10 @@ test('locale dictionaries are complete and mirrored', () => {
     'preview.table.ok',
     'preview.table.syncing',
     'preview.table.resize',
-    'preview.cursor.text',
+    'preview.cursor.line1',
+    'preview.cursor.line2',
+    'preview.cursor.line3',
+    'preview.cursor.hint',
     'aria.card',
     'aria.group',
   ]
@@ -1072,18 +1081,25 @@ test('turning a feature off shows its off state in the 2A preview', () => {
   assert.equal(offWrap.props.style.borderRadius, '0px')
   assert.equal(findAll(offTable, byClass('everforest-table-resizer')).length, 0)
 
-  // Cursor animation: on shows the tapered smear SVG in the active cursor color, off shows a static bar.
+  // Cursor animation: 3-line stage with canvas overlay; on uses the active cursor color, off switches to label primary.
   const cursorOn = findOne(workspaceOn, (node) => node.props && node.props['data-feature-card'] === 'cursorAnimation')
   const cursorRole = cursorAnimationRoles()['dark-soft']
-  const trailSvg = findOne(cursorOn, byClass('everforest-preview-cursor-trail'))
-  assert.ok(trailSvg)
-  assert.equal(findOne(trailSvg, (node) => node.type === 'rect').props.fill, cursorRole.color)
-  assert.equal(findOne(cursorOn, byClass('everforest-preview-cursor-caret')), undefined)
+  const cursorBoxOn = findOne(cursorOn, byClass('everforest-preview-cursor-box'))
+  assert.ok(cursorBoxOn)
+  assert.equal(cursorBoxOn.props['data-cursor-preview'], 'on')
+  assert.equal(cursorBoxOn.props['data-cursor-color'], cursorRole.color)
+  assert.equal(findAll(cursorBoxOn, byClass('everforest-preview-cursor-line')).length, 3)
+  assert.ok(findOne(cursorBoxOn, byClass('everforest-preview-cursor-canvas')))
+  assert.equal(textContent(findOne(cursorBoxOn, byClass('everforest-preview-cursor-hint'))), EN['preview.cursor.hint'])
 
   const cursorOff = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark', cursorAnimation: false }) }).tree
   const cursorOffCard = findOne(cursorOff, (node) => node.props && node.props['data-feature-card'] === 'cursorAnimation')
-  assert.equal(findOne(cursorOffCard, byClass('everforest-preview-cursor-trail')), undefined)
-  assert.ok(findOne(cursorOffCard, byClass('everforest-preview-cursor-caret')))
+  const cursorBoxOff = findOne(cursorOffCard, byClass('everforest-preview-cursor-box'))
+  assert.ok(cursorBoxOff)
+  assert.equal(cursorBoxOff.props['data-cursor-preview'], 'off')
+  assert.notEqual(cursorBoxOff.props['data-cursor-color'], cursorRole.color)
+  assert.equal(findAll(cursorBoxOff, byClass('everforest-preview-cursor-line')).length, 3)
+  assert.ok(findOne(cursorBoxOff, byClass('everforest-preview-cursor-canvas')))
 })
 
 test('table header dividers resize the first two preview columns', () => {
@@ -1401,3 +1417,167 @@ test('preview table column drag cleans up window listeners on blur and unmount',
     else delete globalThis.window
   }
 })
+
+test('computeVerticalCaretMetrics centers the caret on visible glyph ink bounds', () => {
+  // Font with large descender space (e.g. CJK where ink sits higher than the raw em-box).
+  const metrics = { fontAscent: 11, fontDescent: 4, inkAscent: 10, inkDescent: 1.5 }
+  const result = computeVerticalCaretMetrics(2, 15, 20, 12, metrics)
+  const boxCenter = 2 + 15 / 2
+  const baseline = 2 + 15 * (11 / 15)
+  const inkCenter = ((baseline - 10) + (baseline + 1.5)) / 2
+  const expectedCenter = (boxCenter + inkCenter) / 2
+  const caretCenter = result.y + result.height / 2
+  assert.ok(Math.abs(caretCenter - expectedCenter) < 1e-6, 'caret vertical center blends cleanly toward glyph ink center')
+  assert.equal(result.height, 14, '12px font resolves to a crisp 14px caret height')
+
+  // Fallback without Canvas font metrics still centers cleanly inside the inline box.
+  const fallback = computeVerticalCaretMetrics(2, 16, 20, 12, null)
+  assert.equal(fallback.height, 14)
+  assert.equal(fallback.y, 3)
+})
+
+test('observeCursorPreview animates on pointer leap, snaps when disabled, and cleans up on dispose', () => {
+  // Safe no-op without DOM or scope.
+  const noop = observeCursorPreview(null, { current: { enabled: true, color: '#A7C080', offColor: '#D3C6AA' } }, undefined)
+  assert.equal(typeof noop.sync, 'function')
+  assert.equal(typeof noop.dispose, 'function')
+  noop.sync()
+  noop.dispose()
+
+  const painted = []
+  let nowMs = 100
+  let nextFrameId = 1
+  let nextTimerId = 1
+  const frames = new Map()
+  const timers = new Map()
+  const boxListeners = new Map()
+  const scopeListeners = new Map()
+  const docListeners = new Map()
+  let resizeDisconnected = false
+
+  const ctx = {
+    fillStyle: '',
+    font: '',
+    save() {},
+    restore() {},
+    setTransform() {},
+    clearRect() {},
+    measureText() {
+      return { fontBoundingBoxAscent: 10.5, fontBoundingBoxDescent: 3.5, actualBoundingBoxAscent: 9.8, actualBoundingBoxDescent: 1.4 }
+    },
+    beginPath() { this._poly = [] },
+    moveTo(x, y) { this._poly.push({ x, y }) },
+    lineTo(x, y) { this._poly.push({ x, y }) },
+    closePath() {},
+    fill() { painted.push({ kind: 'poly', fill: this.fillStyle, corners: this._poly.slice() }) },
+    fillRect(x, y, width, height) { painted.push({ kind: 'rect', fill: this.fillStyle, x, y, width, height }) },
+  }
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: (kind) => (kind === '2d' ? ctx : null),
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 320, height: 82 }),
+  }
+  const lines = ['把接口重试间隔调成指数退避，', '并在超时后保留上下文日志；', '最后补一条用例验证光标拖尾。']
+  const spans = lines.map((text, row) => {
+    const lineTop = 29 + row * 22
+    const textNode = { nodeType: 3, nodeValue: text }
+    const lineEl = { getBoundingClientRect: () => ({ left: 22, top: lineTop, bottom: lineTop + 20, width: 200, height: 20 }) }
+    return {
+      textContent: text,
+      firstChild: textNode,
+      parentElement: lineEl,
+      getBoundingClientRect: () => ({ left: 22, top: lineTop + 2, width: text.length * 12, height: 16 }),
+    }
+  })
+  const doc = {
+    hidden: false,
+    createRange() {
+      let startNode = null
+      let startOffset = 0
+      return {
+        setStart(node, offset) { startNode = node; startOffset = offset },
+        setEnd() {},
+        selectNodeContents(node) { startNode = node },
+        getClientRects() {
+          const row = spans.findIndex((s) => s.firstChild === startNode)
+          const top = 29 + Math.max(0, row) * 22 + 2
+          return [{ left: 22 + startOffset * 12, top, height: 16 }]
+        },
+        getBoundingClientRect() {
+          const row = spans.findIndex((s) => s.firstChild === startNode)
+          const top = 29 + Math.max(0, row) * 22 + 2
+          const len = startNode ? startNode.nodeValue.length : 0
+          return { left: 22, right: 22 + len * 12, top, height: 16 }
+        },
+      }
+    },
+    addEventListener(type, fn) { docListeners.set(type, fn) },
+    removeEventListener(type, fn) { if (docListeners.get(type) === fn) docListeners.delete(type) },
+  }
+  const box = {
+    ownerDocument: doc,
+    querySelector: (selector) => (selector === '.everforest-preview-cursor-canvas' ? canvas : null),
+    querySelectorAll: (selector) => (selector === '.everforest-preview-cursor-text' ? spans : []),
+    addEventListener(type, fn) { boxListeners.set(type, fn) },
+    removeEventListener(type, fn) { if (boxListeners.get(type) === fn) boxListeners.delete(type) },
+  }
+  const scope = {
+    devicePixelRatio: 2,
+    performance: { now: () => nowMs },
+    requestAnimationFrame(fn) {
+      const id = nextFrameId++
+      frames.set(id, fn)
+      return id
+    },
+    cancelAnimationFrame(id) { frames.delete(id) },
+    setTimeout(fn) {
+      const id = nextTimerId++
+      timers.set(id, fn)
+      return id
+    },
+    clearTimeout(id) { timers.delete(id) },
+    getComputedStyle: () => ({ fontStyle: 'normal', fontWeight: '400', fontSize: '12px', fontFamily: 'sans-serif' }),
+    matchMedia: () => ({ matches: false }),
+    ResizeObserver: class {
+      observe() {}
+      disconnect() { resizeDisconnected = true }
+    },
+    addEventListener(type, fn) { scopeListeners.set(type, fn) },
+    removeEventListener(type, fn) { if (scopeListeners.get(type) === fn) scopeListeners.delete(type) },
+  }
+
+  const configRef = { current: { enabled: true, color: '#A7C080', offColor: '#D3C6AA' } }
+  const controller = observeCursorPreview(box, configRef, scope)
+
+  // Flush mount frame -> initial static caret painted in active cursor color.
+  for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
+  assert.equal(painted.length, 1)
+  assert.equal(painted[0].kind, 'rect')
+  assert.equal(painted[0].fill, '#A7C080')
+
+  // Clicking on line 3 triggers an animated 4-corner polygon leap.
+  nowMs += 16
+  boxListeners.get('pointerdown')({ clientX: 22 + 10 * 12, clientY: 29 + 2 * 22 + 10 })
+  assert.ok(frames.size > 0, 'spring animation schedules a frame loop')
+  nowMs += 16
+  for (const [id, fn] of [...frames]) { frames.delete(id); fn() }
+  assert.ok(painted.some((p) => p.kind === 'poly' && p.corners.length === 4), 'animating leap paints a 4-corner polygon')
+
+  // Disabling switches to native offColor and snaps without polygon trail.
+  painted.length = 0
+  configRef.current = { enabled: false, color: '#A7C080', offColor: '#D3C6AA' }
+  controller.sync()
+  assert.equal(painted[painted.length - 1].kind, 'rect')
+  assert.equal(painted[painted.length - 1].fill, '#D3C6AA')
+
+  // Dispose removes all listeners, observers, timers, and frames.
+  controller.dispose()
+  assert.equal(boxListeners.size, 0)
+  assert.equal(scopeListeners.size, 0)
+  assert.equal(docListeners.size, 0)
+  assert.equal(frames.size, 0)
+  assert.equal(timers.size, 0)
+  assert.equal(resizeDisconnected, true)
+})
+
