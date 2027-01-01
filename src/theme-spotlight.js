@@ -163,6 +163,7 @@ export function createThemeSpotlight({
   let origin = null
   let running = false
   let timer = null
+  let runId = 0
 
   function clearTimer() {
     if (timer === null) return
@@ -172,6 +173,15 @@ export function createThemeSpotlight({
       // No timers (SSR): nothing to cancel.
     }
     timer = null
+  }
+
+  function armFallback(id, ms) {
+    clearTimer()
+    try {
+      timer = schedule(() => finish(id), ms)
+    } catch {
+      // No timers: `finished` still closes the bookkeeping.
+    }
   }
 
   function setSpotlightMarker(active) {
@@ -190,8 +200,13 @@ export function createThemeSpotlight({
   /**
    * Close the spotlight bookkeeping after the transition settled. Also the
    * timer fallback for a skipped/failed transition (`finished` may never fire).
+   * Scoped by `id` so a late `finished` / timer from an earlier transition can
+   * never clear a newer transition's active marker or `running` guard.
+   *
+   * @param {number} [id] - generation id of the transition; omitted on `dispose()`.
    */
-  function finish() {
+  function finish(id) {
+    if (id !== undefined && id !== runId) return
     setSpotlightMarker(false)
     if (!running) return
     running = false
@@ -274,23 +289,26 @@ export function createThemeSpotlight({
       const point = originMode === 'pointer' && origin && origin.x >= 0 && origin.y >= 0
         ? origin
         : { x: Math.round(width / 2), y: Math.round(height / 2) }
+      const id = ++runId
       running = true
       setSpotlightMarker(true)
       let transition
       try {
         transition = doc.startViewTransition(change)
       } catch {
-        finish()
+        finish(id)
         change()
         return false
       }
-      try {
-        timer = schedule(finish, durationMs + 240)
-      } catch {
-        // No timers: `finished` still closes the bookkeeping.
-      }
+      // Generous pre-ready ceiling while Chromium captures snapshots; once
+      // `transition.ready` resolves and the reveal actually starts, the timer
+      // is re-armed relative to animation start so main-thread snapshot jank
+      // cannot drop the spotlight marker mid-reveal.
+      armFallback(id, durationMs + 1000)
       try {
         transition.ready.then(() => {
+          if (id !== runId || !running) return
+          armFallback(id, durationMs + 400)
           const endRadius = Math.hypot(
             Math.max(point.x, width - point.x),
             Math.max(point.y, height - point.y),
@@ -316,7 +334,8 @@ export function createThemeSpotlight({
         // A transition whose `ready` is unusable: the timer closes it.
       }
       try {
-        transition.finished.then(finish, finish)
+        const settle = () => finish(id)
+        transition.finished.then(settle, settle)
       } catch {
         // Same as above: the fallback timer owns the cleanup.
       }
@@ -324,6 +343,7 @@ export function createThemeSpotlight({
     },
     /** Close bookkeeping immediately (plugin unload). */
     dispose() {
+      runId += 1
       finish()
     },
   }

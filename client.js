@@ -2050,7 +2050,7 @@ function createColumnWidthMemory(options = {}) {
 // ---------------------------------------------------------------- src/table-resize.js
 const __mod_8_table_resize_js = (() => {
   const { TABLE_SCOPE } = __mod_6_table_tools_js
-  const { headerSignature, tableWidthKey } = __mod_7_colwidth_store_js
+  const { COLWIDTH_STORAGE_KEY, headerSignature, tableWidthKey } = __mod_7_colwidth_store_js
 
 const RESIZABLE_ATTR = 'data-everforest-resizable'
 
@@ -2611,6 +2611,11 @@ function installColumnResize (options = {}) {
     lastNonHeaderTarget = null
   }
 
+  function onStorage (event) {
+    if (event !== null && event !== undefined && event.key !== null && event.key !== COLWIDTH_STORAGE_KEY) return
+    if (tables.size === 0 && !hasRememberedEntries()) stopObserver()
+  }
+
   const listened = [
     ['pointermove', onPointerMove, { passive: true }],
     ['pointerdown', onPointerDown, { passive: false }],
@@ -2619,12 +2624,18 @@ function installColumnResize (options = {}) {
     ['keydown', onKeyDown]
   ]
   for (const [type, listener, options] of listened) doc.addEventListener(type, listener, options)
-  if (win && typeof win.addEventListener === 'function') win.addEventListener('blur', onWindowBlur)
+  if (win && typeof win.addEventListener === 'function') {
+    win.addEventListener('blur', onWindowBlur)
+    if (memory !== null) win.addEventListener('storage', onStorage)
+  }
   startMemory()
 
   return function dispose () {
     for (const [type, listener, options] of listened) doc.removeEventListener(type, listener, options)
-    if (win && typeof win.removeEventListener === 'function') win.removeEventListener('blur', onWindowBlur)
+    if (win && typeof win.removeEventListener === 'function') {
+      win.removeEventListener('blur', onWindowBlur)
+      if (memory !== null) win.removeEventListener('storage', onStorage)
+    }
     for (const table of [...tables.keys()]) release(table)
     if (observer !== null) observer.disconnect()
     observer = null
@@ -3302,18 +3313,8 @@ function readWorkspaceGroupBy (storage) {
   if (storage === null || storage === undefined) return null
   if (typeof storage.length !== 'number' || typeof storage.key !== 'function' || typeof storage.getItem !== 'function') return null
   const length = storage.length
-  const cached = workspaceGroupByCache.get(storage)
-  if (cached !== undefined && cached.length === length) {
-    try {
-      if (storage.getItem(cached.key) === cached.raw) return cached.groupBy
-    } catch {
 
-    }
-  }
-  let bestVersion = -1
-  let bestKey = null
-  let bestRaw = null
-  let bestGroupBy = null
+  const candidates = []
   for (let index = 0; index < length; index += 1) {
     let key = null
     try {
@@ -3325,28 +3326,41 @@ function readWorkspaceGroupBy (storage) {
     const suffix = key.slice(WORKSPACE_TREE_STORAGE_PREFIX.length)
     const version = /^v(\d+)$/.exec(suffix)
     if (version === null) continue
-    const number = Number(version[1])
-    if (number < bestVersion) continue
+    candidates.push({ version: Number(version[1]), key })
+  }
+  if (candidates.length === 0) return null
+  if (candidates.length > 1) candidates.sort((left, right) => right.version - left.version)
+  let cache = workspaceGroupByCache.get(storage)
+  if (cache === undefined) {
+    cache = new Map()
+    workspaceGroupByCache.set(storage, cache)
+  }
+  for (const { key } of candidates) {
     let raw = null
-    let value = null
     try {
       raw = storage.getItem(key)
-      value = JSON.parse(raw)
     } catch {
-      value = null
+      raw = null
     }
-    if (value === null || typeof value !== 'object' || typeof value.groupBy !== 'string') continue
-    bestVersion = number
-    bestKey = key
-    bestRaw = raw
-    bestGroupBy = value.groupBy
+    if (typeof raw !== 'string') continue
+    const cached = cache.get(key)
+    if (cached !== undefined && cached.raw === raw) {
+      if (cached.groupBy !== null) return cached.groupBy
+      continue
+    }
+    let groupBy = null
+    try {
+      const value = JSON.parse(raw)
+      if (value !== null && typeof value === 'object' && typeof value.groupBy === 'string') {
+        groupBy = value.groupBy
+      }
+    } catch {
+      groupBy = null
+    }
+    cache.set(key, { raw, groupBy })
+    if (groupBy !== null) return groupBy
   }
-  if (bestKey !== null && typeof bestRaw === 'string' && bestGroupBy !== null) {
-    workspaceGroupByCache.set(storage, { length, key: bestKey, raw: bestRaw, groupBy: bestGroupBy })
-  } else {
-    workspaceGroupByCache.delete(storage)
-  }
-  return bestGroupBy
+  return null
 }
 
 function isWorkspaceTreeMode (storage) {
@@ -9027,6 +9041,7 @@ function createThemeSpotlight({
   let origin = null
   let running = false
   let timer = null
+  let runId = 0
 
   function clearTimer() {
     if (timer === null) return
@@ -9036,6 +9051,15 @@ function createThemeSpotlight({
 
     }
     timer = null
+  }
+
+  function armFallback(id, ms) {
+    clearTimer()
+    try {
+      timer = schedule(() => finish(id), ms)
+    } catch {
+
+    }
   }
 
   function setSpotlightMarker(active) {
@@ -9051,7 +9075,8 @@ function createThemeSpotlight({
     }
   }
 
-  function finish() {
+  function finish(id) {
+    if (id !== undefined && id !== runId) return
     setSpotlightMarker(false)
     if (!running) return
     running = false
@@ -9108,23 +9133,23 @@ function createThemeSpotlight({
       const point = originMode === 'pointer' && origin && origin.x >= 0 && origin.y >= 0
         ? origin
         : { x: Math.round(width / 2), y: Math.round(height / 2) }
+      const id = ++runId
       running = true
       setSpotlightMarker(true)
       let transition
       try {
         transition = doc.startViewTransition(change)
       } catch {
-        finish()
+        finish(id)
         change()
         return false
       }
-      try {
-        timer = schedule(finish, durationMs + 240)
-      } catch {
 
-      }
+      armFallback(id, durationMs + 1000)
       try {
         transition.ready.then(() => {
+          if (id !== runId || !running) return
+          armFallback(id, durationMs + 400)
           const endRadius = Math.hypot(
             Math.max(point.x, width - point.x),
             Math.max(point.y, height - point.y),
@@ -9148,7 +9173,8 @@ function createThemeSpotlight({
 
       }
       try {
-        transition.finished.then(finish, finish)
+        const settle = () => finish(id)
+        transition.finished.then(settle, settle)
       } catch {
 
       }
@@ -9156,6 +9182,7 @@ function createThemeSpotlight({
     },
 
     dispose() {
+      runId += 1
       finish()
     },
   }

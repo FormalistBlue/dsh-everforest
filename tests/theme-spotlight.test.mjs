@@ -319,3 +319,43 @@ test('run() toggles SPOTLIGHT_ACTIVE_ATTR on documentElement and keydown clears 
   assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), null)
   stopTracking()
 })
+
+test('a stale transition finished callback cannot clear a newer run, and ready re-arms the fallback timer', async () => {
+  const doc = createFakeDocument()
+  const clock = createClock()
+  const controller = createThemeSpotlight({ document: doc, schedule: clock.schedule, cancel: clock.cancel })
+
+  // Run 1 starts, snapshot takes 700ms (> old 640ms ceiling) before ready resolves:
+  // the marker must still stay active through the reveal after ready re-arms the timer.
+  controller.run(() => {})
+  clock.advance(700)
+  assert.equal(controller.running, true, 'slow snapshot capture before ready does not prematurely drop the marker')
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), 'on')
+
+  doc.transitions[0].resolveReady()
+  await flushMicrotasks()
+  assert.equal(doc.animations.length, 1)
+  // After ready re-arms the timer (durationMs + 400 = 800ms), 600ms later is still active.
+  clock.advance(600)
+  assert.equal(controller.running, true)
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), 'on')
+
+  // Let run 1's fallback timer finally expire without resolving finished.
+  clock.advance(300)
+  assert.equal(controller.running, false)
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), null)
+
+  // Start run 2, then settle run 1's late `finished` promise: run 2 must stay untouched.
+  controller.run(() => {})
+  assert.equal(controller.running, true)
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), 'on')
+  doc.transitions[0].resolveFinished()
+  await flushMicrotasks()
+  assert.equal(controller.running, true, 'stale finished from run 1 must not clear run 2')
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), 'on')
+
+  doc.transitions[1].resolveFinished()
+  await flushMicrotasks()
+  assert.equal(controller.running, false)
+  assert.equal(doc.documentElement.getAttribute(SPOTLIGHT_ACTIVE_ATTR), null)
+})

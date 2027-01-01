@@ -1050,29 +1050,46 @@ test('markWorkspaceStatusRows tray off still marks flat Workspace rows', () => {
   assert.equal(root.getAttribute(WORKSPACE_COUNT_ATTR), '1')
 })
 
-test('readWorkspaceGroupBy caches unchanged storage and notices edits or newer versions', () => {
+test('readWorkspaceGroupBy caches JSON.parse per key/raw and never returns stale results on same-length key swaps or repaired JSON', () => {
   const key5 = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
-  const map = new Map([[key5, JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY })]])
-  let keyScans = 0
+  const key6 = `${WORKSPACE_TREE_STORAGE_PREFIX}v6`
+  const map = new Map([
+    [key5, JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY })],
+    ['unrelated', '1'],
+  ])
   const storage = {
     get length () { return map.size },
-    key (index) {
-      keyScans += 1
-      return [...map.keys()][index] ?? null
-    },
+    key: (index) => [...map.keys()][index] ?? null,
     getItem: (key) => (map.has(key) ? map.get(key) : null),
     setItem: (key, value) => { map.set(key, String(value)) },
+    removeItem: (key) => { map.delete(key) },
   }
-  assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
-  const afterFirst = keyScans
-  assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
-  assert.equal(keyScans, afterFirst, 'unchanged storage reuses the cached groupBy without rescanning keys')
+  const realParse = JSON.parse
+  let parseCalls = 0
+  JSON.parse = (...args) => {
+    parseCalls += 1
+    return realParse(...args)
+  }
+  try {
+    assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
+    assert.equal(parseCalls, 1)
+    assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
+    assert.equal(parseCalls, 1, 'unchanged raw payload skips JSON.parse')
 
-  storage.setItem(key5, JSON.stringify({ groupBy: 'workspace' }))
-  assert.equal(readWorkspaceGroupBy(storage), 'workspace', 'editing the cached key invalidates the cache')
+    // Scenario 1: remove unrelated key and add valid v6 (same storage.length, v5 unchanged).
+    storage.removeItem('unrelated')
+    storage.setItem(key6, JSON.stringify({ groupBy: 'flat' }))
+    assert.equal(storage.length, 2)
+    assert.equal(readWorkspaceGroupBy(storage), 'flat', 'new v6 wins even when storage.length and v5 are unchanged')
 
-  storage.setItem(`${WORKSPACE_TREE_STORAGE_PREFIX}v6`, JSON.stringify({ groupBy: 'flat' }))
-  assert.equal(readWorkspaceGroupBy(storage), 'flat', 'adding a higher-version key invalidates the cache')
+    // Scenario 2: v6 becomes invalid JSON (falls back to v5), then v6 is repaired to valid JSON (same length).
+    storage.setItem(key6, '{broken')
+    assert.equal(readWorkspaceGroupBy(storage), WORKSPACE_TREE_GROUP_BY)
+    storage.setItem(key6, JSON.stringify({ groupBy: 'workspace' }))
+    assert.equal(readWorkspaceGroupBy(storage), 'workspace', 'repaired v6 wins over cached v5')
+  } finally {
+    JSON.parse = realParse
+  }
 })
 
 test('workspace-tree pauses polling while hidden, ignores unrelated storage keys and own-metrics mutations', () => {

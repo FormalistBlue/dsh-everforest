@@ -1000,3 +1000,49 @@ test('leaf-only mutations skip memory.hasEntries(), dispose clears edge attr, an
     globalThis.Element = previousElement
   }
 })
+
+test('external storage clear disconnects an idle MutationObserver without touching leaf mutations', () => {
+  let hasSaved = true
+  const memory = {
+    hasEntries: () => hasSaved,
+    read: () => null,
+    write: () => true,
+    forget: () => true,
+  }
+  const document = createFakeDocument([])
+  const win = createFakeWindow()
+  const winListeners = new Map()
+  win.addEventListener = (type, fn) => { winListeners.set(type, fn) }
+  win.removeEventListener = (type) => { winListeners.delete(type) }
+  const previousObserver = globalThis.MutationObserver
+  const instances = []
+  class FakeObserver {
+    constructor(callback) {
+      this.callback = callback
+      this.disconnected = false
+      instances.push(this)
+    }
+    observe() {}
+    disconnect() { this.disconnected = true }
+  }
+  globalThis.MutationObserver = FakeObserver
+  try {
+    const dispose = installColumnResize({ document, window: win, memory })
+    assert.equal(instances.length, 1)
+    assert.equal(instances[0].disconnected, false)
+
+    // Unrelated storage key does not disconnect.
+    hasSaved = false
+    winListeners.get('storage')({ key: 'unrelated' })
+    assert.equal(instances[0].disconnected, false)
+
+    // Clearing storage (key: null) disconnects the idle observer immediately.
+    winListeners.get('storage')({ key: null })
+    assert.equal(instances[0].disconnected, true)
+
+    dispose()
+    assert.equal(winListeners.has('storage'), false)
+  } finally {
+    globalThis.MutationObserver = previousObserver
+  }
+})

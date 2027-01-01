@@ -206,12 +206,12 @@ export const WORKSPACE_TREE_SCOPE = `html[${WORKSPACE_TREE_ATTR}="on"] body`
 export const WORKSPACE_FLAT_SCOPE = `html[${WORKSPACE_FLAT_ATTR}="on"] body`
 
 /**
- * Per-Storage cache of the winning `dsh.workspace.view.vN` key and its raw
- * JSON payload. Avoids rescanning all `localStorage` keys and re-parsing JSON
- * on every 500ms poll or multi-controller `syncMode()` call when nothing in
- * storage changed. Keyed by `Storage` instance so separate test doubles stay
- * isolated.
- * @type {WeakMap<object, { length: number, key: string, raw: string, groupBy: string }>}
+ * Per-Storage cache of parsed `dsh.workspace.view.vN` entries keyed by storage
+ * key and raw string (`{ raw, groupBy }`). Avoids repeated `JSON.parse` on
+ * every 500ms poll and multi-controller `syncMode()` call while always
+ * discovering newly added higher-version keys or repaired invalid JSON even
+ * when `storage.length` is unchanged.
+ * @type {WeakMap<object, Map<string, { raw: string, groupBy: string | null }>>}
  */
 const workspaceGroupByCache = new WeakMap()
 
@@ -230,18 +230,8 @@ export function readWorkspaceGroupBy (storage) {
   if (storage === null || storage === undefined) return null
   if (typeof storage.length !== 'number' || typeof storage.key !== 'function' || typeof storage.getItem !== 'function') return null
   const length = storage.length
-  const cached = workspaceGroupByCache.get(storage)
-  if (cached !== undefined && cached.length === length) {
-    try {
-      if (storage.getItem(cached.key) === cached.raw) return cached.groupBy
-    } catch {
-      // Fall through to full scan.
-    }
-  }
-  let bestVersion = -1
-  let bestKey = null
-  let bestRaw = null
-  let bestGroupBy = null
+  /** @type {Array<{ version: number, key: string }>} */
+  const candidates = []
   for (let index = 0; index < length; index += 1) {
     let key = null
     try {
@@ -253,28 +243,41 @@ export function readWorkspaceGroupBy (storage) {
     const suffix = key.slice(WORKSPACE_TREE_STORAGE_PREFIX.length)
     const version = /^v(\d+)$/.exec(suffix)
     if (version === null) continue
-    const number = Number(version[1])
-    if (number < bestVersion) continue
+    candidates.push({ version: Number(version[1]), key })
+  }
+  if (candidates.length === 0) return null
+  if (candidates.length > 1) candidates.sort((left, right) => right.version - left.version)
+  let cache = workspaceGroupByCache.get(storage)
+  if (cache === undefined) {
+    cache = new Map()
+    workspaceGroupByCache.set(storage, cache)
+  }
+  for (const { key } of candidates) {
     let raw = null
-    let value = null
     try {
       raw = storage.getItem(key)
-      value = JSON.parse(raw)
     } catch {
-      value = null
+      raw = null
     }
-    if (value === null || typeof value !== 'object' || typeof value.groupBy !== 'string') continue
-    bestVersion = number
-    bestKey = key
-    bestRaw = raw
-    bestGroupBy = value.groupBy
+    if (typeof raw !== 'string') continue
+    const cached = cache.get(key)
+    if (cached !== undefined && cached.raw === raw) {
+      if (cached.groupBy !== null) return cached.groupBy
+      continue
+    }
+    let groupBy = null
+    try {
+      const value = JSON.parse(raw)
+      if (value !== null && typeof value === 'object' && typeof value.groupBy === 'string') {
+        groupBy = value.groupBy
+      }
+    } catch {
+      groupBy = null
+    }
+    cache.set(key, { raw, groupBy })
+    if (groupBy !== null) return groupBy
   }
-  if (bestKey !== null && typeof bestRaw === 'string' && bestGroupBy !== null) {
-    workspaceGroupByCache.set(storage, { length, key: bestKey, raw: bestRaw, groupBy: bestGroupBy })
-  } else {
-    workspaceGroupByCache.delete(storage)
-  }
-  return bestGroupBy
+  return null
 }
 
 /**

@@ -39,7 +39,7 @@
 // horizontal scroll of a wide table.
 
 import { TABLE_SCOPE } from './table-tools.js'
-import { headerSignature, tableWidthKey } from './colwidth-store.js'
+import { COLWIDTH_STORAGE_KEY, headerSignature, tableWidthKey } from './colwidth-store.js'
 
 /** Marks a table whose columns are locked to explicit pixel widths. */
 export const RESIZABLE_ATTR = 'data-everforest-resizable'
@@ -847,6 +847,11 @@ export function installColumnResize (options = {}) {
     lastNonHeaderTarget = null
   }
 
+  function onStorage (event) {
+    if (event !== null && event !== undefined && event.key !== null && event.key !== COLWIDTH_STORAGE_KEY) return
+    if (tables.size === 0 && !hasRememberedEntries()) stopObserver()
+  }
+
   const listened = [
     ['pointermove', onPointerMove, { passive: true }],
     ['pointerdown', onPointerDown, { passive: false }],
@@ -855,12 +860,18 @@ export function installColumnResize (options = {}) {
     ['keydown', onKeyDown]
   ]
   for (const [type, listener, options] of listened) doc.addEventListener(type, listener, options)
-  if (win && typeof win.addEventListener === 'function') win.addEventListener('blur', onWindowBlur)
+  if (win && typeof win.addEventListener === 'function') {
+    win.addEventListener('blur', onWindowBlur)
+    if (memory !== null) win.addEventListener('storage', onStorage)
+  }
   startMemory()
 
   return function dispose () {
     for (const [type, listener, options] of listened) doc.removeEventListener(type, listener, options)
-    if (win && typeof win.removeEventListener === 'function') win.removeEventListener('blur', onWindowBlur)
+    if (win && typeof win.removeEventListener === 'function') {
+      win.removeEventListener('blur', onWindowBlur)
+      if (memory !== null) win.removeEventListener('storage', onStorage)
+    }
     for (const table of [...tables.keys()]) release(table)
     if (observer !== null) observer.disconnect()
     observer = null
