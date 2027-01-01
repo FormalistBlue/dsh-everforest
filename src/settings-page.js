@@ -31,6 +31,7 @@ import { tokensFor } from './tokens.js'
 import { tableToolsRoles } from './table-tools.js'
 import { sessionTriageRoles } from './session-triage.js'
 import { workspaceTreeRoles } from './workspace-tree.js'
+import { cursorAnimationRoles } from './cursor-animation.js'
 
 /**
  * Stylesheet for the Settings page.
@@ -825,8 +826,62 @@ export const SETTINGS_STYLES = `
 .everforest-table-resizer.everforest-is-dragging::after {
   opacity: .9;
 }
+.everforest-preview-cursor-box {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+}
+.everforest-preview-cursor-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.everforest-preview-cursor-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 16px;
+  margin-left: 2px;
+}
+.everforest-preview-cursor-trail {
+  display: block;
+  width: 26px;
+  height: 16px;
+  overflow: visible;
+  transform-origin: right center;
+  animation: everforest-preview-cursor-smear 2.4s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+.everforest-preview-cursor-caret {
+  display: inline-block;
+  width: 2px;
+  height: 15px;
+  border-radius: 1px;
+}
+@keyframes everforest-preview-cursor-smear {
+  0%, 16% {
+    transform: translateX(-16px) scaleX(.08);
+    opacity: .95;
+  }
+  28% {
+    transform: translateX(0) scaleX(1);
+    opacity: 1;
+  }
+  42%, 100% {
+    transform: translateX(0) scaleX(.08);
+    opacity: .95;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .everforest-preview-spinner {
+  .everforest-preview-spinner,
+  .everforest-preview-cursor-trail {
     animation: none;
   }
   .everforest-reset,
@@ -1000,6 +1055,7 @@ function previewRoles() {
       tree: workspaceTreeRoles(),
       triage: sessionTriageRoles(),
       table: tableToolsRoles(),
+      cursor: cursorAnimationRoles(),
     }
   }
   return previewRoleCache
@@ -1222,6 +1278,7 @@ export function createSettingsComponent(dependencies) {
     const colors = {
       sidebar: pick('--dsw-specific-sidebar-fill'),
       bgBase: pick('--dsw-alias-bg-base'),
+      inputMajor: pick('--dsw-specific-input-major'),
       borderL1: pick('--dsw-alias-border-l1'),
       borderL2: pick('--dsw-alias-border-l2'),
       borderL3: pick('--dsw-alias-border-l3'),
@@ -1654,6 +1711,52 @@ export function createSettingsComponent(dependencies) {
     ]))
   }
 
+  /** Cursor animation preview: tapered smear when on, static bar when off. */
+  function renderCursorPreview(cursor, enabled, colors, t) {
+    if (!cursor) return null
+    const indicator = enabled
+      ? el('span', { key: 'stage', className: 'everforest-preview-cursor-stage' },
+        h('svg', {
+          className: 'everforest-preview-cursor-trail',
+          viewBox: '0 0 26 16',
+          fill: 'none',
+          'aria-hidden': 'true',
+        }, [
+          h('polygon', {
+            key: 'smear',
+            points: '0,4 24,0.5 26,0.5 26,15.5 24,15.5 0,12',
+            fill: cursor.color,
+            fillOpacity: '0.32',
+          }),
+          h('rect', {
+            key: 'head',
+            x: '24',
+            y: '0.5',
+            width: '2',
+            height: '15',
+            rx: '1',
+            fill: cursor.color,
+          }),
+        ]))
+      : el('span', { key: 'stage', className: 'everforest-preview-cursor-stage' },
+        el('span', {
+          key: 'caret',
+          className: 'everforest-preview-cursor-caret',
+          style: { backgroundColor: colors.labelPrimary },
+        }))
+    return el('div', {
+      className: 'everforest-preview-cursor-box',
+      style: {
+        backgroundColor: colors.inputMajor || colors.bgBase,
+        border: '0.5px solid ' + colors.borderL2,
+        color: colors.labelPrimary,
+      },
+    }, [
+      el('span', { key: 'text', className: 'everforest-preview-cursor-text' }, t('preview.cursor.text')),
+      indicator,
+    ])
+  }
+
   /** Features section: Variant 2A standalone cards with live previews. */
   function renderFeatures(state, theme, t, store, strengths, columns, setColumns, dragCleanupRef) {
     const headingId = 'everforest-features-title'
@@ -1666,6 +1769,7 @@ export function createSettingsComponent(dependencies) {
     const tree = roles.tree[variant]
     const triage = roles.triage[variant]
     const table = roles.table[variant]
+    const cursor = roles.cursor[variant]
     const colors = activeThemeColors(state, activeScheme)
 
     const cards = FEATURE_KEYS.map((key) => {
@@ -1674,8 +1778,9 @@ export function createSettingsComponent(dependencies) {
       let preview = null
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
-      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
-      const surface = key === 'tableTools' ? colors.bgBase : colors.sidebar
+      else if (key === 'tableTools') preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
+      else preview = renderCursorPreview(cursor, enabled, colors, t)
+      const surface = (key === 'tableTools' || key === 'cursorAnimation') ? colors.bgBase : colors.sidebar
       return el('article', {
         key,
         className: 'everforest-feature-card',

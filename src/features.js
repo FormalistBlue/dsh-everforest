@@ -10,7 +10,7 @@
  *    hint (`index.js` / `src/durable.js`);
  *  - the Settings page switches (`src/settings-page.js`).
  *
- * The three switches currently exposed:
+ * The four switches currently exposed:
  *
  *  - `workspaceStatusTray`: the per-state count tray on folded Workspace rows.
  *    Off hides the whole indicator — tray, fallback state dot and total — while
@@ -22,6 +22,9 @@
  *    row hover fills, the table frame and column hairlines, header type step,
  *    the 10px scrollbar track with its hover animation, and the draggable
  *    column widths with their memory. Off restores DSH's native tables.
+ *  - `cursorAnimation`: smooth four-corner spring cursor animation
+ *    with elastic trail across all editable single-line and multi-line inputs
+ *    (src/cursor-animation.js). Off restores every input's native caret.
  *
  * The folded-Workspace hover preview (A2, src/workspace-preview.js) and the
  * code colouring (the code tokens of src/tokens.js plus the CodeMirror
@@ -38,6 +41,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
   statusTriage: true,
   tableTools: true,
+  cursorAnimation: true,
 })
 
 /** Every feature key, in Settings-page order. */

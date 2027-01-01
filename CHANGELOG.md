@@ -11,6 +11,20 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Added
+
+- 新增输入框弹性拖尾光标动画及设置开关
+
+---
+
+**English**
+
+### Added
+
+- Add elastic-trail input cursor animation and setting toggle
+
 ## [1.8.1] - 2027-01-01
 
 **中文**

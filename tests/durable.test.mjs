@@ -148,6 +148,7 @@ test('featuresToSetOps and stateToFullSetOps write every field for the seed migr
     { op: 'set', path: ['workspaceStatusTray'], value: true },
     { op: 'set', path: ['statusTriage'], value: true },
     { op: 'set', path: ['tableTools'], value: false },
+    { op: 'set', path: ['cursorAnimation'], value: true },
   ])
   assert.deepEqual(stateToFullSetOps({ light: 'soft', dark: 'hard', tableTools: false }), [
     { op: 'set', path: ['light'], value: 'soft' },
@@ -155,6 +156,7 @@ test('featuresToSetOps and stateToFullSetOps write every field for the seed migr
     { op: 'set', path: ['workspaceStatusTray'], value: true },
     { op: 'set', path: ['statusTriage'], value: true },
     { op: 'set', path: ['tableTools'], value: false },
+    { op: 'set', path: ['cursorAnimation'], value: true },
   ])
 })
 
@@ -165,6 +167,7 @@ test('unset ops clear both strengths and every feature toggle', () => {
     { op: 'unset', path: ['workspaceStatusTray'] },
     { op: 'unset', path: ['statusTriage'] },
     { op: 'unset', path: ['tableTools'] },
+    { op: 'unset', path: ['cursorAnimation'] },
   ])
 })
 

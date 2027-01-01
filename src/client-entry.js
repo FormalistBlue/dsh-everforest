@@ -83,6 +83,7 @@ import { createColumnWidthMemory } from './colwidth-store.js'
 import { tableToolsStyles } from './table-tools.js'
 import { installColumnResize, tableResizeStyles } from './table-resize.js'
 import { installTableScrollbarHover } from './table-scrollbar.js'
+import { cursorAnimationStyles, installCursorAnimation } from './cursor-animation.js'
 import { selectionStyles } from './selection.js'
 import { activeSessionStyles } from './active-session.js'
 import { navAccentStyles } from './nav-accent.js'
@@ -766,6 +767,31 @@ export function apply(ctx) {
         if (typeof dispose === 'function') disposers.push(dispose)
       } catch (error) {
         console.warn(`${LOG_PREFIX} table scrollbar hover animation could not be installed; the thumb keeps its resting inset`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+            // Already torn down with the document.
+          }
+        }
+      }
+    },
+    cursorAnimation() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/cursor-animation', cursorAnimationStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const dispose = installCursorAnimation({
+          document: doc,
+          window: win,
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} cursor animation could not be installed; inputs keep their native caret`, error)
       }
       return () => {
         for (const dispose of disposers.reverse()) {

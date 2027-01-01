@@ -332,6 +332,7 @@ const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
   statusTriage: true,
   tableTools: true,
+  cursorAnimation: true,
 })
 
 const FEATURE_KEYS = Object.freeze(Object.keys(FEATURE_DEFAULTS))
@@ -7264,6 +7265,8 @@ const EN = {
   'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
   'feature.tableTools': 'Table enhancements',
   'feature.tableTools.desc': 'Column borders, header band, zebra striping, column resizing and scrollbar refinements',
+  'feature.cursorAnimation': 'Cursor animation',
+  'feature.cursorAnimation.desc': 'Smooth cursor movement with an elastic trail across single-line and multi-line inputs',
 
   'status.warning': 'Waiting',
   'status.ongoing': 'Running',
@@ -7280,6 +7283,7 @@ const EN = {
   'preview.table.ok': 'OK',
   'preview.table.syncing': 'Syncing',
   'preview.table.resize': 'Drag the header divider to resize columns',
+  'preview.cursor.text': 'Smooth elastic cursor across every input',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -7319,6 +7323,8 @@ const ZH = {
   'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',
   'feature.tableTools': '表格样式优化',
   'feature.tableTools.desc': '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
+  'feature.cursorAnimation': '输入框光标动画',
+  'feature.cursorAnimation.desc': '为页面内的单行与多行输入框启用平滑弹性拖尾光标动画',
 
   'status.warning': '待确认',
   'status.ongoing': '运行中',
@@ -7335,6 +7341,7 @@ const ZH = {
   'preview.table.ok': '正常',
   'preview.table.syncing': '同步中',
   'preview.table.resize': '拖动表头分隔线调整列宽',
+  'preview.cursor.text': '在单行与多行输入框中平滑滑动并带弹性拖尾',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',
@@ -7343,14 +7350,1466 @@ const ZH = {
   return { NS, EN, ZH }
 })()
 
+// ---------------------------------------------------------------- src/cursor-animation.js
+const __mod_35_cursor_animation_js = (() => {
+  const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
+  const { contrastRatio, mix } = __mod_1_color_js
+  const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+
+const MAX_FRAME_DURATION_S = 0.033
+
+const SPRING_RESET_EPSILON = 0.001
+
+const SPRING_ACTIVE_EPSILON = 0.01
+
+const CORNER_ACTIVE_DISTANCE = 0.5
+
+const GEOMETRY_EPSILON = 0.01
+
+const SHORT_MOVE_THRESHOLD = 8.0
+
+const LEADING_SNAP_THRESHOLD = 0.5
+
+const SNAP_ANIMATION_LENGTH_SECONDS = 0.02
+
+const ANIMATION_RESET_THRESHOLD_SECONDS = 0.075
+
+const MAX_TRAIL_DISTANCE_FACTOR = 100.0
+
+const RANK_TRAIL_FACTORS = Object.freeze([1.0, 0.9, 0.5, 0.3])
+
+const ANIMATION_LENGTH_SECONDS = 0.125
+
+const SHORT_ANIMATION_LENGTH_SECONDS = 0.05
+
+const TRAIL_SIZE = 1.0
+
+const CARET_WIDTH_PX = 2
+
+const BLINK_PAUSE_MS = 530
+
+const BLINK_INTERVAL_MS = 530
+
+const CURSOR_HOST_ATTR = 'data-everforest-cursor-active'
+
+const CURSOR_CANVAS_ATTR = 'data-everforest-cursor-canvas'
+
+const CURSOR_MIRROR_ATTR = 'data-everforest-cursor-mirror'
+
+const CURSOR_IGNORE_ATTR = 'data-everforest-cursor-ignore'
+
+const CURSOR_COLOR_VAR = '--everforest-cursor-color'
+
+const CURSOR_MIN_CONTRAST = 3.5
+
+const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'url', 'email', 'tel'])
+
+const RELATIVE_POSITIONS = Object.freeze([
+  Object.freeze({ x: -0.5, y: -0.5 }),
+  Object.freeze({ x: 0.5, y: -0.5 }),
+  Object.freeze({ x: 0.5, y: 0.5 }),
+  Object.freeze({ x: -0.5, y: 0.5 }),
+])
+
+const MIRROR_STYLE_PROPS = [
+  'direction',
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'fontStyle',
+  'fontVariant',
+  'fontStretch',
+  'letterSpacing',
+  'wordSpacing',
+  'lineHeight',
+  'textIndent',
+  'textTransform',
+  'textAlign',
+  'tabSize',
+  'wordBreak',
+  'overflowWrap',
+  'wordWrap',
+  'hyphens',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'borderTopStyle',
+  'borderRightStyle',
+  'borderBottomStyle',
+  'borderLeftStyle',
+]
+
+function cursorRoleFor (scheme, strength) {
+  const palette = resolvePalette({ ...DEFAULT_STATE, [scheme]: strength })[scheme]
+  const surface = palette.ramp.bg1
+  let color = palette.fg.statusline1
+  if (scheme === 'light' && contrastRatio(color, surface) < CURSOR_MIN_CONTRAST) {
+
+    const anchor = '#2B3339'
+    let low = 0
+    let high = 1
+    for (let step = 0; step < 16; step += 1) {
+      const mid = (low + high) / 2
+      if (contrastRatio(mix(color, anchor, mid), surface) >= CURSOR_MIN_CONTRAST) high = mid
+      else low = mid
+    }
+    color = mix(color, anchor, high)
+  }
+  return {
+    color,
+    trail: color,
+  }
+}
+
+function cursorAnimationRoles () {
+  return buildVariantRoles(cursorRoleFor)
+}
+
+function cursorAnimationStyles () {
+  const roles = cursorAnimationRoles()
+  const vars = variantVarBlocks(roles, (role) => [
+    [CURSOR_COLOR_VAR, role.color],
+  ])
+  return [
+    ...vars,
+    cssRule(
+      [`[${CURSOR_HOST_ATTR}="on"]`, `[${CURSOR_HOST_ATTR}="on"] *`],
+      [['caret-color', 'transparent !important']]
+    ),
+  ].join('\n\n')
+}
+
+function normalizeVec (x, y) {
+  const length = Math.hypot(x, y)
+  if (!(length > 0) || !Number.isFinite(length)) return { x: 0, y: 0 }
+  return { x: x / length, y: y / length }
+}
+
+function clamp (value, min, max) {
+  if (value < min) return min
+  if (value > max) return max
+  return value
+}
+
+function nearlyEqual (left, right) {
+  return Math.abs(left - right) <= GEOMETRY_EPSILON
+}
+
+function isFiniteGeometry (geometry) {
+  return geometry !== null
+    && geometry !== undefined
+    && Number.isFinite(geometry.x)
+    && Number.isFinite(geometry.y)
+    && Number.isFinite(geometry.width)
+    && Number.isFinite(geometry.height)
+    && geometry.width > 0
+    && geometry.height > 0
+}
+
+function stepDampedSpring (spring, elapsedSeconds, animationLength) {
+  if (
+    !Number.isFinite(elapsedSeconds)
+    || elapsedSeconds < 0
+    || !Number.isFinite(animationLength)
+    || animationLength <= elapsedSeconds
+    || Math.abs(spring.position) < SPRING_RESET_EPSILON
+  ) {
+    spring.position = 0
+    spring.velocity = 0
+    return false
+  }
+
+  if (elapsedSeconds === 0) {
+    return Math.abs(spring.position) >= SPRING_ACTIVE_EPSILON
+  }
+
+  const angularFrequency = 4.0 / animationLength
+  const initialPosition = spring.position
+  const combinedVelocity = initialPosition * angularFrequency + spring.velocity
+  const decay = Math.exp(-angularFrequency * elapsedSeconds)
+  spring.position = (initialPosition + combinedVelocity * elapsedSeconds) * decay
+  spring.velocity = decay * (
+    -initialPosition * angularFrequency
+    - combinedVelocity * elapsedSeconds * angularFrequency
+    + combinedVelocity
+  )
+
+  if (
+    !Number.isFinite(spring.position)
+    || !Number.isFinite(spring.velocity)
+    || Math.abs(spring.position) < SPRING_RESET_EPSILON
+  ) {
+    spring.position = 0
+    spring.velocity = 0
+    return false
+  }
+
+  return Math.abs(spring.position) >= SPRING_ACTIVE_EPSILON
+}
+
+function cornerDestination (relativePosition, geometry) {
+  const cx = geometry.x + geometry.width / 2
+  const cy = geometry.y + geometry.height / 2
+  return {
+    x: cx + relativePosition.x * geometry.width,
+    y: cy + relativePosition.y * geometry.height,
+  }
+}
+
+function makeCorner (relativePosition) {
+  return {
+    relativePosition,
+    currentPosition: { x: 0, y: 0 },
+    targetPosition: { x: 0, y: 0 },
+    horizontal: { position: 0, velocity: 0 },
+    vertical: { position: 0, velocity: 0 },
+    animationLength: 0,
+  }
+}
+
+function snapCorner (corner, geometry) {
+  const destination = cornerDestination(corner.relativePosition, geometry)
+  corner.currentPosition = { x: destination.x, y: destination.y }
+  corner.targetPosition = { x: destination.x, y: destination.y }
+  corner.horizontal.position = 0
+  corner.horizontal.velocity = 0
+  corner.vertical.position = 0
+  corner.vertical.velocity = 0
+}
+
+function cornerDirectionAlignment (corner, geometry) {
+  const destination = cornerDestination(corner.relativePosition, geometry)
+  const travel = normalizeVec(
+    destination.x - corner.currentPosition.x,
+    destination.y - corner.currentPosition.y
+  )
+  const cornerDir = normalizeVec(corner.relativePosition.x, corner.relativePosition.y)
+  return travel.x * cornerDir.x + travel.y * cornerDir.y
+}
+
+function retargetCorner (corner, geometry, rank) {
+  const destination = cornerDestination(corner.relativePosition, geometry)
+  const horizontalJump = (destination.x - corner.targetPosition.x) / Math.max(geometry.width, 1e-6)
+  const verticalJump = (destination.y - corner.targetPosition.y) / Math.max(geometry.height, 1e-6)
+  const normalizedJump = normalizeVec(horizontalJump, verticalJump)
+  const cornerDir = normalizeVec(corner.relativePosition.x, corner.relativePosition.y)
+  const leadingAlignment = normalizedJump.x * cornerDir.x + normalizedJump.y * cornerDir.y
+  const isShortJump = Math.abs(horizontalJump) <= SHORT_MOVE_THRESHOLD
+    && Math.abs(verticalJump) <= SPRING_RESET_EPSILON
+
+  const baseLength = isShortJump
+    ? Math.min(ANIMATION_LENGTH_SECONDS, SHORT_ANIMATION_LENGTH_SECONDS)
+    : ANIMATION_LENGTH_SECONDS
+  const referenceLength = leadingAlignment > LEADING_SNAP_THRESHOLD
+    ? SNAP_ANIMATION_LENGTH_SECONDS
+    : baseLength * RANK_TRAIL_FACTORS[Math.min(rank, 3)]
+
+  corner.animationLength = baseLength + (referenceLength - baseLength) * TRAIL_SIZE
+
+  if (corner.animationLength > ANIMATION_RESET_THRESHOLD_SECONDS) {
+    corner.horizontal.position = 0
+    corner.horizontal.velocity = 0
+    corner.vertical.position = 0
+    corner.vertical.velocity = 0
+  }
+
+  corner.targetPosition = { x: destination.x, y: destination.y }
+  corner.horizontal.position = destination.x - corner.currentPosition.x
+  corner.vertical.position = destination.y - corner.currentPosition.y
+}
+
+function updateCorner (corner, elapsedSeconds, maxTrailDistance) {
+  stepDampedSpring(corner.horizontal, elapsedSeconds, corner.animationLength)
+  stepDampedSpring(corner.vertical, elapsedSeconds, corner.animationLength)
+  corner.horizontal.position = clamp(corner.horizontal.position, -maxTrailDistance, maxTrailDistance)
+  corner.vertical.position = clamp(corner.vertical.position, -maxTrailDistance, maxTrailDistance)
+  corner.currentPosition = {
+    x: corner.targetPosition.x - corner.horizontal.position,
+    y: corner.targetPosition.y - corner.vertical.position,
+  }
+  return Math.abs(corner.horizontal.position) > CORNER_ACTIVE_DISTANCE
+    || Math.abs(corner.vertical.position) > CORNER_ACTIVE_DISTANCE
+}
+
+function createCursorSpring () {
+  const corners = RELATIVE_POSITIONS.map(makeCorner)
+  let targetGeometry = null
+  let lastFrameMs = null
+  let active = false
+
+  function reset () {
+    targetGeometry = null
+    lastFrameMs = null
+    active = false
+    for (const corner of corners) {
+      corner.horizontal.position = 0
+      corner.horizontal.velocity = 0
+      corner.vertical.position = 0
+      corner.vertical.velocity = 0
+    }
+  }
+
+  function snap (geometry, nowMs) {
+    if (!isFiniteGeometry(geometry)) {
+      reset()
+      return
+    }
+    const copy = { x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height }
+    for (const corner of corners) snapCorner(corner, copy)
+    targetGeometry = copy
+    lastFrameMs = Number.isFinite(nowMs) ? nowMs : null
+    active = false
+  }
+
+  function translate (dx, dy) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return
+    if (dx === 0 && dy === 0) return
+    for (const corner of corners) {
+      corner.currentPosition.x += dx
+      corner.currentPosition.y += dy
+      corner.targetPosition.x += dx
+      corner.targetPosition.y += dy
+    }
+    if (targetGeometry !== null) {
+      targetGeometry.x += dx
+      targetGeometry.y += dy
+    }
+  }
+
+  function elapsedSinceLastFrame (nowMs) {
+    if (lastFrameMs === null || !Number.isFinite(nowMs) || nowMs <= lastFrameMs) return 0
+    return Math.min((nowMs - lastFrameMs) / 1000, MAX_FRAME_DURATION_S)
+  }
+
+  function retarget (geometry) {
+    const scored = corners.map((corner, index) => ({
+      index,
+      alignment: cornerDirectionAlignment(corner, geometry),
+    }))
+    scored.sort((left, right) => left.alignment - right.alignment)
+    const ranks = [0, 0, 0, 0]
+    for (let rank = 0; rank < scored.length; rank += 1) {
+      ranks[scored[rank].index] = rank
+    }
+    for (let index = 0; index < corners.length; index += 1) {
+      retargetCorner(corners[index], geometry, ranks[index])
+    }
+    active = corners.some((corner) => (
+      corner.horizontal.position !== 0 || corner.vertical.position !== 0
+    ))
+  }
+
+  function advance (elapsedSeconds) {
+    const maxTrailDistance = targetGeometry !== null
+      ? Math.max(targetGeometry.width, targetGeometry.height) * MAX_TRAIL_DISTANCE_FACTOR
+      : 0
+    let stillActive = false
+    for (const corner of corners) {
+      if (updateCorner(corner, elapsedSeconds, maxTrailDistance)) stillActive = true
+    }
+    active = stillActive
+    if (!active && targetGeometry !== null) {
+      for (const corner of corners) snapCorner(corner, targetGeometry)
+    }
+  }
+
+  function snapshotCorners () {
+    return corners.map((corner) => ({ x: corner.currentPosition.x, y: corner.currentPosition.y }))
+  }
+
+  function update (geometry, nowMs, options = {}) {
+    if (!isFiniteGeometry(geometry)) {
+      reset()
+      return null
+    }
+    const copy = { x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height }
+    if (targetGeometry === null || options.snapImmediately === true) {
+      snap(copy, nowMs)
+      return null
+    }
+
+    if (options.translateDelta) {
+      translate(options.translateDelta.x, options.translateDelta.y)
+    }
+
+    const previous = targetGeometry
+    const originChanged = !nearlyEqual(previous.x, copy.x) || !nearlyEqual(previous.y, copy.y)
+    const sizeChanged = !nearlyEqual(previous.width, copy.width) || !nearlyEqual(previous.height, copy.height)
+    const geometryChanged = originChanged || sizeChanged
+    const logicalChanged = options.logicalChanged !== false
+
+    if (!logicalChanged && geometryChanged) {
+      snap(copy, nowMs)
+      return null
+    }
+
+    targetGeometry = copy
+
+    if (logicalChanged && geometryChanged) {
+      const elapsed = active ? elapsedSinceLastFrame(nowMs) : 0
+      retarget(copy)
+      advance(elapsed)
+      lastFrameMs = Number.isFinite(nowMs) ? nowMs : lastFrameMs
+    } else if (active) {
+      const elapsed = elapsedSinceLastFrame(nowMs)
+      advance(elapsed)
+      lastFrameMs = Number.isFinite(nowMs) ? nowMs : lastFrameMs
+    }
+
+    return active ? snapshotCorners() : null
+  }
+
+  return {
+    update,
+    snap,
+    translate,
+    reset,
+    isActive: () => active,
+    getTarget: () => (targetGeometry ? { ...targetGeometry } : null),
+    getCorners: snapshotCorners,
+  }
+}
+
+function elementHasAttr (element, name) {
+  return element !== null
+    && element !== undefined
+    && typeof element.hasAttribute === 'function'
+    && element.hasAttribute(name)
+}
+
+function elementClosest (element, selector) {
+  if (element === null || element === undefined || typeof element.closest !== 'function') return null
+  try {
+    return element.closest(selector)
+  } catch {
+    return null
+  }
+}
+
+function isContentEditableNode (element) {
+  if (element === null || element === undefined) return false
+  if (element.isContentEditable === true) return true
+  if (typeof element.getAttribute === 'function') {
+    const raw = element.getAttribute('contenteditable')
+    if (raw === '' || raw === 'true' || raw === 'plaintext-only') return true
+  }
+  return false
+}
+
+function resolveEditableTarget (candidate) {
+  if (candidate === null || candidate === undefined || typeof candidate !== 'object') return null
+  const tag = typeof candidate.tagName === 'string' ? candidate.tagName.toUpperCase() : ''
+  if (tag === '') return null
+
+  if (candidate.disabled === true || candidate.readOnly === true) return null
+  if (typeof candidate.getAttribute === 'function' && candidate.getAttribute('aria-disabled') === 'true') {
+    return null
+  }
+  if (elementHasAttr(candidate, CURSOR_IGNORE_ATTR) || elementClosest(candidate, `[${CURSOR_IGNORE_ATTR}]`)) {
+    return null
+  }
+  if (elementClosest(candidate, '.cm-editor, .cm-content, .monaco-editor')) {
+    return null
+  }
+
+  if (tag === 'TEXTAREA') return candidate
+
+  if (tag === 'INPUT') {
+    const rawType = typeof candidate.type === 'string'
+      ? candidate.type
+      : (typeof candidate.getAttribute === 'function' ? candidate.getAttribute('type') ?? '' : '')
+    const normalizedType = rawType.trim().toLowerCase()
+    return TEXT_INPUT_TYPES.has(normalizedType) ? candidate : null
+  }
+
+  if (isContentEditableNode(candidate)) {
+    let host = candidate
+    while (host.parentElement && isContentEditableNode(host.parentElement)) {
+      host = host.parentElement
+    }
+    if (elementHasAttr(host, CURSOR_IGNORE_ATTR) || elementClosest(host, '.cm-editor, .monaco-editor')) {
+      return null
+    }
+    return host
+  }
+
+  return null
+}
+
+function editableKind (element) {
+  if (!element || typeof element.tagName !== 'string') return 'contenteditable'
+  const tag = element.tagName.toUpperCase()
+  if (tag === 'INPUT') return 'input'
+  if (tag === 'TEXTAREA') return 'textarea'
+  return 'contenteditable'
+}
+
+function parsePx (value, fallback = 0) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : fallback
+  if (typeof value !== 'string') return fallback
+  const parsed = Number.parseFloat(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function resolveLineHeight (computed) {
+  const fontSize = parsePx(computed?.fontSize, 14)
+  const rawLineHeight = computed?.lineHeight
+  if (typeof rawLineHeight === 'string' && rawLineHeight !== '' && rawLineHeight !== 'normal') {
+    const parsed = Number.parseFloat(rawLineHeight)
+    if (Number.isFinite(parsed) && parsed > 0) return parsed
+  }
+  return Math.round(fontSize * 1.25 * 100) / 100
+}
+
+function isRectUsable (rect) {
+  return rect !== null
+    && rect !== undefined
+    && Number.isFinite(rect.left)
+    && Number.isFinite(rect.top)
+    && Number.isFinite(rect.height)
+    && rect.height > 0
+}
+
+function intersectRects (a, b) {
+  if (!a || !b) return null
+  const left = Math.max(a.left, b.left)
+  const top = Math.max(a.top, b.top)
+  const right = Math.min(a.right, b.right)
+  const bottom = Math.min(a.bottom, b.bottom)
+  if (!(right > left) || !(bottom > top)) return null
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
+}
+
+function computeClipRect (element, win) {
+  if (typeof element.getBoundingClientRect !== 'function') return null
+  const rect = element.getBoundingClientRect()
+  if (!rect || !Number.isFinite(rect.left) || !Number.isFinite(rect.top)) return null
+  const computed = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(element) : null
+  const borderLeft = parsePx(computed?.borderLeftWidth, 0)
+  const borderTop = parsePx(computed?.borderTopWidth, 0)
+  const borderRight = parsePx(computed?.borderRightWidth, 0)
+  const borderBottom = parsePx(computed?.borderBottomWidth, 0)
+
+  const innerWidth = typeof element.clientWidth === 'number' && element.clientWidth > 0
+    ? element.clientWidth
+    : Math.max(0, rect.width - borderLeft - borderRight)
+  const innerHeight = typeof element.clientHeight === 'number' && element.clientHeight > 0
+    ? element.clientHeight
+    : Math.max(0, rect.height - borderTop - borderBottom)
+
+  let clip = {
+    left: rect.left + borderLeft,
+    top: rect.top + borderTop,
+    right: Math.min(rect.right - borderRight, rect.left + borderLeft + innerWidth + CARET_WIDTH_PX),
+    bottom: Math.min(rect.bottom - borderBottom, rect.top + borderTop + innerHeight),
+  }
+  if (clip.right <= clip.left || clip.bottom <= clip.top) return null
+
+  const vw = win && Number.isFinite(win.innerWidth) && win.innerWidth > 0 ? win.innerWidth : clip.right
+  const vh = win && Number.isFinite(win.innerHeight) && win.innerHeight > 0 ? win.innerHeight : clip.bottom
+  clip = intersectRects(clip, { left: 0, top: 0, right: vw, bottom: vh })
+  if (clip === null) return null
+
+  let ancestor = element.parentElement
+  while (ancestor && ancestor.tagName && ancestor.tagName !== 'HTML' && ancestor.tagName !== 'BODY') {
+    if (win && typeof win.getComputedStyle === 'function' && typeof ancestor.getBoundingClientRect === 'function') {
+      const style = win.getComputedStyle(ancestor)
+      const ox = style?.overflowX || style?.overflow || 'visible'
+      const oy = style?.overflowY || style?.overflow || 'visible'
+      const clipsX = ox === 'hidden' || ox === 'clip' || ox === 'scroll' || ox === 'auto'
+      const clipsY = oy === 'hidden' || oy === 'clip' || oy === 'scroll' || oy === 'auto'
+      if (clipsX || clipsY) {
+        const aRect = ancestor.getBoundingClientRect()
+        const box = {
+          left: clipsX ? aRect.left : clip.left,
+          right: clipsX ? aRect.right : clip.right,
+          top: clipsY ? aRect.top : clip.top,
+          bottom: clipsY ? aRect.bottom : clip.bottom,
+        }
+        clip = intersectRects(clip, box)
+        if (clip === null) return null
+      }
+    }
+    ancestor = ancestor.parentElement
+  }
+
+  return clip
+}
+
+function resolveCaretColor (element, win) {
+  if (!win || typeof win.getComputedStyle !== 'function') return '#A7C080'
+  try {
+    const computed = win.getComputedStyle(element)
+    const token = typeof computed?.getPropertyValue === 'function'
+      ? computed.getPropertyValue(CURSOR_COLOR_VAR).trim()
+      : ''
+    if (token !== '') return token
+    const fallback = typeof computed?.color === 'string' ? computed.color.trim() : ''
+    if (fallback !== '' && fallback !== 'transparent' && fallback !== 'rgba(0, 0, 0, 0)') {
+      return fallback
+    }
+  } catch {
+
+  }
+  return '#A7C080'
+}
+
+function prefersReducedMotion (win) {
+  try {
+    return win !== null
+      && win !== undefined
+      && typeof win.matchMedia === 'function'
+      && win.matchMedia('(prefers-reduced-motion: reduce)').matches === true
+  } catch {
+    return false
+  }
+}
+
+function createMirrorMeasurer (doc, win) {
+  let mirror = null
+  let beforeNode = null
+  let marker = null
+  let afterNode = null
+
+  function ensureNodes () {
+    if (mirror !== null) return true
+    if (!doc || typeof doc.createElement !== 'function' || !doc.body || typeof doc.body.appendChild !== 'function') {
+      return false
+    }
+    mirror = doc.createElement('div')
+    mirror.setAttribute(CURSOR_MIRROR_ATTR, 'on')
+    mirror.setAttribute('aria-hidden', 'true')
+    const s = mirror.style
+    s.position = 'fixed'
+    s.top = '-9999px'
+    s.left = '-9999px'
+    s.visibility = 'hidden'
+    s.pointerEvents = 'none'
+    s.contain = 'layout style'
+    s.boxSizing = 'border-box'
+    s.margin = '0'
+    s.overflow = 'hidden'
+
+    beforeNode = typeof doc.createTextNode === 'function' ? doc.createTextNode('') : null
+    marker = doc.createElement('span')
+    marker.textContent = '\u200b'
+    afterNode = typeof doc.createTextNode === 'function' ? doc.createTextNode('') : null
+
+    if (beforeNode) mirror.appendChild(beforeNode)
+    mirror.appendChild(marker)
+    if (afterNode) mirror.appendChild(afterNode)
+    doc.body.appendChild(mirror)
+    return true
+  }
+
+  function measure (element, kind) {
+    let start
+    let end
+    try {
+      start = element.selectionStart
+      end = element.selectionEnd
+    } catch {
+      return null
+    }
+    if (typeof start !== 'number' || typeof end !== 'number') return null
+    if (start !== end) return { kind: 'selection' }
+    if (!ensureNodes()) return null
+    if (typeof element.getBoundingClientRect !== 'function') return null
+
+    const rect = element.getBoundingClientRect()
+    if (!rect || !Number.isFinite(rect.left) || !Number.isFinite(rect.top)) return null
+    const computed = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(element) : null
+    const s = mirror.style
+    if (computed) {
+      for (const prop of MIRROR_STYLE_PROPS) {
+        if (computed[prop] !== undefined) s[prop] = computed[prop]
+      }
+    }
+
+    const borderLeft = parsePx(computed?.borderLeftWidth, 0)
+    const borderRight = parsePx(computed?.borderRightWidth, 0)
+    const borderTop = parsePx(computed?.borderTopWidth, 0)
+    const borderBottom = parsePx(computed?.borderBottomWidth, 0)
+    const paddingTop = parsePx(computed?.paddingTop, 0)
+    const paddingBottom = parsePx(computed?.paddingBottom, 0)
+
+    const effectiveWidth = typeof element.clientWidth === 'number' && element.clientWidth > 0
+      ? element.clientWidth + borderLeft + borderRight
+      : rect.width
+
+    s.boxSizing = 'border-box'
+    s.width = effectiveWidth + 'px'
+    if (kind === 'input') {
+      s.whiteSpace = 'pre'
+      s.overflow = 'visible'
+      s.height = 'auto'
+    } else {
+      s.whiteSpace = computed?.whiteSpace && computed.whiteSpace !== 'normal' ? computed.whiteSpace : 'pre-wrap'
+      s.overflow = 'hidden'
+      s.height = 'auto'
+    }
+
+    const value = typeof element.value === 'string' ? element.value : ''
+    if (beforeNode) beforeNode.nodeValue = value.slice(0, start)
+    if (afterNode) afterNode.nodeValue = kind === 'textarea' ? value.slice(start) : ''
+
+    const mirrorRect = mirror.getBoundingClientRect()
+    const markerRect = marker.getBoundingClientRect()
+    if (!mirrorRect || !markerRect || !Number.isFinite(markerRect.left) || !Number.isFinite(markerRect.top)) {
+      return null
+    }
+
+    const scaleX = typeof element.offsetWidth === 'number' && element.offsetWidth > 0
+      ? rect.width / element.offsetWidth
+      : 1
+    const scaleY = typeof element.offsetHeight === 'number' && element.offsetHeight > 0
+      ? rect.height / element.offsetHeight
+      : 1
+
+    const scrollLeft = Number.isFinite(element.scrollLeft) ? element.scrollLeft : 0
+    const scrollTop = Number.isFinite(element.scrollTop) ? element.scrollTop : 0
+    const rawHeight = markerRect.height > 0 ? markerRect.height : resolveLineHeight(computed)
+    const caretX = rect.left + (markerRect.left - mirrorRect.left - scrollLeft) * scaleX
+
+    let caretY
+    let caretHeight
+    if (kind === 'input') {
+      const contentHeight = Math.max(0, rect.height - (borderTop + borderBottom + paddingTop + paddingBottom) * scaleY)
+      caretHeight = contentHeight > 0 ? Math.min(rawHeight * scaleY, contentHeight) : rawHeight * scaleY
+      caretY = rect.top + (borderTop + paddingTop) * scaleY + Math.max(0, (contentHeight - caretHeight) / 2)
+    } else {
+      caretHeight = rawHeight * scaleY
+      caretY = rect.top + (markerRect.top - mirrorRect.top - scrollTop) * scaleY
+    }
+
+    if (!Number.isFinite(caretX) || !Number.isFinite(caretY) || !(caretHeight > 0)) return null
+
+    return {
+      kind: 'caret',
+      geometry: {
+        x: caretX,
+        y: caretY,
+        width: CARET_WIDTH_PX,
+        height: caretHeight,
+      },
+      logicalKey: {
+        type: 'text',
+        start,
+        length: value.length,
+      },
+      layout: {
+        rectLeft: rect.left,
+        rectTop: rect.top,
+        rectWidth: rect.width,
+        scrollLeft,
+        scrollTop,
+      },
+    }
+  }
+
+  function dispose () {
+    if (mirror !== null) {
+      if (typeof mirror.remove === 'function') mirror.remove()
+      else if (mirror.parentNode && typeof mirror.parentNode.removeChild === 'function') {
+        mirror.parentNode.removeChild(mirror)
+      }
+      mirror = null
+      beforeNode = null
+      marker = null
+      afterNode = null
+    }
+  }
+
+  return { measure, dispose }
+}
+
+function measureContentEditable (host, win) {
+  if (!win || typeof win.getSelection !== 'function') return null
+  const selection = win.getSelection()
+  if (!selection || !(selection.rangeCount > 0)) return null
+  if (!selection.isCollapsed) return { kind: 'selection' }
+  const anchorNode = selection.anchorNode
+  if (!anchorNode) return null
+  if (anchorNode !== host && (typeof host.contains !== 'function' || !host.contains(anchorNode))) {
+    return null
+  }
+
+  const baseRange = selection.getRangeAt(0)
+  if (!baseRange) return null
+  const range = typeof baseRange.cloneRange === 'function' ? baseRange.cloneRange() : baseRange
+
+  let caretRect = null
+  if (typeof range.getClientRects === 'function') {
+    const rects = range.getClientRects()
+    if (rects && rects.length > 0) {
+      const candidate = rects[rects.length - 1]
+      if (isRectUsable(candidate)) caretRect = candidate
+    }
+  }
+  if (!caretRect && typeof range.getBoundingClientRect === 'function') {
+    const candidate = range.getBoundingClientRect()
+    if (isRectUsable(candidate)) caretRect = candidate
+  }
+
+  if (!caretRect) {
+    const container = range.startContainer
+    const offset = range.startOffset
+    if (container && container.nodeType === 1) {
+      const child = container.childNodes && container.childNodes[offset]
+      if (child && typeof child.getBoundingClientRect === 'function') {
+        const childRect = child.getBoundingClientRect()
+        if (isRectUsable(childRect)) caretRect = { left: childRect.left, top: childRect.top, height: childRect.height }
+      }
+      if (!caretRect && offset > 0) {
+        const prev = container.childNodes && container.childNodes[offset - 1]
+        const prevTag = prev && typeof prev.tagName === 'string' ? prev.tagName.toUpperCase() : ''
+        if (prev && prevTag !== 'BR' && typeof prev.getBoundingClientRect === 'function') {
+          const prevRect = prev.getBoundingClientRect()
+          if (isRectUsable(prevRect)) caretRect = { left: prevRect.right, top: prevRect.top, height: prevRect.height }
+        }
+      }
+      if (!caretRect && typeof container.getBoundingClientRect === 'function') {
+        const box = container.getBoundingClientRect()
+        const computed = typeof win.getComputedStyle === 'function' ? win.getComputedStyle(container) : null
+        const left = box.left + parsePx(computed?.borderLeftWidth, 0) + parsePx(computed?.paddingLeft, 0)
+        const top = box.top + parsePx(computed?.borderTopWidth, 0) + parsePx(computed?.paddingTop, 0)
+        const height = resolveLineHeight(computed)
+        if (Number.isFinite(left) && Number.isFinite(top) && height > 0) {
+          caretRect = { left, top, height }
+        }
+      }
+    } else if (container && container.parentElement && typeof container.parentElement.getBoundingClientRect === 'function') {
+      const box = container.parentElement.getBoundingClientRect()
+      const computed = typeof win.getComputedStyle === 'function' ? win.getComputedStyle(container.parentElement) : null
+      const left = box.left + parsePx(computed?.borderLeftWidth, 0) + parsePx(computed?.paddingLeft, 0)
+      const top = box.top + parsePx(computed?.borderTopWidth, 0) + parsePx(computed?.paddingTop, 0)
+      const height = resolveLineHeight(computed)
+      if (Number.isFinite(left) && Number.isFinite(top) && height > 0) {
+        caretRect = { left, top, height }
+      }
+    }
+  }
+
+  if (!caretRect || typeof host.getBoundingClientRect !== 'function') return null
+  const hostRect = host.getBoundingClientRect()
+  if (!hostRect || !Number.isFinite(hostRect.left) || !Number.isFinite(hostRect.top)) return null
+
+  const anchorTextLen = typeof anchorNode.nodeValue === 'string'
+    ? anchorNode.nodeValue.length
+    : (anchorNode.childNodes ? anchorNode.childNodes.length : 0)
+
+  return {
+    kind: 'caret',
+    geometry: {
+      x: caretRect.left,
+      y: caretRect.top,
+      width: CARET_WIDTH_PX,
+      height: caretRect.height,
+    },
+    logicalKey: {
+      type: 'dom',
+      node: anchorNode,
+      offset: selection.anchorOffset,
+      length: anchorTextLen,
+    },
+    layout: {
+      rectLeft: hostRect.left,
+      rectTop: hostRect.top,
+      rectWidth: hostRect.width,
+      scrollLeft: Number.isFinite(host.scrollLeft) ? host.scrollLeft : 0,
+      scrollTop: Number.isFinite(host.scrollTop) ? host.scrollTop : 0,
+    },
+  }
+}
+
+function logicalKeysEqual (left, right) {
+  if (left === right) return true
+  if (!left || !right || left.type !== right.type) return false
+  if (left.type === 'text') {
+    return left.start === right.start && left.length === right.length
+  }
+  return left.node === right.node && left.offset === right.offset && left.length === right.length
+}
+
+function installCursorAnimation (options = {}) {
+  const doc = options.document
+  if (!doc || typeof doc.addEventListener !== 'function') return () => {}
+  const win = options.window || (typeof window === 'undefined' ? undefined : window)
+  if (!win) return () => {}
+
+  const customMeasure = typeof options.measureCaret === 'function' ? options.measureCaret : null
+  const customClip = typeof options.computeClip === 'function' ? options.computeClip : null
+
+  const spring = createCursorSpring()
+  const mirrorMeasurer = createMirrorMeasurer(doc, win)
+
+  const now = () => (
+    win.performance && typeof win.performance.now === 'function'
+      ? win.performance.now()
+      : Date.now()
+  )
+  const requestFrame = typeof win.requestAnimationFrame === 'function'
+    ? (callback) => win.requestAnimationFrame(callback)
+    : null
+  const cancelFrame = typeof win.cancelAnimationFrame === 'function'
+    ? (handle) => win.cancelAnimationFrame(handle)
+    : null
+  const setTimer = typeof win.setTimeout === 'function'
+    ? (callback, ms) => win.setTimeout(callback, ms)
+    : setTimeout
+  const clearTimer = typeof win.clearTimeout === 'function'
+    ? (handle) => win.clearTimeout(handle)
+    : clearTimeout
+
+  let disposed = false
+  let activeElement = null
+  let activeKind = null
+  let composing = false
+  let reducedMotion = prefersReducedMotion(win)
+  let lastLogicalKey = null
+  let lastLayout = null
+  let lastClip = null
+  let lastCaretColor = '#A7C080'
+  let blinkVisible = true
+  let blinkTimer = null
+  let frameHandle = null
+  let syncQueued = false
+  let resizeObserver = null
+  let pointerDown = false
+
+  let canvas = null
+  let canvasCtx = null
+  let canvasWidth = 0
+  let canvasHeight = 0
+  let canvasDpr = 1
+
+  function ensureCanvas () {
+    if (canvas !== null) return canvasCtx !== null
+    if (typeof doc.createElement !== 'function' || !doc.body || typeof doc.body.appendChild !== 'function') {
+      return false
+    }
+    canvas = doc.createElement('canvas')
+    canvas.setAttribute(CURSOR_CANVAS_ATTR, 'on')
+    canvas.setAttribute('aria-hidden', 'true')
+    const s = canvas.style
+    s.position = 'fixed'
+    s.inset = '0'
+    s.width = '100%'
+    s.height = '100%'
+    s.pointerEvents = 'none'
+    s.zIndex = '2147483646'
+    doc.body.appendChild(canvas)
+    canvasCtx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null
+    syncCanvasSize()
+    return canvasCtx !== null
+  }
+
+  function syncCanvasSize () {
+    if (!canvas || !canvasCtx) return
+    const vw = Number.isFinite(win.innerWidth) && win.innerWidth > 0 ? win.innerWidth : 0
+    const vh = Number.isFinite(win.innerHeight) && win.innerHeight > 0 ? win.innerHeight : 0
+    const dpr = Number.isFinite(win.devicePixelRatio) && win.devicePixelRatio > 0 ? win.devicePixelRatio : 1
+    if (vw === canvasWidth && vh === canvasHeight && dpr === canvasDpr) return
+    canvasWidth = vw
+    canvasHeight = vh
+    canvasDpr = dpr
+    canvas.width = Math.max(1, Math.round(vw * dpr))
+    canvas.height = Math.max(1, Math.round(vh * dpr))
+  }
+
+  function clearCanvas () {
+    if (!canvas || !canvasCtx) return
+    if (typeof canvasCtx.setTransform === 'function') canvasCtx.setTransform(1, 0, 0, 1, 0, 0)
+    if (typeof canvasCtx.clearRect === 'function') canvasCtx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+
+  function stopFrame () {
+    if (frameHandle !== null && cancelFrame !== null) {
+      cancelFrame(frameHandle)
+    }
+    frameHandle = null
+  }
+
+  function stopBlink () {
+    if (blinkTimer !== null) {
+      clearTimer(blinkTimer)
+      blinkTimer = null
+    }
+  }
+
+  function scheduleBlink (delayMs) {
+    stopBlink()
+    if (disposed || !activeElement || composing || reducedMotion || spring.isActive()) return
+    blinkTimer = setTimer(() => {
+      blinkTimer = null
+      if (disposed || !activeElement || composing || reducedMotion || spring.isActive()) return
+      blinkVisible = !blinkVisible
+      if (blinkVisible) lastCaretColor = resolveCaretColor(activeElement, win)
+      paint(null)
+      scheduleBlink(BLINK_INTERVAL_MS)
+    }, delayMs)
+  }
+
+  function resetBlinkSolid () {
+    blinkVisible = true
+    stopBlink()
+    if (!spring.isActive()) scheduleBlink(BLINK_PAUSE_MS)
+  }
+
+  function setHostSuppressed (element, suppressed) {
+    if (!element) return
+    if (suppressed) {
+      if (typeof element.setAttribute === 'function') element.setAttribute(CURSOR_HOST_ATTR, 'on')
+    } else if (typeof element.removeAttribute === 'function') {
+      element.removeAttribute(CURSOR_HOST_ATTR)
+    }
+  }
+
+  function paint (animatedCorners) {
+    if (!ensureCanvas()) return
+    syncCanvasSize()
+    clearCanvas()
+
+    if (!activeElement || composing || reducedMotion) return
+    const target = spring.getTarget()
+    if (!target) return
+    if (!animatedCorners && !blinkVisible) return
+
+    const clip = lastClip
+    if (!clip || !(clip.width > 0) || !(clip.height > 0)) return
+
+    if (typeof canvasCtx.save === 'function') canvasCtx.save()
+    if (typeof canvasCtx.setTransform === 'function') {
+      canvasCtx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0)
+    }
+    if (typeof canvasCtx.beginPath === 'function' && typeof canvasCtx.rect === 'function' && typeof canvasCtx.clip === 'function') {
+      canvasCtx.beginPath()
+      canvasCtx.rect(clip.left, clip.top, clip.width, clip.height)
+      canvasCtx.clip()
+    }
+
+    canvasCtx.fillStyle = lastCaretColor
+
+    if (animatedCorners && animatedCorners.length === 4) {
+      canvasCtx.beginPath()
+      canvasCtx.moveTo(animatedCorners[0].x, animatedCorners[0].y)
+      canvasCtx.lineTo(animatedCorners[1].x, animatedCorners[1].y)
+      canvasCtx.lineTo(animatedCorners[2].x, animatedCorners[2].y)
+      canvasCtx.lineTo(animatedCorners[3].x, animatedCorners[3].y)
+      canvasCtx.closePath()
+      canvasCtx.fill()
+    } else {
+      const snappedX = Math.round(target.x * canvasDpr) / canvasDpr
+      const snappedY = Math.round(target.y * canvasDpr) / canvasDpr
+      const snappedW = Math.max(1, Math.round(target.width * canvasDpr)) / canvasDpr
+      const snappedH = Math.max(1, Math.round(target.height * canvasDpr)) / canvasDpr
+      canvasCtx.fillRect(snappedX, snappedY, snappedW, snappedH)
+    }
+
+    if (typeof canvasCtx.restore === 'function') canvasCtx.restore()
+  }
+
+  function stepAnimationFrame () {
+    frameHandle = null
+    if (disposed || !activeElement || composing || reducedMotion) {
+      clearCanvas()
+      return
+    }
+    const target = spring.getTarget()
+    if (!target) {
+      clearCanvas()
+      return
+    }
+    const corners = spring.update(target, now(), { logicalChanged: false })
+    paint(corners)
+    if (spring.isActive() && requestFrame !== null) {
+      frameHandle = requestFrame(stepAnimationFrame)
+    } else {
+      scheduleBlink(BLINK_PAUSE_MS)
+    }
+  }
+
+  function ensureFrameLoop () {
+    if (frameHandle !== null || requestFrame === null) return
+    frameHandle = requestFrame(stepAnimationFrame)
+  }
+
+  function measureActive () {
+    if (!activeElement) return null
+    if (customMeasure) return customMeasure(activeElement, activeKind)
+    if (activeKind === 'contenteditable') return measureContentEditable(activeElement, win)
+    return mirrorMeasurer.measure(activeElement, activeKind)
+  }
+
+  function clipForActive () {
+    if (!activeElement) return null
+    if (customClip) return customClip(activeElement)
+    return computeClipRect(activeElement, win)
+  }
+
+  function detach () {
+    stopFrame()
+    stopBlink()
+    if (resizeObserver && typeof resizeObserver.disconnect === 'function') {
+      resizeObserver.disconnect()
+    }
+    if (activeElement) {
+      setHostSuppressed(activeElement, false)
+    }
+    activeElement = null
+    activeKind = null
+    composing = false
+    lastLogicalKey = null
+    lastLayout = null
+    lastClip = null
+    spring.reset()
+    clearCanvas()
+  }
+
+  function attach (element) {
+    if (element === activeElement) return
+    detach()
+    if (disposed || !element) return
+    activeElement = element
+    activeKind = editableKind(element)
+    composing = false
+    lastLogicalKey = null
+    lastLayout = null
+    lastCaretColor = resolveCaretColor(element, win)
+    if (!reducedMotion && typeof win.ResizeObserver === 'function') {
+      if (!resizeObserver) {
+        resizeObserver = new win.ResizeObserver(() => {
+          sync({ fromLayout: true })
+        })
+      }
+      try {
+        resizeObserver.observe(element)
+      } catch {
+
+      }
+    }
+    sync({ snapImmediately: true })
+  }
+
+  function sync (hints = {}) {
+    if (disposed) return
+    if (doc.hidden === true || reducedMotion) {
+      if (activeElement) setHostSuppressed(activeElement, false)
+      stopFrame()
+      stopBlink()
+      clearCanvas()
+      return
+    }
+    if (!activeElement) return
+    if (activeElement.isConnected === false) {
+      detach()
+      return
+    }
+    if (composing) {
+      setHostSuppressed(activeElement, false)
+      stopFrame()
+      stopBlink()
+      clearCanvas()
+      return
+    }
+
+    const measurement = measureActive()
+    if (!measurement) {
+
+      setHostSuppressed(activeElement, false)
+      stopFrame()
+      stopBlink()
+      spring.reset()
+      lastLogicalKey = null
+      lastLayout = null
+      clearCanvas()
+      return
+    }
+
+    if (measurement.kind === 'selection') {
+
+      setHostSuppressed(activeElement, true)
+      stopFrame()
+      stopBlink()
+      spring.reset()
+      lastLogicalKey = null
+      lastLayout = null
+      clearCanvas()
+      return
+    }
+
+    lastClip = clipForActive()
+    lastCaretColor = resolveCaretColor(activeElement, win)
+    setHostSuppressed(activeElement, true)
+
+    const nextLayout = measurement.layout || null
+    const nextLogical = measurement.logicalKey || null
+    const logicalChanged = !logicalKeysEqual(lastLogicalKey, nextLogical)
+
+    let snapImmediately = hints.snapImmediately === true || lastLayout === null
+    let translateDelta = null
+
+    if (!snapImmediately && lastLayout && nextLayout) {
+      const widthChanged = !nearlyEqual(lastLayout.rectWidth, nextLayout.rectWidth)
+      if (widthChanged) {
+        snapImmediately = true
+      } else {
+        const dx = (nextLayout.rectLeft - lastLayout.rectLeft) - (nextLayout.scrollLeft - lastLayout.scrollLeft)
+        const dy = (nextLayout.rectTop - lastLayout.rectTop) - (nextLayout.scrollTop - lastLayout.scrollTop)
+        if (dx !== 0 || dy !== 0) {
+          translateDelta = { x: dx, y: dy }
+        }
+      }
+    }
+
+    lastLogicalKey = nextLogical
+    lastLayout = nextLayout
+
+    const corners = spring.update(measurement.geometry, now(), {
+      snapImmediately,
+      logicalChanged,
+      translateDelta,
+    })
+
+    if (logicalChanged || hints.snapImmediately === true) {
+      resetBlinkSolid()
+    }
+
+    paint(corners)
+    if (spring.isActive()) {
+      stopBlink()
+      ensureFrameLoop()
+    } else {
+      stopFrame()
+      if (blinkTimer === null) scheduleBlink(BLINK_PAUSE_MS)
+    }
+  }
+
+  function scheduleSync (hints = {}) {
+    if (disposed || syncQueued) return
+    syncQueued = true
+    const run = () => {
+      syncQueued = false
+      sync(hints)
+    }
+    if (typeof queueMicrotask === 'function') queueMicrotask(run)
+    else Promise.resolve().then(run)
+  }
+
+  const onFocusIn = (event) => {
+    const candidate = resolveEditableTarget(event?.target ?? doc.activeElement)
+    if (candidate) attach(candidate)
+    else detach()
+  }
+
+  const onFocusOut = (event) => {
+    const next = resolveEditableTarget(event?.relatedTarget)
+    if (next) {
+      attach(next)
+      return
+    }
+    detach()
+  }
+
+  const onSelectionChange = () => {
+    if (!activeElement) {
+      const current = resolveEditableTarget(doc.activeElement)
+      if (current) attach(current)
+      return
+    }
+    sync()
+  }
+
+  const onInput = () => {
+    if (!activeElement) {
+      const current = resolveEditableTarget(doc.activeElement)
+      if (current) attach(current)
+      return
+    }
+    sync()
+  }
+
+  const onKeyDown = () => {
+    if (!activeElement) return
+
+    scheduleSync()
+  }
+
+  const onKeyUp = () => {
+    if (!activeElement) return
+    sync()
+  }
+
+  const onPointerDown = (event) => {
+    pointerDown = true
+    if (!activeElement) return
+    const target = resolveEditableTarget(event?.target)
+    if (target === activeElement) scheduleSync()
+  }
+
+  const onPointerMove = () => {
+    if (!pointerDown || !activeElement) return
+    sync()
+  }
+
+  const onPointerUp = () => {
+    if (!pointerDown) return
+    pointerDown = false
+    if (activeElement) scheduleSync()
+  }
+
+  const onCompositionStart = () => {
+    if (!activeElement) return
+    composing = true
+    setHostSuppressed(activeElement, false)
+    stopFrame()
+    stopBlink()
+    spring.reset()
+    clearCanvas()
+  }
+
+  const onCompositionEnd = () => {
+    if (!activeElement) return
+    composing = false
+    scheduleSync({ snapImmediately: true })
+  }
+
+  const onScroll = () => {
+    if (!activeElement) return
+    sync({ fromScroll: true })
+  }
+
+  const onWindowResize = () => {
+    syncCanvasSize()
+    if (!activeElement) return
+    sync({ snapImmediately: true })
+  }
+
+  const onWindowBlur = () => {
+    if (!activeElement) return
+    stopFrame()
+    stopBlink()
+    clearCanvas()
+  }
+
+  const onWindowFocus = () => {
+    const current = resolveEditableTarget(doc.activeElement)
+    if (current) {
+      if (current !== activeElement) attach(current)
+      else sync({ snapImmediately: true })
+    }
+  }
+
+  const onVisibilityChange = () => {
+    if (doc.hidden === true) {
+      stopFrame()
+      stopBlink()
+      clearCanvas()
+    } else if (activeElement) {
+      sync({ snapImmediately: true })
+    }
+  }
+
+  let motionQuery = null
+  const onMotionChange = (event) => {
+    reducedMotion = event?.matches === true || prefersReducedMotion(win)
+    if (reducedMotion) {
+      if (activeElement) setHostSuppressed(activeElement, false)
+      stopFrame()
+      stopBlink()
+      clearCanvas()
+    } else if (activeElement) {
+      sync({ snapImmediately: true })
+    }
+  }
+  try {
+    if (typeof win.matchMedia === 'function') {
+      motionQuery = win.matchMedia('(prefers-reduced-motion: reduce)')
+      if (motionQuery && typeof motionQuery.addEventListener === 'function') {
+        motionQuery.addEventListener('change', onMotionChange)
+      }
+    }
+  } catch {
+    motionQuery = null
+  }
+
+  doc.addEventListener('focusin', onFocusIn, true)
+  doc.addEventListener('focusout', onFocusOut, true)
+  doc.addEventListener('selectionchange', onSelectionChange)
+  doc.addEventListener('input', onInput, true)
+  doc.addEventListener('keydown', onKeyDown, true)
+  doc.addEventListener('keyup', onKeyUp, true)
+  doc.addEventListener('pointerdown', onPointerDown, true)
+  doc.addEventListener('pointermove', onPointerMove, true)
+  doc.addEventListener('pointerup', onPointerUp, true)
+  doc.addEventListener('compositionstart', onCompositionStart, true)
+  doc.addEventListener('compositionend', onCompositionEnd, true)
+  doc.addEventListener('scroll', onScroll, true)
+  doc.addEventListener('visibilitychange', onVisibilityChange)
+
+  if (typeof win.addEventListener === 'function') {
+    win.addEventListener('resize', onWindowResize)
+    win.addEventListener('blur', onWindowBlur)
+    win.addEventListener('focus', onWindowFocus)
+  }
+
+  const initialTarget = resolveEditableTarget(doc.activeElement)
+  if (initialTarget) attach(initialTarget)
+
+  return function dispose () {
+    if (disposed) return
+    disposed = true
+    detach()
+    mirrorMeasurer.dispose()
+    if (motionQuery && typeof motionQuery.removeEventListener === 'function') {
+      motionQuery.removeEventListener('change', onMotionChange)
+    }
+    doc.removeEventListener('focusin', onFocusIn, true)
+    doc.removeEventListener('focusout', onFocusOut, true)
+    doc.removeEventListener('selectionchange', onSelectionChange)
+    doc.removeEventListener('input', onInput, true)
+    doc.removeEventListener('keydown', onKeyDown, true)
+    doc.removeEventListener('keyup', onKeyUp, true)
+    doc.removeEventListener('pointerdown', onPointerDown, true)
+    doc.removeEventListener('pointermove', onPointerMove, true)
+    doc.removeEventListener('pointerup', onPointerUp, true)
+    doc.removeEventListener('compositionstart', onCompositionStart, true)
+    doc.removeEventListener('compositionend', onCompositionEnd, true)
+    doc.removeEventListener('scroll', onScroll, true)
+    doc.removeEventListener('visibilitychange', onVisibilityChange)
+    if (typeof win.removeEventListener === 'function') {
+      win.removeEventListener('resize', onWindowResize)
+      win.removeEventListener('blur', onWindowBlur)
+      win.removeEventListener('focus', onWindowFocus)
+    }
+    if (canvas !== null) {
+      if (typeof canvas.remove === 'function') canvas.remove()
+      else if (canvas.parentNode && typeof canvas.parentNode.removeChild === 'function') {
+        canvas.parentNode.removeChild(canvas)
+      }
+      canvas = null
+      canvasCtx = null
+    }
+  }
+}
+
+  return { MAX_FRAME_DURATION_S, SPRING_RESET_EPSILON, SPRING_ACTIVE_EPSILON, CORNER_ACTIVE_DISTANCE, GEOMETRY_EPSILON, SHORT_MOVE_THRESHOLD, LEADING_SNAP_THRESHOLD, SNAP_ANIMATION_LENGTH_SECONDS, ANIMATION_RESET_THRESHOLD_SECONDS, MAX_TRAIL_DISTANCE_FACTOR, RANK_TRAIL_FACTORS, ANIMATION_LENGTH_SECONDS, SHORT_ANIMATION_LENGTH_SECONDS, TRAIL_SIZE, CARET_WIDTH_PX, BLINK_PAUSE_MS, BLINK_INTERVAL_MS, CURSOR_HOST_ATTR, CURSOR_CANVAS_ATTR, CURSOR_MIRROR_ATTR, CURSOR_IGNORE_ATTR, CURSOR_COLOR_VAR, CURSOR_MIN_CONTRAST, TEXT_INPUT_TYPES, cursorAnimationRoles, cursorAnimationStyles, stepDampedSpring, createCursorSpring, resolveEditableTarget, editableKind, intersectRects, installCursorAnimation }
+})()
+
 // ---------------------------------------------------------------- src/settings-page.js
-const __mod_35_settings_page_js = (() => {
+const __mod_36_settings_page_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
   const { tokensFor } = __mod_3_tokens_js
   const { tableToolsRoles } = __mod_6_table_tools_js
   const { sessionTriageRoles } = __mod_18_session_triage_js
   const { workspaceTreeRoles } = __mod_17_workspace_tree_js
+  const { cursorAnimationRoles } = __mod_35_cursor_animation_js
 
 const SETTINGS_STYLES = `
 .everforest-page {
@@ -8138,8 +9597,62 @@ const SETTINGS_STYLES = `
 .everforest-table-resizer.everforest-is-dragging::after {
   opacity: .9;
 }
+.everforest-preview-cursor-box {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+}
+.everforest-preview-cursor-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.everforest-preview-cursor-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 16px;
+  margin-left: 2px;
+}
+.everforest-preview-cursor-trail {
+  display: block;
+  width: 26px;
+  height: 16px;
+  overflow: visible;
+  transform-origin: right center;
+  animation: everforest-preview-cursor-smear 2.4s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+.everforest-preview-cursor-caret {
+  display: inline-block;
+  width: 2px;
+  height: 15px;
+  border-radius: 1px;
+}
+@keyframes everforest-preview-cursor-smear {
+  0%, 16% {
+    transform: translateX(-16px) scaleX(.08);
+    opacity: .95;
+  }
+  28% {
+    transform: translateX(0) scaleX(1);
+    opacity: 1;
+  }
+  42%, 100% {
+    transform: translateX(0) scaleX(.08);
+    opacity: .95;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .everforest-preview-spinner {
+  .everforest-preview-spinner,
+  .everforest-preview-cursor-trail {
     animation: none;
   }
   .everforest-reset,
@@ -8285,6 +9798,7 @@ function previewRoles() {
       tree: workspaceTreeRoles(),
       triage: sessionTriageRoles(),
       table: tableToolsRoles(),
+      cursor: cursorAnimationRoles(),
     }
   }
   return previewRoleCache
@@ -8466,6 +9980,7 @@ function createSettingsComponent(dependencies) {
     const colors = {
       sidebar: pick('--dsw-specific-sidebar-fill'),
       bgBase: pick('--dsw-alias-bg-base'),
+      inputMajor: pick('--dsw-specific-input-major'),
       borderL1: pick('--dsw-alias-border-l1'),
       borderL2: pick('--dsw-alias-border-l2'),
       borderL3: pick('--dsw-alias-border-l3'),
@@ -8890,6 +10405,51 @@ function createSettingsComponent(dependencies) {
     ]))
   }
 
+  function renderCursorPreview(cursor, enabled, colors, t) {
+    if (!cursor) return null
+    const indicator = enabled
+      ? el('span', { key: 'stage', className: 'everforest-preview-cursor-stage' },
+        h('svg', {
+          className: 'everforest-preview-cursor-trail',
+          viewBox: '0 0 26 16',
+          fill: 'none',
+          'aria-hidden': 'true',
+        }, [
+          h('polygon', {
+            key: 'smear',
+            points: '0,4 24,0.5 26,0.5 26,15.5 24,15.5 0,12',
+            fill: cursor.color,
+            fillOpacity: '0.32',
+          }),
+          h('rect', {
+            key: 'head',
+            x: '24',
+            y: '0.5',
+            width: '2',
+            height: '15',
+            rx: '1',
+            fill: cursor.color,
+          }),
+        ]))
+      : el('span', { key: 'stage', className: 'everforest-preview-cursor-stage' },
+        el('span', {
+          key: 'caret',
+          className: 'everforest-preview-cursor-caret',
+          style: { backgroundColor: colors.labelPrimary },
+        }))
+    return el('div', {
+      className: 'everforest-preview-cursor-box',
+      style: {
+        backgroundColor: colors.inputMajor || colors.bgBase,
+        border: '0.5px solid ' + colors.borderL2,
+        color: colors.labelPrimary,
+      },
+    }, [
+      el('span', { key: 'text', className: 'everforest-preview-cursor-text' }, t('preview.cursor.text')),
+      indicator,
+    ])
+  }
+
   function renderFeatures(state, theme, t, store, strengths, columns, setColumns, dragCleanupRef) {
     const headingId = 'everforest-features-title'
     const activeScheme = theme.colorScheme
@@ -8901,6 +10461,7 @@ function createSettingsComponent(dependencies) {
     const tree = roles.tree[variant]
     const triage = roles.triage[variant]
     const table = roles.table[variant]
+    const cursor = roles.cursor[variant]
     const colors = activeThemeColors(state, activeScheme)
 
     const cards = FEATURE_KEYS.map((key) => {
@@ -8909,8 +10470,9 @@ function createSettingsComponent(dependencies) {
       let preview = null
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
-      else preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
-      const surface = key === 'tableTools' ? colors.bgBase : colors.sidebar
+      else if (key === 'tableTools') preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
+      else preview = renderCursorPreview(cursor, enabled, colors, t)
+      const surface = (key === 'tableTools' || key === 'cursorAnimation') ? colors.bgBase : colors.sidebar
       return el('article', {
         key,
         className: 'everforest-feature-card',
@@ -9023,7 +10585,7 @@ function createSettingsComponent(dependencies) {
 })()
 
 // ---------------------------------------------------------------- src/theme-spotlight.js
-const __mod_36_theme_spotlight_js = (() => {
+const __mod_37_theme_spotlight_js = (() => {
 const SPOTLIGHT_DURATION_MS = 400
 
 const SPOTLIGHT_EASING = 'ease-in'
@@ -9233,13 +10795,14 @@ function createThemeSpotlight({
 })()
 
 // ---------------------------------------------------------------- src/client-entry.js
-const __mod_37_client_entry_js = (() => {
+const __mod_38_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_4_color_mode_js
   const { createColumnWidthMemory } = __mod_7_colwidth_store_js
   const { tableToolsStyles } = __mod_6_table_tools_js
   const { installColumnResize, tableResizeStyles } = __mod_8_table_resize_js
   const { installTableScrollbarHover } = __mod_9_table_scrollbar_js
+  const { cursorAnimationStyles, installCursorAnimation } = __mod_35_cursor_animation_js
   const { selectionStyles } = __mod_10_selection_js
   const { activeSessionStyles } = __mod_11_active_session_js
   const { navAccentStyles } = __mod_13_nav_accent_js
@@ -9267,8 +10830,8 @@ const __mod_37_client_entry_js = (() => {
   const { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } = __mod_32_state_js
   const { bootHintState, ENTRY_ID, featureSetOps, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToFullSetOps, stateToSetOps, stateToUnsetOps } = __mod_33_durable_js
   const { EN, NS, ZH } = __mod_34_locale_js
-  const { SETTINGS_STYLES, createSettingsComponent } = __mod_35_settings_page_js
-  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_36_theme_spotlight_js
+  const { SETTINGS_STYLES, createSettingsComponent } = __mod_36_settings_page_js
+  const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_37_theme_spotlight_js
 
 const PACKAGE_ID = 'dsh-everforest'
 const LOG_PREFIX = '[everforest]'
@@ -9746,6 +11309,31 @@ function apply(ctx) {
         }
       }
     },
+    cursorAnimation() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/cursor-animation', cursorAnimationStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const dispose = installCursorAnimation({
+          document: doc,
+          window: win,
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} cursor animation could not be installed; inputs keep their native caret`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+
+          }
+        }
+      }
+    },
   }
   const featureDisposers = {}
   function reconcileFeatures() {
@@ -10212,6 +11800,6 @@ function apply(ctx) {
   return { name, inject, apply }
 })()
 
-    return __mod_37_client_entry_js
+    return __mod_38_client_entry_js
   },
 })

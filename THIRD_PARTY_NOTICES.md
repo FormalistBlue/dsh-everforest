@@ -70,3 +70,9 @@ SOFTWARE.
   （MIT License，Copyright (c) 2021-present Shigma）。该包由宿主在运行时解析，不进入本包 tarball，
   本仓库也不 vendor 其代码；本包仅以 devDependency 形式钉住同一版本供 `node --test` 使用。
 - 插件使用的 cordis 上下文/服务接口同样来自宿主，不在本包内重新分发。
+
+## vscode-neovide-cursor
+
+- Project: https://github.com/LengineerC/vscode-neovide-cursor
+- License: MIT
+- 使用内容：`src/cursor-animation.js` 中的四角临界阻尼弹簧参数与拖尾形变物理算法改编自 `vscode-neovide-cursor`（Copyright (c) 2025 LengineerC）的 MIT 许可实现。

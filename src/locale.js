@@ -54,6 +54,8 @@ export const EN = {
   'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
   'feature.tableTools': 'Table enhancements',
   'feature.tableTools.desc': 'Column borders, header band, zebra striping, column resizing and scrollbar refinements',
+  'feature.cursorAnimation': 'Cursor animation',
+  'feature.cursorAnimation.desc': 'Smooth cursor movement with an elastic trail across single-line and multi-line inputs',
 
   'status.warning': 'Waiting',
   'status.ongoing': 'Running',
@@ -70,6 +72,7 @@ export const EN = {
   'preview.table.ok': 'OK',
   'preview.table.syncing': 'Syncing',
   'preview.table.resize': 'Drag the header divider to resize columns',
+  'preview.cursor.text': 'Smooth elastic cursor across every input',
 
   'aria.card': '{scheme} {strength} palette',
   'aria.group': '{scheme} palettes',
@@ -110,6 +113,8 @@ export const ZH = {
   'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',
   'feature.tableTools': '表格样式优化',
   'feature.tableTools.desc': '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
+  'feature.cursorAnimation': '输入框光标动画',
+  'feature.cursorAnimation.desc': '为页面内的单行与多行输入框启用平滑弹性拖尾光标动画',
 
   'status.warning': '待确认',
   'status.ongoing': '运行中',
@@ -126,6 +131,7 @@ export const ZH = {
   'preview.table.ok': '正常',
   'preview.table.syncing': '同步中',
   'preview.table.resize': '拖动表头分隔线调整列宽',
+  'preview.cursor.text': '在单行与多行输入框中平滑滑动并带弹性拖尾',
 
   'aria.card': '{scheme} {strength} 配色',
   'aria.group': '{scheme}配色',

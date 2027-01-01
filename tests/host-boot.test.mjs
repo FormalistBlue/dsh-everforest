@@ -181,12 +181,13 @@ function createLiveConfig (initial = {}) {
       workspaceStatusTray: { get: () => values.workspaceStatusTray },
       statusTriage: { get: () => values.statusTriage },
       tableTools: { get: () => values.tableTools },
+      cursorAnimation: { get: () => values.cursorAnimation },
     },
     values,
   }
 }
 
-test('Config declares the two strengths and three live-editable feature switches', () => {
+test('Config declares the two strengths and four live-editable feature switches', () => {
   assert.equal(ENTRY_ID, 'everforest')
   const json = Config.toJSON()
   assert.ok(json, 'Config.toJSON() must produce a serializable document')
@@ -197,7 +198,7 @@ test('Config declares the two strengths and three live-editable feature switches
   // The switches stay flat top-level fields: schemastery rejects volatile
   // inside volatile, and the settings form's mutation paths stay one segment.
   const fields = Config.dict
-  assert.deepEqual(Object.keys(fields).sort(), ['dark', 'light', 'statusTriage', 'tableTools', 'workspaceStatusTray'])
+  assert.deepEqual(Object.keys(fields).sort(), ['cursorAnimation', 'dark', 'light', 'statusTriage', 'tableTools', 'workspaceStatusTray'])
   assert.equal(fields.light.meta.volatile, true, 'light must be volatile (live-editable)')
   assert.equal(fields.dark.meta.volatile, true, 'dark must be volatile (live-editable)')
   assert.equal(fields.light.meta.default, DEFAULT_STATE.light)

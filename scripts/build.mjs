@@ -77,6 +77,7 @@ const SOURCES = [
   'state.js',
   'durable.js',
   'locale.js',
+  'cursor-animation.js',
   'settings-page.js',
   'theme-spotlight.js',
   'client-entry.js',
