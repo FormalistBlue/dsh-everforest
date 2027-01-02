@@ -1812,6 +1812,75 @@ test('a Host feature change is applied live and a value without switches restore
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/session-triage').length, 1)
 })
 
+test('toggling a switch not yet declared by an older Host stays off instead of snapping back', async () => {
+  // Simulate a running Host whose Config predates `workspaceTreeGuides` (e.g.
+  // after a Client HMR reload before restarting DSH): `base` and `value` only
+  // carry the older fields, and any write for an unknown key would be refused.
+  const olderBase = {
+    light: DEFAULT_STATE.light,
+    dark: DEFAULT_STATE.dark,
+    workspaceStatusTray: true,
+    statusTriage: true,
+    tableTools: true,
+    cursorAnimation: true,
+  }
+  const listeners = new Set()
+  const mutations = []
+  let snapshot = {
+    status: 'ready',
+    value: { ...olderBase },
+    base: { ...olderBase },
+    user: {},
+    revision: 2,
+    writable: true,
+  }
+  const olderForm = {
+    getSnapshot: () => ({ ...snapshot }),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    mutate: (ops) => {
+      mutations.push(ops)
+      const unknown = ops.some((op) => !Object.prototype.hasOwnProperty.call(olderBase, op.path[0]))
+      if (unknown) return Promise.resolve(false)
+      for (const op of ops) {
+        if (op.op === 'set') {
+          snapshot = {
+            ...snapshot,
+            value: { ...snapshot.value, [op.path[0]]: op.value },
+            user: { ...snapshot.user, [op.path[0]]: op.value },
+            revision: snapshot.revision + 1,
+          }
+        }
+      }
+      for (const listener of [...listeners]) listener()
+      return Promise.resolve(true)
+    },
+  }
+
+  const storage = createMemoryStorage()
+  const { harness, styleTags } = await mount({ harnessOptions: { form: olderForm }, loadOptions: { storage } })
+  const store = storeOf(harness)
+  assert.equal(store.getSnapshot().state.workspaceTreeGuides, true)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides').length, 1)
+
+  store.setFeature('workspaceTreeGuides', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.workspaceTreeGuides, false, 'switch must stay off locally')
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides').length, 0, 'guides sheet must unmount')
+  assert.equal(JSON.parse(storage.getItem(STORAGE_KEY)).workspaceTreeGuides, false, 'choice is persisted in localStorage')
+  assert.equal(mutations.length, 0, 'must not send a doomed mutation for a field the Host schema omits')
+
+  // Another Host snapshot (e.g. toggling a declared feature) must not snap the
+  // undeclared switch back on.
+  store.setFeature('tableTools', false)
+  await flush()
+  assert.equal(mutations.length, 1)
+  assert.equal(store.getSnapshot().state.tableTools, false)
+  assert.equal(store.getSnapshot().state.workspaceTreeGuides, false, 'Host snapshot must preserve undeclared local toggle')
+})
+
 test('a feature switch flipped before configForms arrives is queued and written when it binds', async () => {
   const form = createConfigForm({ status: 'ready', value: {}, user: {}, revision: 3 })
   const { harness, styleTags } = await mount({ harnessOptions: { form, deferConfigForms: true } })

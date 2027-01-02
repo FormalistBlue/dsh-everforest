@@ -48,6 +48,9 @@ export const WORKSPACE_GUIDES_ATTR = 'data-everforest-tree-guides'
 /** Individual vertical guide bar (`neutral` | `active` | `active-split`). */
 export const WORKSPACE_GUIDE_ATTR = 'data-everforest-tree-guide'
 
+/** Marks the first visible row directly beneath an ancestor Workspace (keeps top breathing room). */
+export const WORKSPACE_GUIDE_START_ATTR = 'data-everforest-guide-start'
+
 /** Marks the last visible row in an ancestor Workspace's subtree (trims bottom cap). */
 export const WORKSPACE_GUIDE_END_ATTR = 'data-everforest-guide-end'
 
@@ -55,7 +58,7 @@ export const WORKSPACE_GUIDE_END_ATTR = 'data-everforest-guide-end'
 export const WORKSPACE_GUIDE_IMMEDIATE_ATTR = 'data-everforest-guide-immediate'
 
 /** Default root folder icon centre X (px) when layout rects are unavailable. */
-export const DEFAULT_GUIDE_BASE_X = 21
+export const DEFAULT_GUIDE_BASE_X = 13
 
 /** Default per-level horizontal indent step (px) in DSH's Workspace Tree. */
 export const DEFAULT_GUIDE_STEP_X = 12
@@ -194,8 +197,8 @@ export function workspaceGuideStyles () {
 
   rules.push(cssRule(guide, [
     ['position', 'absolute'],
-    ['top', '-1px'],
-    ['bottom', '-1px'],
+    ['top', '-2px'],
+    ['bottom', '-2px'],
     ['width', `${WORKSPACE_GUIDE_WIDTH_PX}px`],
     ['pointer-events', 'none'],
     ['--everforest-wtg-cur', 'var(--everforest-wtg-line)'],
@@ -211,8 +214,14 @@ export function workspaceGuideStyles () {
     ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-active) 0 55%, var(--everforest-wtg-line) 55% 100%)'],
   ]))
 
+  rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_START_ATTR}="true"]`, [
+    ['top', '0'],
+    ['border-top-left-radius', '1px'],
+    ['border-top-right-radius', '1px'],
+  ]))
+
   rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
-    ['bottom', '5px'],
+    ['bottom', '6px'],
     ['border-bottom-left-radius', '1px'],
     ['border-bottom-right-radius', '1px'],
   ]))
@@ -232,21 +241,20 @@ export function workspaceGuideStyles () {
 
   // Session rows with a visible status dot / spinner sit directly under their
   // parent Workspace's folder icon column: open a clean 16px vertical clearance
-  // around the dot / spinner on the immediate parent guide so the line never
-  // slices through the indicator.
+  // around the dot / spinner on the immediate parent guide when siblings follow
+  // below, and omit the orphan stub entirely when this row ends the subtree.
   const immediateGuide = `${statusSessionRow} > [${WORKSPACE_GUIDES_ATTR}] > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_IMMEDIATE_ATTR}="true"]`
-  rules.push(cssRule(`${immediateGuide}:not([${WORKSPACE_GUIDE_ATTR}="active-split"])`, [
+  rules.push(cssRule(`${immediateGuide}:not([${WORKSPACE_GUIDE_ATTR}="active-split"]):not([${WORKSPACE_GUIDE_END_ATTR}="true"])`, [
     ['background-color', 'transparent'],
     ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-cur) 0 calc(50% - 8px), transparent calc(50% - 8px) calc(50% + 8px), var(--everforest-wtg-cur) calc(50% + 8px) 100%)'],
   ]))
-  rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_ATTR}="active-split"]`, [
+  rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_ATTR}="active-split"]:not([${WORKSPACE_GUIDE_END_ATTR}="true"])`, [
     ['background-color', 'transparent'],
     ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-active) 0 calc(50% - 8px), transparent calc(50% - 8px) calc(50% + 8px), var(--everforest-wtg-line) calc(50% + 8px) 100%)'],
   ]))
   rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
-    ['bottom', '0'],
     ['background-color', 'transparent'],
-    ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-cur) 0 calc(50% - 8px), transparent calc(50% - 8px) 100%)'],
+    ['background-image', 'none'],
   ]))
 
   return rules.join('\n\n')
@@ -261,6 +269,7 @@ export function workspaceGuideStyles () {
 function findWorkspaceIconSlot (row) {
   if (row === null || row === undefined) return null
   const children = row.children
+  let fallback = null
   if (children !== null && children !== undefined && typeof children.length === 'number') {
     for (let index = 0; index < children.length; index += 1) {
       const child = children[index]
@@ -268,9 +277,11 @@ function findWorkspaceIconSlot (row) {
       const cls = typeof child.className === 'string'
         ? child.className
         : (typeof child.getAttribute === 'function' ? child.getAttribute('class') ?? '' : '')
-      if (cls.includes('folder') || cls.includes('chevron')) return child
+      if (cls.includes('folder')) return child
+      if (fallback === null && cls.includes('chevron')) fallback = child
     }
   }
+  if (fallback !== null) return fallback
   if (typeof row.querySelector === 'function') {
     try {
       return row.querySelector('[class*="folder"], [class*="chevron"]')
@@ -282,8 +293,39 @@ function findWorkspaceIconSlot (row) {
 }
 
 /**
- * Measure a Workspace row's viewport-space rail X coordinate (folder centre),
- * or `null` when layout geometry is unavailable (e.g. offscreen or fake-DOM).
+ * Find the rendered `<svg>` graphic inside a folder / chevron slot.
+ * DSH's `.slot` wrapper can be wider than its 16px `<svg>` (carrying trailing
+ * spacing before the folder title), so measuring the inner `<svg>` gives the
+ * true visual centre of the folder icon instead of shifting the rail right.
+ * @param {object} slot
+ * @returns {object | null}
+ */
+function findSlotGraphic (slot) {
+  if (slot === null || slot === undefined) return null
+  if (typeof slot.tagName === 'string' && slot.tagName.toUpperCase() === 'SVG') return slot
+  const children = slot.children
+  if (children !== null && children !== undefined && typeof children.length === 'number') {
+    for (let index = 0; index < children.length; index += 1) {
+      const child = children[index]
+      if (child !== null && child !== undefined && typeof child.tagName === 'string' && child.tagName.toUpperCase() === 'SVG') {
+        return child
+      }
+    }
+  }
+  if (typeof slot.querySelector === 'function') {
+    try {
+      return slot.querySelector('svg')
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/**
+ * Measure a Workspace row's viewport-space rail X coordinate (true folder SVG
+ * centre), or `null` when layout geometry is unavailable (e.g. offscreen or
+ * fake-DOM).
  * @param {object} row
  * @returns {{ absX: number, rowLeft: number } | null}
  */
@@ -297,7 +339,22 @@ function measureWorkspaceRail (row) {
   }
   if (rowRect === null || rowRect === undefined || typeof rowRect.width !== 'number' || rowRect.width <= 0) return null
   const slot = findWorkspaceIconSlot(row)
-  if (slot !== null && typeof slot.getBoundingClientRect === 'function') {
+  if (slot === null) return null
+  const graphic = findSlotGraphic(slot)
+  if (graphic !== null && typeof graphic.getBoundingClientRect === 'function') {
+    try {
+      const graphicRect = graphic.getBoundingClientRect()
+      if (graphicRect !== null && graphicRect !== undefined && typeof graphicRect.width === 'number' && graphicRect.width > 0) {
+        return {
+          absX: graphicRect.left + graphicRect.width / 2,
+          rowLeft: rowRect.left,
+        }
+      }
+    } catch {
+      // Fall back to the slot wrapper below.
+    }
+  }
+  if (typeof slot.getBoundingClientRect === 'function') {
     let slotRect
     try {
       slotRect = slot.getBoundingClientRect()
@@ -305,8 +362,12 @@ function measureWorkspaceRail (row) {
       slotRect = null
     }
     if (slotRect !== null && slotRect !== undefined && typeof slotRect.width === 'number' && slotRect.width > 0) {
+      // When the wrapper span carries trailing horizontal spacing without an
+      // inner `<svg>` node (e.g. a 24px slot holding a 16px icon at its left),
+      // clamp the half-width to the 16px icon silhouette.
+      const iconWidth = Math.min(slotRect.width, 16)
       return {
-        absX: slotRect.left + slotRect.width / 2,
+        absX: slotRect.left + iconWidth / 2,
         rowLeft: rowRect.left,
       }
     }
@@ -435,10 +496,12 @@ export function computeTreeGuides (items, sources = null) {
     }
   }
 
-  // Find the last visible descendant row index for every visible Workspace.
+  // Find the first and last visible descendant row indices for every visible Workspace.
+  const firstDescIndex = new Map()
   const lastDescIndex = new Map()
   for (let index = 0; index < list.length; index += 1) {
     for (const ancId of rowAncestors[index]) {
+      if (!firstDescIndex.has(ancId)) firstDescIndex.set(ancId, index)
       lastDescIndex.set(ancId, index)
     }
   }
@@ -499,6 +562,7 @@ export function computeTreeGuides (items, sources = null) {
       const x = typeof ancAbsX === 'number' && typeof item.rowLeft === 'number'
         ? Math.round(ancAbsX - item.rowLeft)
         : DEFAULT_GUIDE_BASE_X + level * DEFAULT_GUIDE_STEP_X
+      const start = firstDescIndex.get(ancId) === index
       const end = lastDescIndex.get(ancId) === index
       const immediate = item.kind === 'session' && level === ancestors.length - 1
       const span = activeSpan.get(ancId)
@@ -507,7 +571,7 @@ export function computeTreeGuides (items, sources = null) {
         if (index === span.targetIdx && !end) state = 'active-split'
         else state = 'active'
       }
-      return { workspaceId: ancId, x, state, end, immediate }
+      return { workspaceId: ancId, x, state, start, end, immediate }
     })
   })
 }
@@ -554,11 +618,11 @@ export function clearRowGuides (row) {
 
 /**
  * Serialize a row's guides into an idempotent cache key.
- * @param {ReadonlyArray<{ x: number, state: string, end: boolean, immediate: boolean }>} guides
+ * @param {ReadonlyArray<{ x: number, state: string, start?: boolean, end: boolean, immediate: boolean }>} guides
  * @returns {string}
  */
 function guideSignature (guides) {
-  return guides.map((g) => `${g.x}:${g.state}:${g.end ? 1 : 0}:${g.immediate ? 1 : 0}`).join('|')
+  return guides.map((g) => `${g.x}:${g.state}:${g.start ? 1 : 0}:${g.end ? 1 : 0}:${g.immediate ? 1 : 0}`).join('|')
 }
 
 /**
@@ -566,7 +630,7 @@ function guideSignature (guides) {
  * mutations when the signature is already current.
  * @param {object} row
  * @param {object} doc
- * @param {ReadonlyArray<{ x: number, state: string, end: boolean, immediate: boolean }>} guides
+ * @param {ReadonlyArray<{ x: number, state: string, start?: boolean, end: boolean, immediate: boolean }>} guides
  */
 function syncRowGuides (row, doc, guides) {
   if (guides.length === 0) {
@@ -597,6 +661,7 @@ function syncRowGuides (row, doc, guides) {
     for (const guide of guides) {
       const bar = doc.createElement('span')
       bar.setAttribute(WORKSPACE_GUIDE_ATTR, guide.state)
+      if (guide.start) bar.setAttribute(WORKSPACE_GUIDE_START_ATTR, 'true')
       if (guide.end) bar.setAttribute(WORKSPACE_GUIDE_END_ATTR, 'true')
       if (guide.immediate) bar.setAttribute(WORKSPACE_GUIDE_IMMEDIATE_ATTR, 'true')
       if (bar.style !== null && bar.style !== undefined) {

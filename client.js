@@ -4609,11 +4609,13 @@ const WORKSPACE_GUIDES_ATTR = 'data-everforest-tree-guides'
 
 const WORKSPACE_GUIDE_ATTR = 'data-everforest-tree-guide'
 
+const WORKSPACE_GUIDE_START_ATTR = 'data-everforest-guide-start'
+
 const WORKSPACE_GUIDE_END_ATTR = 'data-everforest-guide-end'
 
 const WORKSPACE_GUIDE_IMMEDIATE_ATTR = 'data-everforest-guide-immediate'
 
-const DEFAULT_GUIDE_BASE_X = 21
+const DEFAULT_GUIDE_BASE_X = 13
 
 const DEFAULT_GUIDE_STEP_X = 12
 
@@ -4710,8 +4712,8 @@ function workspaceGuideStyles () {
 
   rules.push(cssRule(guide, [
     ['position', 'absolute'],
-    ['top', '-1px'],
-    ['bottom', '-1px'],
+    ['top', '-2px'],
+    ['bottom', '-2px'],
     ['width', `${WORKSPACE_GUIDE_WIDTH_PX}px`],
     ['pointer-events', 'none'],
     ['--everforest-wtg-cur', 'var(--everforest-wtg-line)'],
@@ -4727,8 +4729,14 @@ function workspaceGuideStyles () {
     ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-active) 0 55%, var(--everforest-wtg-line) 55% 100%)'],
   ]))
 
+  rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_START_ATTR}="true"]`, [
+    ['top', '0'],
+    ['border-top-left-radius', '1px'],
+    ['border-top-right-radius', '1px'],
+  ]))
+
   rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
-    ['bottom', '5px'],
+    ['bottom', '6px'],
     ['border-bottom-left-radius', '1px'],
     ['border-bottom-right-radius', '1px'],
   ]))
@@ -4744,18 +4752,17 @@ function workspaceGuideStyles () {
   ]))
 
   const immediateGuide = `${statusSessionRow} > [${WORKSPACE_GUIDES_ATTR}] > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_IMMEDIATE_ATTR}="true"]`
-  rules.push(cssRule(`${immediateGuide}:not([${WORKSPACE_GUIDE_ATTR}="active-split"])`, [
+  rules.push(cssRule(`${immediateGuide}:not([${WORKSPACE_GUIDE_ATTR}="active-split"]):not([${WORKSPACE_GUIDE_END_ATTR}="true"])`, [
     ['background-color', 'transparent'],
     ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-cur) 0 calc(50% - 8px), transparent calc(50% - 8px) calc(50% + 8px), var(--everforest-wtg-cur) calc(50% + 8px) 100%)'],
   ]))
-  rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_ATTR}="active-split"]`, [
+  rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_ATTR}="active-split"]:not([${WORKSPACE_GUIDE_END_ATTR}="true"])`, [
     ['background-color', 'transparent'],
     ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-active) 0 calc(50% - 8px), transparent calc(50% - 8px) calc(50% + 8px), var(--everforest-wtg-line) calc(50% + 8px) 100%)'],
   ]))
   rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
-    ['bottom', '0'],
     ['background-color', 'transparent'],
-    ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-cur) 0 calc(50% - 8px), transparent calc(50% - 8px) 100%)'],
+    ['background-image', 'none'],
   ]))
 
   return rules.join('\n\n')
@@ -4764,6 +4771,7 @@ function workspaceGuideStyles () {
 function findWorkspaceIconSlot (row) {
   if (row === null || row === undefined) return null
   const children = row.children
+  let fallback = null
   if (children !== null && children !== undefined && typeof children.length === 'number') {
     for (let index = 0; index < children.length; index += 1) {
       const child = children[index]
@@ -4771,12 +4779,36 @@ function findWorkspaceIconSlot (row) {
       const cls = typeof child.className === 'string'
         ? child.className
         : (typeof child.getAttribute === 'function' ? child.getAttribute('class') ?? '' : '')
-      if (cls.includes('folder') || cls.includes('chevron')) return child
+      if (cls.includes('folder')) return child
+      if (fallback === null && cls.includes('chevron')) fallback = child
     }
   }
+  if (fallback !== null) return fallback
   if (typeof row.querySelector === 'function') {
     try {
       return row.querySelector('[class*="folder"], [class*="chevron"]')
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+function findSlotGraphic (slot) {
+  if (slot === null || slot === undefined) return null
+  if (typeof slot.tagName === 'string' && slot.tagName.toUpperCase() === 'SVG') return slot
+  const children = slot.children
+  if (children !== null && children !== undefined && typeof children.length === 'number') {
+    for (let index = 0; index < children.length; index += 1) {
+      const child = children[index]
+      if (child !== null && child !== undefined && typeof child.tagName === 'string' && child.tagName.toUpperCase() === 'SVG') {
+        return child
+      }
+    }
+  }
+  if (typeof slot.querySelector === 'function') {
+    try {
+      return slot.querySelector('svg')
     } catch {
       return null
     }
@@ -4794,7 +4826,22 @@ function measureWorkspaceRail (row) {
   }
   if (rowRect === null || rowRect === undefined || typeof rowRect.width !== 'number' || rowRect.width <= 0) return null
   const slot = findWorkspaceIconSlot(row)
-  if (slot !== null && typeof slot.getBoundingClientRect === 'function') {
+  if (slot === null) return null
+  const graphic = findSlotGraphic(slot)
+  if (graphic !== null && typeof graphic.getBoundingClientRect === 'function') {
+    try {
+      const graphicRect = graphic.getBoundingClientRect()
+      if (graphicRect !== null && graphicRect !== undefined && typeof graphicRect.width === 'number' && graphicRect.width > 0) {
+        return {
+          absX: graphicRect.left + graphicRect.width / 2,
+          rowLeft: rowRect.left,
+        }
+      }
+    } catch {
+
+    }
+  }
+  if (typeof slot.getBoundingClientRect === 'function') {
     let slotRect
     try {
       slotRect = slot.getBoundingClientRect()
@@ -4802,8 +4849,10 @@ function measureWorkspaceRail (row) {
       slotRect = null
     }
     if (slotRect !== null && slotRect !== undefined && typeof slotRect.width === 'number' && slotRect.width > 0) {
+
+      const iconWidth = Math.min(slotRect.width, 16)
       return {
-        absX: slotRect.left + slotRect.width / 2,
+        absX: slotRect.left + iconWidth / 2,
         rowLeft: rowRect.left,
       }
     }
@@ -4909,9 +4958,11 @@ function computeTreeGuides (items, sources = null) {
     }
   }
 
+  const firstDescIndex = new Map()
   const lastDescIndex = new Map()
   for (let index = 0; index < list.length; index += 1) {
     for (const ancId of rowAncestors[index]) {
+      if (!firstDescIndex.has(ancId)) firstDescIndex.set(ancId, index)
       lastDescIndex.set(ancId, index)
     }
   }
@@ -4967,6 +5018,7 @@ function computeTreeGuides (items, sources = null) {
       const x = typeof ancAbsX === 'number' && typeof item.rowLeft === 'number'
         ? Math.round(ancAbsX - item.rowLeft)
         : DEFAULT_GUIDE_BASE_X + level * DEFAULT_GUIDE_STEP_X
+      const start = firstDescIndex.get(ancId) === index
       const end = lastDescIndex.get(ancId) === index
       const immediate = item.kind === 'session' && level === ancestors.length - 1
       const span = activeSpan.get(ancId)
@@ -4975,7 +5027,7 @@ function computeTreeGuides (items, sources = null) {
         if (index === span.targetIdx && !end) state = 'active-split'
         else state = 'active'
       }
-      return { workspaceId: ancId, x, state, end, immediate }
+      return { workspaceId: ancId, x, state, start, end, immediate }
     })
   })
 }
@@ -5012,7 +5064,7 @@ function clearRowGuides (row) {
 }
 
 function guideSignature (guides) {
-  return guides.map((g) => `${g.x}:${g.state}:${g.end ? 1 : 0}:${g.immediate ? 1 : 0}`).join('|')
+  return guides.map((g) => `${g.x}:${g.state}:${g.start ? 1 : 0}:${g.end ? 1 : 0}:${g.immediate ? 1 : 0}`).join('|')
 }
 
 function syncRowGuides (row, doc, guides) {
@@ -5044,6 +5096,7 @@ function syncRowGuides (row, doc, guides) {
     for (const guide of guides) {
       const bar = doc.createElement('span')
       bar.setAttribute(WORKSPACE_GUIDE_ATTR, guide.state)
+      if (guide.start) bar.setAttribute(WORKSPACE_GUIDE_START_ATTR, 'true')
       if (guide.end) bar.setAttribute(WORKSPACE_GUIDE_END_ATTR, 'true')
       if (guide.immediate) bar.setAttribute(WORKSPACE_GUIDE_IMMEDIATE_ATTR, 'true')
       if (bar.style !== null && bar.style !== undefined) {
@@ -5239,7 +5292,7 @@ function installWorkspaceGuides (options = {}) {
   }
 }
 
-  return { WORKSPACE_HAS_GUIDES_ATTR, WORKSPACE_GUIDES_ATTR, WORKSPACE_GUIDE_ATTR, WORKSPACE_GUIDE_END_ATTR, WORKSPACE_GUIDE_IMMEDIATE_ATTR, DEFAULT_GUIDE_BASE_X, DEFAULT_GUIDE_STEP_X, WORKSPACE_GUIDE_WIDTH_PX, workspaceGuideRoles, workspaceGuideStyles, computeTreeGuides, clearRowGuides, syncWorkspaceGuides, clearAllWorkspaceGuides, installWorkspaceGuides }
+  return { WORKSPACE_HAS_GUIDES_ATTR, WORKSPACE_GUIDES_ATTR, WORKSPACE_GUIDE_ATTR, WORKSPACE_GUIDE_START_ATTR, WORKSPACE_GUIDE_END_ATTR, WORKSPACE_GUIDE_IMMEDIATE_ATTR, DEFAULT_GUIDE_BASE_X, DEFAULT_GUIDE_STEP_X, WORKSPACE_GUIDE_WIDTH_PX, workspaceGuideRoles, workspaceGuideStyles, computeTreeGuides, clearRowGuides, syncWorkspaceGuides, clearAllWorkspaceGuides, installWorkspaceGuides }
 })()
 
 // ---------------------------------------------------------------- src/session-triage.js
@@ -13119,10 +13172,37 @@ function apply(ctx) {
     }
   }
 
+  function hostDeclaresFeature(snapshot, key) {
+    if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return false
+    const base = snapshot.base
+    if (base !== null && typeof base === 'object' && !Array.isArray(base) && Object.keys(base).length > 0) {
+      return typeof base[key] === 'boolean' || typeof snapshot.value?.[key] === 'boolean'
+    }
+    return true
+  }
+
+  function filterHostOps(snapshot, ops) {
+    return ops.filter((op) => {
+      const field = Array.isArray(op?.path) ? op.path[0] : undefined
+      if (field === 'light' || field === 'dark') return true
+      return isFeatureKey(field) && hostDeclaresFeature(snapshot, field)
+    })
+  }
+
+  function mergeHostSnapshotState(snapshot) {
+    const resolved = stateFromHost(snapshot.value)
+    for (const key of FEATURE_KEYS) {
+      if (!hostDeclaresFeature(snapshot, key)) resolved[key] = state[key]
+    }
+    return resolved
+  }
+
   function seedHost(snapshot) {
+    const ops = filterHostOps(snapshot, stateToFullSetOps(state))
+    if (ops.length === 0) return
     const settle = beginWrite()
     try {
-      Promise.resolve(form.mutate(stateToFullSetOps(state), snapshot.revision))
+      Promise.resolve(form.mutate(ops, snapshot.revision))
         .then((accepted) => {
           settle()
           if (!accepted) syncFromHost()
@@ -13157,6 +13237,7 @@ function apply(ctx) {
       return
     }
     if (snapshot.writable === false) return
+    if (!hostDeclaresFeature(snapshot, key)) return
     const ops = featureSetOps(key, value)
     if (ops.length === 0) return
     writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
@@ -13171,7 +13252,9 @@ function apply(ctx) {
     if (snapshot.writable === false) return
 
     if (!hasUserLayer(snapshot.user) && writesInFlight === 0) return
-    writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
+    const ops = filterHostOps(snapshot, stateToUnsetOps())
+    if (ops.length === 0) return
+    writeToHost(ops, 'the saved palette choice was not cleared on the Host; the local reset still applies')
   }
 
   function queueAction(action) {
@@ -13197,11 +13280,15 @@ function apply(ctx) {
       if (action.kind === 'unset') {
 
         if (hasUserLayer(snapshot.user) || writesInFlight > 0) {
-          writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
+          const ops = filterHostOps(snapshot, stateToUnsetOps())
+          if (ops.length > 0) {
+            writeToHost(ops, 'the saved palette choice was not cleared on the Host; the local reset still applies')
+          }
         }
         continue
       }
       if (action.kind === 'feature') {
+        if (!hostDeclaresFeature(snapshot, action.key)) continue
         const ops = featureSetOps(action.key, action.value)
         if (ops.length > 0) writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
         continue
@@ -13226,7 +13313,7 @@ function apply(ctx) {
     syncPending = false
     if (hasUserLayer(snapshot.user)) {
       seedCompleted = true
-      adoptHostState(stateFromHost(snapshot.value))
+      adoptHostState(mergeHostSnapshotState(snapshot))
       return
     }
     if (!seedCompleted && shouldSeed(snapshot.user, readStoredState())) {
@@ -13235,7 +13322,7 @@ function apply(ctx) {
       return
     }
     seedCompleted = true
-    adoptHostState(stateFromHost(snapshot.value))
+    adoptHostState(mergeHostSnapshotState(snapshot))
   }
 
   if (typeof ctx.inject === 'function') {

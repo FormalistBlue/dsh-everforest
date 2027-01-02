@@ -9,6 +9,7 @@ import {
   WORKSPACE_GUIDE_ATTR,
   WORKSPACE_GUIDE_END_ATTR,
   WORKSPACE_GUIDE_IMMEDIATE_ATTR,
+  WORKSPACE_GUIDE_START_ATTR,
   WORKSPACE_GUIDE_WIDTH_PX,
   WORKSPACE_HAS_GUIDES_ATTR,
   clearAllWorkspaceGuides,
@@ -66,6 +67,11 @@ function addRow (dom, sidebar, kind, id, extra = {}) {
     const folder = dom.document.createElement('span')
     folder.className = 'abc_folder_1'
     if (extra.folderRect) folder.rect = extra.folderRect
+    if (extra.svgRect) {
+      const svg = dom.document.createElement('svg')
+      svg.rect = extra.svgRect
+      folder.appendChild(svg)
+    }
     row.appendChild(folder)
   }
   sidebar.appendChild(row)
@@ -78,6 +84,7 @@ function readGuides (row) {
   assert.equal(containers.length, 1, 'at most one guide container per row')
   return containers[0].children.map((bar) => ({
     state: bar.getAttribute(WORKSPACE_GUIDE_ATTR),
+    start: bar.getAttribute(WORKSPACE_GUIDE_START_ATTR) === 'true',
     end: bar.getAttribute(WORKSPACE_GUIDE_END_ATTR) === 'true',
     immediate: bar.getAttribute(WORKSPACE_GUIDE_IMMEDIATE_ATTR) === 'true',
     left: bar.style.left,
@@ -99,7 +106,7 @@ test('workspaceGuideRoles derives soft neutral and active guide colours for all 
   assert.notEqual(roles['dark-soft'].activeOnWarning, roles['dark-soft'].active)
 })
 
-test('workspaceGuideStyles scopes guides to tree mode, keeps 1px width without thickening, and clears status dots', () => {
+test('workspaceGuideStyles scopes guides to tree mode, keeps 1px width without thickening, and handles status dots cleanly', () => {
   const css = workspaceGuideStyles()
   assert.equal(WORKSPACE_GUIDE_WIDTH_PX, 1)
   assert.ok(css.includes(`html[${WORKSPACE_TREE_ATTR}="on"]`), 'must be scoped to tree mode')
@@ -107,9 +114,11 @@ test('workspaceGuideStyles scopes guides to tree mode, keeps 1px width without t
   assert.ok(!css.includes('width: 1.5px;') && !css.includes('width: 2px;'), 'active guides must highlight by colour only, never thicken')
   assert.ok(css.includes(`[${WORKSPACE_GUIDE_ATTR}="active"]`), 'must style active-path guides')
   assert.ok(css.includes(`[${WORKSPACE_GUIDE_ATTR}="active-split"]`), 'must split active-to-neutral rails cleanly')
+  assert.ok(css.includes(`[${WORKSPACE_GUIDE_START_ATTR}="true"]`), 'must trim start cap for top breathing room')
   assert.ok(css.includes('[aria-selected="true"]'), 'must adapt guides over selected session pills')
   assert.ok(css.includes(`[${WORKSPACE_GUIDE_IMMEDIATE_ATTR}="true"]`), 'must clear status dots / spinners on immediate session rails')
-  assert.ok(css.includes('calc(50% - 8px)'), 'status clearance must leave breathing room around dots/spinners')
+  assert.ok(css.includes('calc(50% - 8px)'), 'status clearance must leave breathing room around mid-list dots/spinners')
+  assert.ok(css.includes('background-image: none;'), 'trailing status-dot session omits the orphan stub above the dot')
 })
 
 test('computeTreeGuides maps both nested workspaces and sessions and highlights active path without trailing leak', () => {
@@ -129,51 +138,51 @@ test('computeTreeGuides maps both nested workspaces and sessions and highlights 
   // Root workspace gets no guides.
   assert.deepEqual(guides[0], [])
 
-  // test2 (under personal): personal's rail passes through in active green on the way to test1.
+  // test2 (under personal): personal's rail starts here in active green on the way to test1.
   assert.deepEqual(guides[1], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'active', end: false, immediate: false },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'active', start: true, end: false, immediate: false },
   ])
 
-  // s-test (session under test2): personal rail active, test2 rail neutral + end + immediate.
+  // s-test (session under test2): personal rail active, test2 rail neutral + start + end + immediate.
   assert.deepEqual(guides[2], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'active', end: false, immediate: false },
-    { workspaceId: 'test2', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', end: true, immediate: true },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'active', start: false, end: false, immediate: false },
+    { workspaceId: 'test2', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', start: true, end: true, immediate: true },
   ])
 
   // test1 (under personal): personal rail reaches test1 and splits into neutral below (notes follows).
   assert.deepEqual(guides[3], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'active-split', end: false, immediate: false },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'active-split', start: false, end: false, immediate: false },
   ])
 
-  // intest1 (under personal -> test1): personal rail neutral, test1 rail splits (s-direct follows).
+  // intest1 (under personal -> test1): personal rail neutral, test1 rail starts and splits (s-direct follows).
   assert.deepEqual(guides[4], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', end: false, immediate: false },
-    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'active-split', end: false, immediate: false },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', start: false, end: false, immediate: false },
+    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'active-split', start: true, end: false, immediate: false },
   ])
 
-  // s-ask (active session under intest1): personal & test1 neutral, intest1 rail splits (s-scroll follows).
+  // s-ask (active session under intest1): personal & test1 neutral, intest1 rail starts and splits (s-scroll follows).
   assert.deepEqual(guides[5], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', end: false, immediate: false },
-    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', end: false, immediate: false },
-    { workspaceId: 'intest1', x: DEFAULT_GUIDE_BASE_X + 2 * DEFAULT_GUIDE_STEP_X, state: 'active-split', end: false, immediate: true },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', start: false, end: false, immediate: false },
+    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', start: false, end: false, immediate: false },
+    { workspaceId: 'intest1', x: DEFAULT_GUIDE_BASE_X + 2 * DEFAULT_GUIDE_STEP_X, state: 'active-split', start: true, end: false, immediate: true },
   ])
 
   // s-scroll (last session under intest1): intest1 rail neutral + end + immediate.
   assert.deepEqual(guides[6], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', end: false, immediate: false },
-    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', end: false, immediate: false },
-    { workspaceId: 'intest1', x: DEFAULT_GUIDE_BASE_X + 2 * DEFAULT_GUIDE_STEP_X, state: 'neutral', end: true, immediate: true },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', start: false, end: false, immediate: false },
+    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', start: false, end: false, immediate: false },
+    { workspaceId: 'intest1', x: DEFAULT_GUIDE_BASE_X + 2 * DEFAULT_GUIDE_STEP_X, state: 'neutral', start: false, end: true, immediate: true },
   ])
 
   // s-direct (last child under test1): test1 rail ends cleanly + immediate.
   assert.deepEqual(guides[7], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', end: false, immediate: false },
-    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', end: true, immediate: true },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', start: false, end: false, immediate: false },
+    { workspaceId: 'test1', x: DEFAULT_GUIDE_BASE_X + DEFAULT_GUIDE_STEP_X, state: 'neutral', start: false, end: true, immediate: true },
   ])
 
   // notes (last child under personal): personal rail ends cleanly in neutral.
   assert.deepEqual(guides[8], [
-    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', end: true, immediate: false },
+    { workspaceId: 'personal', x: DEFAULT_GUIDE_BASE_X, state: 'neutral', start: false, end: true, immediate: false },
   ])
 })
 
@@ -194,22 +203,27 @@ test('computeTreeGuides highlights active lineage down to a collapsed ancestor f
   assert.equal(guides[2][1].end, true)
 })
 
-test('syncWorkspaceGuides measures real folder icon centres relative to each child row and skips redundant DOM churn', () => {
+test('syncWorkspaceGuides aligns to the inner folder SVG centre rather than a wider 24px slot wrapper', () => {
   const dom = createFakeDom()
   const sidebar = dom.document.createElement('aside')
   sidebar.setAttribute('data-slot', 'sidebar')
   dom.document.body.appendChild(sidebar)
 
+  // Real DSH layout: 24px slot wrapper carrying a 16px <svg> aligned on the left.
+  // Measuring the wrapper centre would shift the rail +4px right into child icons (17px);
+  // measuring the inner <svg> gives the true folder centre (13px).
   const rPersonal = addRow(dom, sidebar, 'workspace', 'personal', {
     rowRect: { left: 10, top: 0, right: 270, bottom: 34, width: 260, height: 34 },
-    folderRect: { left: 24, top: 9, right: 40, bottom: 25, width: 16, height: 16 }, // centre = 32 -> local 22
+    folderRect: { left: 15, top: 9, right: 39, bottom: 25, width: 24, height: 16 },
+    svgRect: { left: 15, top: 9, right: 31, bottom: 25, width: 16, height: 16 }, // centre = 23 -> local 13
   })
+  // Slot without inner <svg> clamps icon half-width to 16px (left 27 + 8 = 35 -> local 25).
   const rTest1 = addRow(dom, sidebar, 'workspace', 'test1', {
     rowRect: { left: 10, top: 34, right: 270, bottom: 68, width: 260, height: 34 },
-    folderRect: { left: 38, top: 43, right: 54, bottom: 59, width: 16, height: 16 }, // centre = 46 -> local 36
+    folderRect: { left: 27, top: 43, right: 51, bottom: 59, width: 24, height: 16 },
   })
-  // Simulate a nested child row shifted right by margin/container (left: 16 instead of 10):
-  // rail coordinates must still stay relative to this row's own left edge (32 - 16 = 16, 46 - 16 = 30).
+  // Nested child row shifted right by margin/container (left: 16 instead of 10):
+  // local coordinates stay relative to this row's own left edge (23 - 16 = 7, 35 - 16 = 19).
   const rDirect = addRow(dom, sidebar, 'session', 's-direct', {
     selected: true,
     rowRect: { left: 16, top: 68, right: 270, bottom: 102, width: 254, height: 34 },
@@ -220,11 +234,11 @@ test('syncWorkspaceGuides measures real folder icon centres relative to each chi
 
   assert.deepEqual(readGuides(rPersonal), [])
   assert.deepEqual(readGuides(rTest1), [
-    { state: 'active-split', end: false, immediate: false, left: '22px' },
+    { state: 'active-split', start: true, end: false, immediate: false, left: '13px' },
   ])
   assert.deepEqual(readGuides(rDirect), [
-    { state: 'neutral', end: true, immediate: false, left: '16px' },
-    { state: 'active', end: true, immediate: true, left: '30px' },
+    { state: 'neutral', start: false, end: true, immediate: false, left: '7px' },
+    { state: 'active', start: true, end: true, immediate: true, left: '19px' },
   ])
 
   // Second identical sync must keep the exact same container node (idempotent).
@@ -261,8 +275,11 @@ test('installWorkspaceGuides reacts to tree mode, updates, and disposes cleanly'
   assert.deepEqual(readGuides(rPersonal), [])
   assert.equal(readGuides(rTest2).length, 1)
   assert.equal(readGuides(rTest2)[0].state, 'active-split')
+  assert.equal(readGuides(rTest2)[0].start, true)
   assert.equal(readGuides(rTest).length, 2)
   assert.equal(readGuides(rTest)[1].state, 'active')
+  assert.equal(readGuides(rTest)[1].start, true)
+  assert.equal(readGuides(rTest)[1].end, true)
   assert.equal(readGuides(rTest)[1].immediate, true)
 
   // Clear all guides explicitly and restore via refresh().

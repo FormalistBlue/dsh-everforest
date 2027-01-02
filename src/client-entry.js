@@ -1067,11 +1067,50 @@ export function apply(ctx) {
     }
   }
 
+  /**
+   * Whether the running Host's `Config` schema declares `key`.
+   *
+   * After a Client HMR reload (or when a newer Client runs against an older
+   * Host), `snapshot.base` lists only the volatile fields the currently running
+   * Host registered. Sending a `set` / `unset` for an undeclared feature key is
+   * refused by the Host (which would otherwise trigger `syncFromHost()` and
+   * snap the switch back to `true`). Keep such fields localStorage-backed until
+   * the Host restarts with the updated schema.
+   */
+  function hostDeclaresFeature(snapshot, key) {
+    if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return false
+    const base = snapshot.base
+    if (base !== null && typeof base === 'object' && !Array.isArray(base) && Object.keys(base).length > 0) {
+      return typeof base[key] === 'boolean' || typeof snapshot.value?.[key] === 'boolean'
+    }
+    return true
+  }
+
+  /** Keep only mutation ops whose target field the running Host schema knows. */
+  function filterHostOps(snapshot, ops) {
+    return ops.filter((op) => {
+      const field = Array.isArray(op?.path) ? op.path[0] : undefined
+      if (field === 'light' || field === 'dark') return true
+      return isFeatureKey(field) && hostDeclaresFeature(snapshot, field)
+    })
+  }
+
+  /** Resolve a Host snapshot into local state while preserving fields the Host does not declare yet. */
+  function mergeHostSnapshotState(snapshot) {
+    const resolved = stateFromHost(snapshot.value)
+    for (const key of FEATURE_KEYS) {
+      if (!hostDeclaresFeature(snapshot, key)) resolved[key] = state[key]
+    }
+    return resolved
+  }
+
   /** Seed a pre-0.3.0 cache choice into the Host document (one-shot migration). */
   function seedHost(snapshot) {
+    const ops = filterHostOps(snapshot, stateToFullSetOps(state))
+    if (ops.length === 0) return
     const settle = beginWrite()
     try {
-      Promise.resolve(form.mutate(stateToFullSetOps(state), snapshot.revision))
+      Promise.resolve(form.mutate(ops, snapshot.revision))
         .then((accepted) => {
           settle()
           if (!accepted) syncFromHost()
@@ -1103,7 +1142,9 @@ export function apply(ctx) {
   /**
    * Persist one feature toggle as a single-field mutation, queueing it while the
    * form is still loading. Only the touched field is written, so a strength
-   * change never pins the other switches in the profile patch.
+   * change never pins the other switches in the profile patch. When the running
+   * Host schema does not declare this switch yet (e.g. client HMR before a Host
+   * restart), keep the choice in localStorage instead of sending a doomed write.
    */
   function persistFeature(key, value) {
     const snapshot = hostSnapshot()
@@ -1112,6 +1153,7 @@ export function apply(ctx) {
       return
     }
     if (snapshot.writable === false) return
+    if (!hostDeclaresFeature(snapshot, key)) return
     const ops = featureSetOps(key, value)
     if (ops.length === 0) return
     writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
@@ -1130,7 +1172,9 @@ export function apply(ctx) {
     // the controller serializes writes, so the pair ends at the inherited
     // defaults instead of losing the reset to the later-committed set.
     if (!hasUserLayer(snapshot.user) && writesInFlight === 0) return
-    writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
+    const ops = filterHostOps(snapshot, stateToUnsetOps())
+    if (ops.length === 0) return
+    writeToHost(ops, 'the saved palette choice was not cleared on the Host; the local reset still applies')
   }
 
   /**
@@ -1164,11 +1208,15 @@ export function apply(ctx) {
         // so the only remaining reasons to send it are an existing Host user
         // layer or a write already in flight that will create one.
         if (hasUserLayer(snapshot.user) || writesInFlight > 0) {
-          writeToHost(stateToUnsetOps(), 'the saved palette choice was not cleared on the Host; the local reset still applies')
+          const ops = filterHostOps(snapshot, stateToUnsetOps())
+          if (ops.length > 0) {
+            writeToHost(ops, 'the saved palette choice was not cleared on the Host; the local reset still applies')
+          }
         }
         continue
       }
       if (action.kind === 'feature') {
+        if (!hostDeclaresFeature(snapshot, action.key)) continue
         const ops = featureSetOps(action.key, action.value)
         if (ops.length > 0) writeToHost(ops, 'the feature switch was not saved to the Host; it applies to this session')
         continue
@@ -1207,7 +1255,7 @@ export function apply(ctx) {
     syncPending = false
     if (hasUserLayer(snapshot.user)) {
       seedCompleted = true
-      adoptHostState(stateFromHost(snapshot.value))
+      adoptHostState(mergeHostSnapshotState(snapshot))
       return
     }
     if (!seedCompleted && shouldSeed(snapshot.user, readStoredState())) {
@@ -1216,7 +1264,7 @@ export function apply(ctx) {
       return
     }
     seedCompleted = true
-    adoptHostState(stateFromHost(snapshot.value))
+    adoptHostState(mergeHostSnapshotState(snapshot))
   }
 
   if (typeof ctx.inject === 'function') {
