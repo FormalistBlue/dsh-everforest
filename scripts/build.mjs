@@ -60,6 +60,7 @@ const SOURCES = [
   'running-title.js',
   'running-spinner.js',
   'workspace-tree.js',
+  'workspace-guides.js',
   'session-triage.js',
   'workspace-preview.js',
   'turn-rail.js',

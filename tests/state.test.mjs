@@ -89,7 +89,7 @@ test('storage key and schema version are the documented ones', () => {
 test('default state matches Everforest Enchanted and turns every feature on', () => {
   assert.deepEqual(DEFAULT_STATE, { light: 'hard', dark: 'soft' })
   assert.deepEqual(createDefaultState(), DEFAULT_FULL)
-  assert.deepEqual(FEATURE_KEYS, ['workspaceStatusTray', 'statusTriage', 'tableTools', 'cursorAnimation'])
+  assert.deepEqual(FEATURE_KEYS, ['workspaceStatusTray', 'workspaceTreeGuides', 'statusTriage', 'tableTools', 'cursorAnimation'])
   // A fresh object every time: mutating one instance must not leak into others.
   const first = createDefaultState()
   first.light = 'soft'
@@ -437,6 +437,7 @@ test('normalizeFeatures keeps only boolean switches and fills defaults', () => {
   assert.deepEqual(normalizeFeatures(null), FEATURE_DEFAULTS)
   assert.deepEqual(normalizeFeatures({ tableTools: false, codeColoring: 'off', islandPreview: false, extra: 1 }), {
     workspaceStatusTray: true,
+    workspaceTreeGuides: true,
     statusTriage: true,
     tableTools: false,
     cursorAnimation: true,

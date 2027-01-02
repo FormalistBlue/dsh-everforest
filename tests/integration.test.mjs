@@ -1022,10 +1022,13 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
+  const workspaceGuidesStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides')
+  assert.equal(workspaceGuidesStylesheets.length, 1, 'workspace-guides stylesheet was not injected')
+  assert.ok(workspaceGuidesStylesheets[0].textContent.includes('data-everforest-tree-guides'))
   const cursorAnimationStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID + '/cursor-animation')
   assert.equal(cursorAnimationStylesheets.length, 1, 'cursor-animation stylesheet was not injected')
   assert.ok(cursorAnimationStylesheets[0].textContent.includes('data-everforest-cursor-active'))
-  assert.equal(styleTags.length, 27, 'exactly twenty-seven <style> elements (color mode + table tools + table resize + cursor animation + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + status jump bar + folded workspace preview + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
+  assert.equal(styleTags.length, 28, 'exactly twenty-eight <style> elements (color mode + table tools + table resize + cursor animation + selection + active session + navigation selection + workspace labels + running title + running spinner + workspace tree status + workspace tree guides + status jump bar + folded workspace preview + turn rail + question choices + form checkbox + hover card + timeline panel + code viewer syntax + chrome accents + plugin update + chat bubble + hero title + work steps + home whale + theme spotlight + settings)')
   assert.equal(recorded.slotRegistrations.length, 3)
   const settingsRegistration = recorded.slotRegistrations.find((entry) => entry.options.name === 'settings.section')
   assert.ok(settingsRegistration, 'the Settings page was not registered')
@@ -1192,10 +1195,11 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/work-steps').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/cursor-animation').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 0)
-  assert.equal(styleTags.length, 26)
+  assert.equal(styleTags.length, 27)
   assert.equal(recorded.injectCalls.length, 3)
   assert.deepEqual(Array.from(recorded.injectCalls[0].services), ['workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus'])
   assert.equal(recorded.injectCalls[0].delivered, false)
@@ -1211,7 +1215,7 @@ test('settings UI mounts when slots/locale arrive after apply()', async () => {
   assert.equal(recorded.slotRegistrations[2].options.name, 'plugins.bundle.config')
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.equal(styleTags.length, 27)
+  assert.equal(styleTags.length, 28)
 
   // Releasing again must not double-register (the router is idempotent).
   harness.releaseUiServices()
@@ -1736,6 +1740,20 @@ test('feature switches are live, cached and persisted as single-field mutations'
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/code-viewer').length, 1)
 
+  // Workspace tree guides: toggling off unmounts its stylesheet and controller;
+  // toggling back on restores them without touching the token layer.
+  store.setFeature('workspaceTreeGuides', false)
+  await flush()
+  assert.equal(store.getSnapshot().state.workspaceTreeGuides, false)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides').length, 0, 'workspace-guides sheet must unmount')
+  assert.equal(harness.recorded.tokenLayers.length, layersBefore, 'workspaceTreeGuides must not rebuild the token layer')
+  assert.deepEqual(form.record.mutations.at(-1).ops, [{ op: 'set', path: ['workspaceTreeGuides'], value: false }])
+  assert.equal(JSON.parse(storage.getItem(STORAGE_KEY)).workspaceTreeGuides, false)
+
+  store.setFeature('workspaceTreeGuides', true)
+  await flush()
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides').length, 1)
+
   // Cursor animation: toggling off unmounts its stylesheet and controller;
   // toggling back on restores them without touching the token layer.
   store.setFeature('cursorAnimation', false)
@@ -2131,10 +2149,11 @@ test('a failed Settings page setup is retried through the inject fallback', () =
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/work-steps').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-tools').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/table-resize').length, 1)
+  assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/workspace-guides').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/cursor-animation').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID + '/home-whale').length, 1)
   assert.equal(tagsOwnedBy(styleTags, PACKAGE_ID).length, 1)
-  assert.equal(styleTags.length, 27)
+  assert.equal(styleTags.length, 28)
   assert.equal(warnings.length, 1)
   assert.match(warnings[0], /settings UI setup failed/)
 

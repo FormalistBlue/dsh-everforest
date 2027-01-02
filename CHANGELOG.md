@@ -16,6 +16,7 @@
 ### Added
 
 - 新增输入框弹性拖尾光标动画及设置开关
+- 新增工作区树形竖向连线及设置开关
 
 ---
 
@@ -24,6 +25,7 @@
 ### Added
 
 - Add elastic-trail input cursor animation and setting toggle
+- Add workspace tree vertical indent guides and setting toggle
 
 ## [1.8.1] - 2027-01-01
 

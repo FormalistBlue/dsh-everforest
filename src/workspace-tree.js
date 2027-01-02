@@ -1724,7 +1724,11 @@ export function installWorkspaceTreeStatus (options = {}) {
     && node !== undefined
     && node.nodeType === 1
     && typeof node.getAttribute === 'function'
-    && node.getAttribute(WORKSPACE_METRICS_ATTR) !== null
+    && (
+      node.getAttribute(WORKSPACE_METRICS_ATTR) !== null
+      || node.getAttribute('data-everforest-tree-guides') !== null
+      || node.getAttribute('data-everforest-tree-guide') !== null
+    )
   const isOwnMetricsMutation = (record) => {
     if (isOwnMetricsNode(record?.target)) return true
     const added = record?.addedNodes

@@ -91,6 +91,7 @@ import { workspaceLabelStyles } from './workspace-labels.js'
 import { runningTitleStyles } from './running-title.js'
 import { runningSpinnerStyles } from './running-spinner.js'
 import { installWorkspaceTreeStatus, workspaceTreeStyles } from './workspace-tree.js'
+import { installWorkspaceGuides, workspaceGuideStyles } from './workspace-guides.js'
 import { installSessionTriage, sessionTriageStyles } from './session-triage.js'
 import { installWorkspacePreview, workspacePreviewStyles } from './workspace-preview.js'
 import { heroTitleStyles } from './hero-title.js'
@@ -538,6 +539,7 @@ export function apply(ctx) {
   // exactly as it was.
   let latestSources = null
   let workspaceTreeController = null
+  let guidesController = null
   let triageController = null
   let previewController = null
   let browserStorage = null
@@ -554,10 +556,11 @@ export function apply(ctx) {
         window: typeof window === 'undefined' ? undefined : window,
         storage: browserStorage,
         tray: state.workspaceStatusTray !== false,
-        // A1's bar is mounted into the Workspace browser root, so every sidebar
-        // (re)render that the status controller already notices also re-checks
-        // the bar and its counts.
+        // A1's bar, A2's preview and the tree guides share the Workspace
+        // browser DOM, so every sidebar (re)render that the status controller
+        // already notices also refreshes them.
         afterApply: () => {
+          if (guidesController !== null && typeof guidesController.refresh === 'function') guidesController.refresh()
           if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
           if (previewController !== null && typeof previewController.refresh === 'function') previewController.refresh()
         },
@@ -601,7 +604,7 @@ export function apply(ctx) {
         if (!workspaceList || !sessionList || !sessionStatus) return undefined
         let sourceWarned = false
         const push = () => {
-          if (workspaceTreeController === null && triageController === null && previewController === null) return
+          if (workspaceTreeController === null && guidesController === null && triageController === null && previewController === null) return
           try {
             const workspaceSnapshot = workspaceList.getSnapshot()
             const sessionSnapshot = sessionList.getSnapshot()
@@ -615,6 +618,7 @@ export function apply(ctx) {
             }
             latestSources = snapshot
             if (workspaceTreeController !== null) workspaceTreeController.update(snapshot)
+            if (guidesController !== null) guidesController.update(snapshot)
             if (triageController !== null) triageController.update(snapshot)
             if (previewController !== null) previewController.update(snapshot)
           } catch (error) {
@@ -646,6 +650,7 @@ export function apply(ctx) {
           }
           latestSources = null
           if (workspaceTreeController !== null) workspaceTreeController.clearSources()
+          if (guidesController !== null) guidesController.clearSources()
           if (triageController !== null) triageController.clearSources()
           if (previewController !== null) previewController.clearSources()
         }
@@ -710,6 +715,37 @@ export function apply(ctx) {
     return false
   }
   const featureMounts = {
+    workspaceTreeGuides() {
+      const disposers = [
+        installStyleSheet(PACKAGE_ID + '/workspace-guides', workspaceGuideStyles()),
+      ]
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = typeof window === 'undefined' ? undefined : window
+      try {
+        const controller = installWorkspaceGuides({
+          document: doc,
+          window: win,
+          storage: browserStorage,
+        })
+        guidesController = controller
+        if (latestSources !== null) controller.update(latestSources)
+        disposers.push(() => {
+          if (guidesController === controller) guidesController = null
+          controller.dispose()
+        })
+      } catch (error) {
+        console.warn(`${LOG_PREFIX} workspace tree guides could not be installed; the sidebar keeps its current look`, error)
+      }
+      return () => {
+        for (const dispose of disposers.reverse()) {
+          try {
+            dispose()
+          } catch {
+            // Already torn down with the document.
+          }
+        }
+      }
+    },
     statusTriage() {
       const disposers = [
         installStyleSheet(PACKAGE_ID + '/session-triage', sessionTriageStyles()),

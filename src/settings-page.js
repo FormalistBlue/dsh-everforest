@@ -31,6 +31,7 @@ import { tokensFor } from './tokens.js'
 import { tableToolsRoles } from './table-tools.js'
 import { sessionTriageRoles } from './session-triage.js'
 import { workspaceTreeRoles } from './workspace-tree.js'
+import { workspaceGuideRoles } from './workspace-guides.js'
 import {
   BLINK_INTERVAL_MS,
   BLINK_PAUSE_MS,
@@ -682,6 +683,48 @@ export const SETTINGS_STYLES = `
   box-sizing: border-box;
   height: 20px;
   min-height: 20px;
+}
+.everforest-preview-guides {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.everforest-preview-guide-row {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.everforest-preview-guide-bar {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  pointer-events: none;
+}
+.everforest-preview-guide-bar.everforest-is-end {
+  bottom: 4px;
+  border-bottom-left-radius: 1px;
+  border-bottom-right-radius: 1px;
+}
+.everforest-preview-guide-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.everforest-preview-guide-time {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: .75;
 }
 .everforest-preview-island {
   box-sizing: border-box;
@@ -1765,6 +1808,15 @@ const WORKSPACE_PREVIEW_ROWS = [
   },
 ]
 
+/** Sample rows for the workspace tree guides preview (Scheme A vertical indent guides). */
+const WORKSPACE_GUIDES_PREVIEW_ROWS = [
+  { key: 'root', kind: 'folder', name: 'personal', depth: 0, current: true, rails: [] },
+  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 16, state: 'active' }] },
+  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 1, selected: false, rails: [{ x: 16, state: 'active' }, { x: 28, state: 'neutral', end: true }] },
+  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 16, state: 'active-split' }] },
+  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 1, selected: true, rails: [{ x: 16, state: 'neutral', end: true }, { x: 28, state: 'active', end: true }] },
+]
+
 /** Sample chips for the status jump bar preview. */
 const TRIAGE_PREVIEW_ITEMS = [
   { key: 'warning', labelKey: 'status.warning', count: 1, colorKey: 'warning' },
@@ -1806,6 +1858,7 @@ function previewRoles() {
   if (previewRoleCache === null) {
     previewRoleCache = {
       tree: workspaceTreeRoles(),
+      guides: workspaceGuideRoles(),
       triage: sessionTriageRoles(),
       table: tableToolsRoles(),
       cursor: cursorAnimationRoles(),
@@ -2297,6 +2350,72 @@ export function createSettingsComponent(dependencies) {
     }))
   }
 
+  /** Workspace tree guides preview: nested folders and sessions with 1px vertical rails. */
+  function renderWorkspaceGuidesPreview(guides, enabled, colors, activeMini) {
+    if (!guides) return null
+    const textGreen = activeMini.fg.green
+    const selectedFill = activeMini.fg.statusline1
+    const selectedInk = activeMini.scheme === 'dark' ? activeMini.ramp.bgDim : activeMini.ramp.bg0
+    return el('div', {
+      className: 'everforest-preview-guides',
+      'data-guides-preview': enabled ? 'on' : 'off',
+    }, WORKSPACE_GUIDES_PREVIEW_ROWS.map((row) => {
+      const isFolder = row.kind === 'folder'
+      const isSelected = row.selected === true
+      const padLeft = isFolder ? (10 + row.depth * 12) : (10 + row.depth * 12 + 18)
+      const bars = enabled
+        ? row.rails.map((rail, index) => {
+          const lineColor = isSelected ? guides.lineOnSelected : guides.line
+          const activeColor = isSelected ? guides.activeOnSelected : guides.active
+          const barStyle = { left: rail.x + 'px' }
+          if (rail.state === 'active-split') {
+            barStyle.backgroundImage = 'linear-gradient(to bottom, ' + activeColor + ' 0 55%, ' + lineColor + ' 55% 100%)'
+          } else {
+            barStyle.backgroundColor = rail.state === 'active' ? activeColor : lineColor
+          }
+          return el('span', {
+            key: 'bar-' + index,
+            className: 'everforest-preview-guide-bar' + (rail.end ? ' everforest-is-end' : ''),
+            'data-guide-state': rail.state,
+            style: barStyle,
+          })
+        })
+        : null
+      const rowStyle = {
+        paddingLeft: padLeft + 'px',
+        backgroundColor: isSelected ? selectedFill : 'transparent',
+        color: isSelected ? selectedInk : (row.current ? textGreen : colors.labelPrimary),
+      }
+      const children = [
+        bars,
+        isFolder
+          ? el('span', {
+            key: 'folder',
+            className: 'everforest-preview-row-icon everforest-folder',
+            style: row.current ? { color: textGreen } : { color: colors.labelSecondary },
+          }, icon('folder', 12))
+          : null,
+        el('span', {
+          key: 'name',
+          className: 'everforest-preview-guide-name',
+          style: isFolder ? { fontWeight: row.current ? 700 : 500 } : undefined,
+        }, row.name),
+        row.time
+          ? el('span', {
+            key: 'time',
+            className: 'everforest-preview-guide-time',
+            style: { color: isSelected ? selectedInk : colors.labelSecondary },
+          }, row.time)
+          : null,
+      ]
+      return el('div', {
+        key: row.key,
+        className: 'everforest-preview-guide-row',
+        style: rowStyle,
+      }, children)
+    }))
+  }
+
   /** Status jump bar preview (or its off-state explanation). */
   function renderTriagePreview(triage, enabled, t) {
     if (!enabled) {
@@ -2520,17 +2639,20 @@ export function createSettingsComponent(dependencies) {
     const variant = activeScheme + '-' + activeStrength
     const roles = previewRoles()
     const tree = roles.tree[variant]
+    const guides = roles.guides[variant]
     const triage = roles.triage[variant]
     const table = roles.table[variant]
     const cursor = roles.cursor[variant]
     const colors = activeThemeColors(state, activeScheme)
-    const selectionBg = miniColors(activeScheme, activeStrength).ramp.bgVisual
+    const activeMini = { ...miniColors(activeScheme, activeStrength), scheme: activeScheme }
+    const selectionBg = activeMini.ramp.bgVisual
 
     const cards = FEATURE_KEYS.map((key) => {
       const enabled = state[key] !== false
       const titleId = 'everforest-feature-' + key
       let preview = null
       if (key === 'workspaceStatusTray') preview = renderWorkspacePreview(tree, enabled)
+      else if (key === 'workspaceTreeGuides') preview = renderWorkspaceGuidesPreview(guides, enabled, colors, activeMini)
       else if (key === 'statusTriage') preview = renderTriagePreview(triage, enabled, t)
       else if (key === 'tableTools') preview = renderTablePreview(table, enabled, colors, t, columns, setColumns, dragCleanupRef)
       else preview = renderCursorPreview(cursor, enabled, colors, selectionBg, t, cursorBoxRef)

@@ -10,12 +10,16 @@
  *    hint (`index.js` / `src/durable.js`);
  *  - the Settings page switches (`src/settings-page.js`).
  *
- * The four switches currently exposed:
+ * The five switches currently exposed:
  *
  *  - `workspaceStatusTray`: the per-state count tray on folded Workspace rows.
  *    Off hides the whole indicator — tray, fallback state dot and total — while
  *    the folded-row state fills, the current-path highlight and the running
  *    session-row paint stay (src/workspace-tree.js).
+ *  - `workspaceTreeGuides`: subtle 1px vertical indent guides for nested
+ *    Workspaces and their Sessions in the Workspace Tree, highlighting the
+ *    currently open Session's ancestor path without thickening
+ *    (src/workspace-guides.js). Off removes the guides cleanly.
  *  - `statusTriage`: the global status jump bar above the sidebar's Workspace
  *    browser (A1, src/session-triage.js). Off removes the bar.
  *  - `tableTools`: the whole Markdown table treatment — header band / zebra /
@@ -39,6 +43,7 @@
 /** Switches in Settings-page order, with their shipped defaults. */
 export const FEATURE_DEFAULTS = Object.freeze({
   workspaceStatusTray: true,
+  workspaceTreeGuides: true,
   statusTriage: true,
   tableTools: true,
   cursorAnimation: true,
