@@ -4605,19 +4605,21 @@ const __mod_18_workspace_guides_js = (() => {
 
 const WORKSPACE_HAS_GUIDES_ATTR = 'data-everforest-has-guides'
 
+const WORKSPACE_GUIDE_DEPTH_ATTR = 'data-everforest-guide-depth'
+
 const WORKSPACE_GUIDES_ATTR = 'data-everforest-tree-guides'
 
 const WORKSPACE_GUIDE_ATTR = 'data-everforest-tree-guide'
+
+const WORKSPACE_GUIDE_LEVEL_ATTR = 'data-everforest-guide-level'
 
 const WORKSPACE_GUIDE_START_ATTR = 'data-everforest-guide-start'
 
 const WORKSPACE_GUIDE_END_ATTR = 'data-everforest-guide-end'
 
-const WORKSPACE_GUIDE_IMMEDIATE_ATTR = 'data-everforest-guide-immediate'
+const WORKSPACE_GUIDE_STEP_PX = 16
 
-const DEFAULT_GUIDE_BASE_X = 13
-
-const DEFAULT_GUIDE_STEP_X = 12
+const MAX_GUIDE_DEPTH = 8
 
 const WORKSPACE_GUIDE_WIDTH_PX = 1
 
@@ -4690,16 +4692,23 @@ function workspaceGuideStyles () {
   const guide = `${container} > [${WORKSPACE_GUIDE_ATTR}]`
   const selectedRow = `${WORKSPACE_TREE_SCOPE} ${DSH_ANCHORS.sessionRow}[aria-selected="true"][${WORKSPACE_HAS_GUIDES_ATTR}]`
   const warningWorkspaceRow = `${WORKSPACE_TREE_SCOPE} ${DSH_ANCHORS.workspaceRow}[aria-expanded="false"][${WORKSPACE_STATUS_ATTR}="warning"][${WORKSPACE_HAS_GUIDES_ATTR}]`
-  const statusStates = ['warning', 'ongoing', 'done', 'error']
-  const statusSessionRow = `${WORKSPACE_TREE_SCOPE} ${DSH_ANCHORS.sessionRow}[${WORKSPACE_HAS_GUIDES_ATTR}]:has(${statusStates.map((s) => `[data-state="${s}"]`).join(', ')})`
 
   rules.push(cssRule(`[${WORKSPACE_GUIDES_ATTR}]`, [
     ['display', 'none'],
   ]))
 
   rules.push(cssRule(rowWithGuides, [
+    ['--everforest-wtg-base', 'calc(var(--dsh-sidebar-row-padding, 10px) - var(--dsh-sidebar-paint-inset, 4px))'],
+    ['--everforest-wtg-step', `${WORKSPACE_GUIDE_STEP_PX}px`],
     ['position', 'relative'],
+    ['padding-inline-start', 'calc(var(--everforest-wtg-base) + var(--everforest-wtg-depth, 0) * var(--everforest-wtg-step))'],
   ]))
+
+  for (let depth = 1; depth <= MAX_GUIDE_DEPTH; depth += 1) {
+    rules.push(cssRule(`${rowWithGuides}[${WORKSPACE_GUIDE_DEPTH_ATTR}="${depth}"]`, [
+      ['--everforest-wtg-depth', String(depth)],
+    ]))
+  }
 
   rules.push(cssRule(container, [
     ['display', 'block'],
@@ -4712,16 +4721,22 @@ function workspaceGuideStyles () {
 
   rules.push(cssRule(guide, [
     ['position', 'absolute'],
-    ['top', '-2px'],
-    ['bottom', '-2px'],
+    ['top', '-3px'],
+    ['bottom', '-3px'],
+    ['left', 'calc(var(--everforest-wtg-base) + 7.5px + var(--everforest-wtg-level, 0) * var(--everforest-wtg-step))'],
     ['width', `${WORKSPACE_GUIDE_WIDTH_PX}px`],
     ['pointer-events', 'none'],
-    ['--everforest-wtg-cur', 'var(--everforest-wtg-line)'],
-    ['background-color', 'var(--everforest-wtg-cur)'],
+    ['background-color', 'var(--everforest-wtg-line)'],
   ]))
 
+  for (let level = 0; level < MAX_GUIDE_DEPTH; level += 1) {
+    rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_LEVEL_ATTR}="${level}"]`, [
+      ['--everforest-wtg-level', String(level)],
+    ]))
+  }
+
   rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}="active"]`, [
-    ['--everforest-wtg-cur', 'var(--everforest-wtg-active)'],
+    ['background-color', 'var(--everforest-wtg-active)'],
   ]))
 
   rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}="active-split"]`, [
@@ -4736,7 +4751,7 @@ function workspaceGuideStyles () {
   ]))
 
   rules.push(cssRule(`${container} > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
-    ['bottom', '6px'],
+    ['bottom', '4px'],
     ['border-bottom-left-radius', '1px'],
     ['border-bottom-right-radius', '1px'],
   ]))
@@ -4745,132 +4760,20 @@ function workspaceGuideStyles () {
     ['--everforest-wtg-line', 'var(--everforest-wtg-selected-line)'],
     ['--everforest-wtg-active', 'var(--everforest-wtg-selected-active)'],
   ]))
+  rules.push(cssRule(`${selectedRow} > [${WORKSPACE_GUIDES_ATTR}] > [${WORKSPACE_GUIDE_ATTR}]`, [
+    ['top', '0'],
+    ['bottom', '0'],
+  ]))
+  rules.push(cssRule(`${selectedRow} > [${WORKSPACE_GUIDES_ATTR}] > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
+    ['bottom', '4px'],
+  ]))
 
   rules.push(cssRule(warningWorkspaceRow, [
     ['--everforest-wtg-line', 'var(--everforest-wtg-warning-line)'],
     ['--everforest-wtg-active', 'var(--everforest-wtg-warning-active)'],
   ]))
 
-  const immediateGuide = `${statusSessionRow} > [${WORKSPACE_GUIDES_ATTR}] > [${WORKSPACE_GUIDE_ATTR}][${WORKSPACE_GUIDE_IMMEDIATE_ATTR}="true"]`
-  rules.push(cssRule(`${immediateGuide}:not([${WORKSPACE_GUIDE_ATTR}="active-split"]):not([${WORKSPACE_GUIDE_END_ATTR}="true"])`, [
-    ['background-color', 'transparent'],
-    ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-cur) 0 calc(50% - 8px), transparent calc(50% - 8px) calc(50% + 8px), var(--everforest-wtg-cur) calc(50% + 8px) 100%)'],
-  ]))
-  rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_ATTR}="active-split"]:not([${WORKSPACE_GUIDE_END_ATTR}="true"])`, [
-    ['background-color', 'transparent'],
-    ['background-image', 'linear-gradient(to bottom, var(--everforest-wtg-active) 0 calc(50% - 8px), transparent calc(50% - 8px) calc(50% + 8px), var(--everforest-wtg-line) calc(50% + 8px) 100%)'],
-  ]))
-  rules.push(cssRule(`${immediateGuide}[${WORKSPACE_GUIDE_END_ATTR}="true"]`, [
-    ['background-color', 'transparent'],
-    ['background-image', 'none'],
-  ]))
-
   return rules.join('\n\n')
-}
-
-function findWorkspaceIconSlot (row) {
-  if (row === null || row === undefined) return null
-  const children = row.children
-  let fallback = null
-  if (children !== null && children !== undefined && typeof children.length === 'number') {
-    for (let index = 0; index < children.length; index += 1) {
-      const child = children[index]
-      if (child === null || child === undefined) continue
-      const cls = typeof child.className === 'string'
-        ? child.className
-        : (typeof child.getAttribute === 'function' ? child.getAttribute('class') ?? '' : '')
-      if (cls.includes('folder')) return child
-      if (fallback === null && cls.includes('chevron')) fallback = child
-    }
-  }
-  if (fallback !== null) return fallback
-  if (typeof row.querySelector === 'function') {
-    try {
-      return row.querySelector('[class*="folder"], [class*="chevron"]')
-    } catch {
-      return null
-    }
-  }
-  return null
-}
-
-function findSlotGraphic (slot) {
-  if (slot === null || slot === undefined) return null
-  if (typeof slot.tagName === 'string' && slot.tagName.toUpperCase() === 'SVG') return slot
-  const children = slot.children
-  if (children !== null && children !== undefined && typeof children.length === 'number') {
-    for (let index = 0; index < children.length; index += 1) {
-      const child = children[index]
-      if (child !== null && child !== undefined && typeof child.tagName === 'string' && child.tagName.toUpperCase() === 'SVG') {
-        return child
-      }
-    }
-  }
-  if (typeof slot.querySelector === 'function') {
-    try {
-      return slot.querySelector('svg')
-    } catch {
-      return null
-    }
-  }
-  return null
-}
-
-function measureWorkspaceRail (row) {
-  if (row === null || row === undefined || typeof row.getBoundingClientRect !== 'function') return null
-  let rowRect
-  try {
-    rowRect = row.getBoundingClientRect()
-  } catch {
-    return null
-  }
-  if (rowRect === null || rowRect === undefined || typeof rowRect.width !== 'number' || rowRect.width <= 0) return null
-  const slot = findWorkspaceIconSlot(row)
-  if (slot === null) return null
-  const graphic = findSlotGraphic(slot)
-  if (graphic !== null && typeof graphic.getBoundingClientRect === 'function') {
-    try {
-      const graphicRect = graphic.getBoundingClientRect()
-      if (graphicRect !== null && graphicRect !== undefined && typeof graphicRect.width === 'number' && graphicRect.width > 0) {
-        return {
-          absX: graphicRect.left + graphicRect.width / 2,
-          rowLeft: rowRect.left,
-        }
-      }
-    } catch {
-
-    }
-  }
-  if (typeof slot.getBoundingClientRect === 'function') {
-    let slotRect
-    try {
-      slotRect = slot.getBoundingClientRect()
-    } catch {
-      slotRect = null
-    }
-    if (slotRect !== null && slotRect !== undefined && typeof slotRect.width === 'number' && slotRect.width > 0) {
-
-      const iconWidth = Math.min(slotRect.width, 16)
-      return {
-        absX: slotRect.left + iconWidth / 2,
-        rowLeft: rowRect.left,
-      }
-    }
-  }
-  return null
-}
-
-function measureRowLeft (row) {
-  if (row === null || row === undefined || typeof row.getBoundingClientRect !== 'function') return null
-  try {
-    const rect = row.getBoundingClientRect()
-    if (rect !== null && rect !== undefined && typeof rect.width === 'number' && rect.width > 0 && typeof rect.left === 'number') {
-      return rect.left
-    }
-  } catch {
-    return null
-  }
-  return null
 }
 
 function sessionOwnerMap (workspaces) {
@@ -4911,14 +4814,10 @@ function computeTreeGuides (items, sources = null) {
   const openSessionId = currentRowSessionId(summaries)
 
   const wsIndex = new Map()
-  const wsRailAbsX = new Map()
   for (let index = 0; index < list.length; index += 1) {
     const item = list[index]
-    if (item.kind === 'workspace') {
-      if (!wsIndex.has(item.id)) {
-        wsIndex.set(item.id, index)
-        if (typeof item.railAbsX === 'number') wsRailAbsX.set(item.id, item.railAbsX)
-      }
+    if (item.kind === 'workspace' && !wsIndex.has(item.id)) {
+      wsIndex.set(item.id, index)
     }
   }
 
@@ -5010,25 +4909,24 @@ function computeTreeGuides (items, sources = null) {
     }
   }
 
-  return list.map((item, index) => {
+  return list.map((_, index) => {
     const ancestors = rowAncestors[index]
     if (ancestors.length === 0) return []
-    return ancestors.map((ancId, level) => {
-      const ancAbsX = wsRailAbsX.get(ancId)
-      const x = typeof ancAbsX === 'number' && typeof item.rowLeft === 'number'
-        ? Math.round(ancAbsX - item.rowLeft)
-        : DEFAULT_GUIDE_BASE_X + level * DEFAULT_GUIDE_STEP_X
+    const visibleCount = Math.min(ancestors.length, MAX_GUIDE_DEPTH)
+    const guides = []
+    for (let level = 0; level < visibleCount; level += 1) {
+      const ancId = ancestors[level]
       const start = firstDescIndex.get(ancId) === index
       const end = lastDescIndex.get(ancId) === index
-      const immediate = item.kind === 'session' && level === ancestors.length - 1
       const span = activeSpan.get(ancId)
       let state = 'neutral'
       if (span !== undefined && index > span.startIdx && index <= span.targetIdx) {
         if (index === span.targetIdx && !end) state = 'active-split'
         else state = 'active'
       }
-      return { workspaceId: ancId, x, state, start, end, immediate }
-    })
+      guides.push({ workspaceId: ancId, level, state, start, end })
+    }
+    return guides
   })
 }
 
@@ -5058,13 +4956,14 @@ function clearRowGuides (row) {
 
     }
   }
-  if (typeof row.removeAttribute === 'function' && row.getAttribute(WORKSPACE_HAS_GUIDES_ATTR) !== null) {
-    row.removeAttribute(WORKSPACE_HAS_GUIDES_ATTR)
+  if (typeof row.removeAttribute === 'function') {
+    if (row.getAttribute(WORKSPACE_HAS_GUIDES_ATTR) !== null) row.removeAttribute(WORKSPACE_HAS_GUIDES_ATTR)
+    if (row.getAttribute(WORKSPACE_GUIDE_DEPTH_ATTR) !== null) row.removeAttribute(WORKSPACE_GUIDE_DEPTH_ATTR)
   }
 }
 
 function guideSignature (guides) {
-  return guides.map((g) => `${g.x}:${g.state}:${g.start ? 1 : 0}:${g.end ? 1 : 0}:${g.immediate ? 1 : 0}`).join('|')
+  return guides.map((g) => `${g.level}:${g.state}:${g.start ? 1 : 0}:${g.end ? 1 : 0}`).join('|')
 }
 
 function syncRowGuides (row, doc, guides) {
@@ -5076,9 +4975,15 @@ function syncRowGuides (row, doc, guides) {
     clearRowGuides(row)
     return
   }
+  const depth = String(Math.min(guides.length, MAX_GUIDE_DEPTH))
   const signature = guideSignature(guides)
   const existing = guideContainers(row)
-  if (existing.length === 1 && row.getAttribute(WORKSPACE_HAS_GUIDES_ATTR) === signature && existing[0].getAttribute(WORKSPACE_GUIDES_ATTR) === signature) {
+  if (
+    existing.length === 1
+    && row.getAttribute(WORKSPACE_HAS_GUIDES_ATTR) === signature
+    && row.getAttribute(WORKSPACE_GUIDE_DEPTH_ATTR) === depth
+    && existing[0].getAttribute(WORKSPACE_GUIDES_ATTR) === signature
+  ) {
     return
   }
   for (const container of existing) {
@@ -5096,18 +5001,14 @@ function syncRowGuides (row, doc, guides) {
     for (const guide of guides) {
       const bar = doc.createElement('span')
       bar.setAttribute(WORKSPACE_GUIDE_ATTR, guide.state)
+      bar.setAttribute(WORKSPACE_GUIDE_LEVEL_ATTR, String(guide.level))
       if (guide.start) bar.setAttribute(WORKSPACE_GUIDE_START_ATTR, 'true')
       if (guide.end) bar.setAttribute(WORKSPACE_GUIDE_END_ATTR, 'true')
-      if (guide.immediate) bar.setAttribute(WORKSPACE_GUIDE_IMMEDIATE_ATTR, 'true')
-      if (bar.style !== null && bar.style !== undefined) {
-        bar.style.left = `${guide.x}px`
-      } else {
-        bar.setAttribute('style', `left:${guide.x}px`)
-      }
       container.appendChild(bar)
     }
     row.appendChild(container)
     if (typeof row.setAttribute === 'function') {
+      row.setAttribute(WORKSPACE_GUIDE_DEPTH_ATTR, depth)
       row.setAttribute(WORKSPACE_HAS_GUIDES_ATTR, signature)
     }
   } catch {
@@ -5144,23 +5045,16 @@ function syncWorkspaceGuides (doc, sources, mode) {
   const items = rows.map((row) => {
     const rowKey = row.getAttribute('data-row-key') ?? ''
     if (rowKey.startsWith('workspace:')) {
-      const id = rowKey.slice('workspace:'.length)
-      const measured = measureWorkspaceRail(row)
       return {
         kind: 'workspace',
-        id,
+        id: rowKey.slice('workspace:'.length),
         current: row.getAttribute(WORKSPACE_CURRENT_ATTR) !== null,
-        railAbsX: measured !== null ? measured.absX : null,
-        rowLeft: measured !== null ? measured.rowLeft : measureRowLeft(row),
       }
     }
-    const id = rowKey.slice('session:'.length)
     return {
       kind: 'session',
-      id,
+      id: rowKey.slice('session:'.length),
       selected: row.getAttribute('aria-selected') === 'true',
-      railAbsX: null,
-      rowLeft: measureRowLeft(row),
     }
   })
   const allGuides = computeTreeGuides(items, sources)
@@ -5176,7 +5070,6 @@ function clearAllWorkspaceGuides (doc) {
 
 function installWorkspaceGuides (options = {}) {
   const doc = options.document
-  const win = options.window
   const storage = options.storage ?? null
   const noop = {
     update () {},
@@ -5188,20 +5081,6 @@ function installWorkspaceGuides (options = {}) {
 
   let sources = null
   let disposed = false
-  let frame = null
-
-  const requestFrame = win !== null && win !== undefined && typeof win.requestAnimationFrame === 'function'
-    ? win.requestAnimationFrame.bind(win)
-    : null
-  const cancelFrame = win !== null && win !== undefined && typeof win.cancelAnimationFrame === 'function'
-    ? win.cancelAnimationFrame.bind(win)
-    : null
-  const addWinListener = win !== null && win !== undefined && typeof win.addEventListener === 'function'
-    ? win.addEventListener.bind(win)
-    : null
-  const removeWinListener = win !== null && win !== undefined && typeof win.removeEventListener === 'function'
-    ? win.removeEventListener.bind(win)
-    : null
 
   const currentMode = () => {
     try {
@@ -5228,28 +5107,6 @@ function installWorkspaceGuides (options = {}) {
     }
   }
 
-  const schedule = () => {
-    if (disposed) return
-    if (requestFrame !== null) {
-      if (frame !== null) return
-      frame = requestFrame(() => {
-        frame = null
-        apply()
-      })
-      return
-    }
-    apply()
-  }
-
-  const onResize = () => schedule()
-  if (addWinListener !== null) {
-    try {
-      addWinListener('resize', onResize)
-    } catch {
-
-    }
-  }
-
   apply()
 
   return {
@@ -5269,20 +5126,6 @@ function installWorkspaceGuides (options = {}) {
     dispose () {
       if (disposed) return
       disposed = true
-      if (frame !== null && cancelFrame !== null) {
-        try {
-          cancelFrame(frame)
-        } catch {
-
-        }
-      }
-      if (removeWinListener !== null) {
-        try {
-          removeWinListener('resize', onResize)
-        } catch {
-
-        }
-      }
       try {
         clearAllWorkspaceGuides(doc)
       } catch {
@@ -5292,7 +5135,7 @@ function installWorkspaceGuides (options = {}) {
   }
 }
 
-  return { WORKSPACE_HAS_GUIDES_ATTR, WORKSPACE_GUIDES_ATTR, WORKSPACE_GUIDE_ATTR, WORKSPACE_GUIDE_START_ATTR, WORKSPACE_GUIDE_END_ATTR, WORKSPACE_GUIDE_IMMEDIATE_ATTR, DEFAULT_GUIDE_BASE_X, DEFAULT_GUIDE_STEP_X, WORKSPACE_GUIDE_WIDTH_PX, workspaceGuideRoles, workspaceGuideStyles, computeTreeGuides, clearRowGuides, syncWorkspaceGuides, clearAllWorkspaceGuides, installWorkspaceGuides }
+  return { WORKSPACE_HAS_GUIDES_ATTR, WORKSPACE_GUIDE_DEPTH_ATTR, WORKSPACE_GUIDES_ATTR, WORKSPACE_GUIDE_ATTR, WORKSPACE_GUIDE_LEVEL_ATTR, WORKSPACE_GUIDE_START_ATTR, WORKSPACE_GUIDE_END_ATTR, WORKSPACE_GUIDE_STEP_PX, MAX_GUIDE_DEPTH, WORKSPACE_GUIDE_WIDTH_PX, workspaceGuideRoles, workspaceGuideStyles, computeTreeGuides, clearRowGuides, syncWorkspaceGuides, clearAllWorkspaceGuides, installWorkspaceGuides }
 })()
 
 // ---------------------------------------------------------------- src/session-triage.js
@@ -11303,10 +11146,10 @@ const WORKSPACE_PREVIEW_ROWS = [
 
 const WORKSPACE_GUIDES_PREVIEW_ROWS = [
   { key: 'root', kind: 'folder', name: 'personal', depth: 0, current: true, rails: [] },
-  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 16, state: 'active' }] },
-  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 1, selected: false, rails: [{ x: 16, state: 'active' }, { x: 28, state: 'neutral', end: true }] },
-  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 16, state: 'active-split' }] },
-  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 1, selected: true, rails: [{ x: 16, state: 'neutral', end: true }, { x: 28, state: 'active', end: true }] },
+  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 15.5, state: 'active', start: true }] },
+  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 2, selected: false, rails: [{ x: 15.5, state: 'active' }, { x: 31.5, state: 'neutral', start: true, end: true }] },
+  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 15.5, state: 'active-split' }] },
+  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 2, selected: true, rails: [{ x: 15.5, state: 'neutral', end: true }, { x: 31.5, state: 'active', start: true, end: true }] },
 ]
 
 const TRIAGE_PREVIEW_ITEMS = [
@@ -11801,7 +11644,7 @@ function createSettingsComponent(dependencies) {
     }, WORKSPACE_GUIDES_PREVIEW_ROWS.map((row) => {
       const isFolder = row.kind === 'folder'
       const isSelected = row.selected === true
-      const padLeft = isFolder ? (10 + row.depth * 12) : (10 + row.depth * 12 + 18)
+      const padLeft = 10 + row.depth * 16
       const bars = enabled
         ? row.rails.map((rail, index) => {
           const lineColor = isSelected ? guides.lineOnSelected : guides.line

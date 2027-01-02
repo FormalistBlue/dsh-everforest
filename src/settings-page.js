@@ -1808,13 +1808,13 @@ const WORKSPACE_PREVIEW_ROWS = [
   },
 ]
 
-/** Sample rows for the workspace tree guides preview (Scheme A vertical indent guides). */
+/** Sample rows for the workspace tree guides preview (Scheme A, 16px step + session depth+1). */
 const WORKSPACE_GUIDES_PREVIEW_ROWS = [
   { key: 'root', kind: 'folder', name: 'personal', depth: 0, current: true, rails: [] },
-  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 16, state: 'active' }] },
-  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 1, selected: false, rails: [{ x: 16, state: 'active' }, { x: 28, state: 'neutral', end: true }] },
-  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 16, state: 'active-split' }] },
-  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 1, selected: true, rails: [{ x: 16, state: 'neutral', end: true }, { x: 28, state: 'active', end: true }] },
+  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 15.5, state: 'active', start: true }] },
+  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 2, selected: false, rails: [{ x: 15.5, state: 'active' }, { x: 31.5, state: 'neutral', start: true, end: true }] },
+  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 15.5, state: 'active-split' }] },
+  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 2, selected: true, rails: [{ x: 15.5, state: 'neutral', end: true }, { x: 31.5, state: 'active', start: true, end: true }] },
 ]
 
 /** Sample chips for the status jump bar preview. */
@@ -2362,7 +2362,7 @@ export function createSettingsComponent(dependencies) {
     }, WORKSPACE_GUIDES_PREVIEW_ROWS.map((row) => {
       const isFolder = row.kind === 'folder'
       const isSelected = row.selected === true
-      const padLeft = isFolder ? (10 + row.depth * 12) : (10 + row.depth * 12 + 18)
+      const padLeft = 10 + row.depth * 16
       const bars = enabled
         ? row.rails.map((rail, index) => {
           const lineColor = isSelected ? guides.lineOnSelected : guides.line
