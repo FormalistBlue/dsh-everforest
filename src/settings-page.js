@@ -701,6 +701,9 @@ export const SETTINGS_STYLES = `
   font-size: 12px;
   line-height: 18px;
 }
+.everforest-preview-guide-row .everforest-preview-row-icon.everforest-folder {
+  opacity: 1;
+}
 .everforest-preview-guide-bar {
   position: absolute;
   top: -1px;
@@ -734,6 +737,7 @@ export const SETTINGS_STYLES = `
   border-radius: 9999px;
   corner-shape: round;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  cursor: pointer;
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -924,23 +928,6 @@ export const SETTINGS_STYLES = `
   pointer-events: none;
   z-index: 2;
 }
-.everforest-preview-cursor-hint {
-  position: absolute;
-  right: 8px;
-  bottom: 6px;
-  z-index: 1;
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 10.5px;
-  line-height: 16px;
-  opacity: .72;
-  pointer-events: none;
-}
-@media (max-width: 420px) {
-  .everforest-preview-cursor-hint {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .everforest-preview-spinner {
     animation: none;
@@ -1068,16 +1055,16 @@ const CURSOR_PREVIEW_LINE_KEYS = [
  * horizontal sweeps and diagonal cross-line leaps (125ms elastic trail).
  */
 const CURSOR_PREVIEW_STEPS = [
-  { line: 0, ratio: 0.25, delta: 0, wait: 460 },
-  { line: 0, ratio: 0.25, delta: 1, wait: 115 },
-  { line: 0, ratio: 0.25, delta: 2, wait: 115 },
-  { line: 0, ratio: 0.25, delta: 3, wait: 115 },
-  { line: 0, ratio: 0.25, delta: 4, wait: 520 },
-  { line: 2, ratio: 0.92, delta: 0, wait: 760 },
-  { line: 2, ratio: 0.14, delta: 0, wait: 620 },
-  { line: 0, ratio: 0.88, delta: 0, wait: 760 },
-  { line: 1, ratio: 0.34, delta: 0, wait: 640 },
-  { line: 1, ratio: 0.82, delta: 0, wait: 560 },
+  { line: 0, ratio: 0.25, delta: 0, wait: 850 },
+  { line: 0, ratio: 0.25, delta: 1, wait: 220 },
+  { line: 0, ratio: 0.25, delta: 2, wait: 220 },
+  { line: 0, ratio: 0.25, delta: 3, wait: 220 },
+  { line: 0, ratio: 0.25, delta: 4, wait: 950 },
+  { line: 2, ratio: 0.92, delta: 0, wait: 1250 },
+  { line: 2, ratio: 0.14, delta: 0, wait: 1050 },
+  { line: 0, ratio: 0.88, delta: 0, wait: 1250 },
+  { line: 1, ratio: 0.34, delta: 0, wait: 1100 },
+  { line: 1, ratio: 0.82, delta: 0, wait: 1000 },
 ]
 
 /** Pause automatic patrol after a manual click inside the preview (ms). */
@@ -1811,10 +1798,10 @@ const WORKSPACE_PREVIEW_ROWS = [
 /** Sample rows for the workspace tree guides preview (Scheme A, 16px step + session depth+1). */
 const WORKSPACE_GUIDES_PREVIEW_ROWS = [
   { key: 'root', kind: 'folder', name: 'personal', depth: 0, current: true, rails: [] },
-  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 15.5, state: 'active', start: true }] },
-  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 2, selected: false, rails: [{ x: 15.5, state: 'active' }, { x: 31.5, state: 'neutral', start: true, end: true }] },
-  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 15.5, state: 'active-split' }] },
-  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 2, selected: true, rails: [{ x: 15.5, state: 'neutral', end: true }, { x: 31.5, state: 'active', start: true, end: true }] },
+  { key: 'sib', kind: 'folder', name: 'docs', depth: 1, current: false, rails: [{ x: 16.5, state: 'active', start: true }] },
+  { key: 'sib-s', kind: 'session', name: 'Release notes', time: '1d', depth: 2, selected: false, rails: [{ x: 16.5, state: 'active' }, { x: 32.5, state: 'neutral', start: true, end: true }] },
+  { key: 'sub', kind: 'folder', name: 'app', depth: 1, current: true, rails: [{ x: 16.5, state: 'active-split' }] },
+  { key: 'leaf', kind: 'session', name: 'Tree guides', time: '2m', depth: 2, selected: true, rails: [{ x: 16.5, state: 'neutral', end: true }, { x: 32.5, state: 'active', start: true, end: true }] },
 ]
 
 /** Sample chips for the status jump bar preview. */
@@ -1948,6 +1935,12 @@ export function createSettingsComponent(dependencies) {
     if (name === 'folder') {
       return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round' },
         h('path', { d: 'M2 4.2A1.2 1.2 0 0 1 3.2 3h3l1.3 1.5h5.3A1.2 1.2 0 0 1 14 5.7v6.1a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8V4.2Z' }))
+    }
+    if (name === 'folderOpen') {
+      return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round' }, [
+        h('path', { key: 'back', d: 'M2.4 13.5C2 13.3 1.7 12.9 1.7 12.4V3.4C1.7 2.85 2.15 2.4 2.7 2.4H5.3C5.6 2.4 5.88 2.53 6.08 2.75L7.35 4.05C7.55 4.26 7.83 4.38 8.12 4.38H12.9C13.45 4.38 13.9 4.83 13.9 5.38V7.2' }),
+        h('path', { key: 'front', fill: 'currentColor', fillOpacity: 0.16, d: 'M3.25 8.05C3.37 7.55 3.82 7.2 4.33 7.2H14.2C14.88 7.2 15.38 7.83 15.22 8.49L14.22 12.65C14.09 13.18 13.62 13.55 13.07 13.55H2.85C2.22 13.55 1.75 12.96 1.9 12.35L3.25 8.05Z' }),
+      ])
     }
     if (name === 'chevronRight') {
       return h('svg', { ...base, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' },
@@ -2393,7 +2386,7 @@ export function createSettingsComponent(dependencies) {
             key: 'folder',
             className: 'everforest-preview-row-icon everforest-folder',
             style: row.current ? { color: textGreen } : { color: colors.labelSecondary },
-          }, icon('folder', 12))
+          }, icon('folderOpen', 14))
           : null,
         el('span', {
           key: 'name',
@@ -2600,7 +2593,6 @@ export function createSettingsComponent(dependencies) {
       className: 'everforest-preview-cursor-box',
       'data-cursor-preview': enabled ? 'on' : 'off',
       'data-cursor-color': enabled ? cursor.color : colors.labelPrimary,
-      title: t('preview.cursor.hint'),
       style: {
         backgroundColor: colors.inputMajor || colors.bgBase,
         border: '0.5px solid ' + colors.borderL2,
@@ -2618,14 +2610,6 @@ export function createSettingsComponent(dependencies) {
         className: 'everforest-preview-cursor-canvas',
         'aria-hidden': 'true',
       }),
-      el('span', {
-        key: 'hint',
-        className: 'everforest-preview-cursor-hint',
-        style: {
-          backgroundColor: colors.bgBase,
-          color: colors.labelSecondary,
-        },
-      }, t('preview.cursor.hint')),
     ])
   }
 

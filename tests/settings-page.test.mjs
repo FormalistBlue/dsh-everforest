@@ -365,12 +365,13 @@ test('SETTINGS_STYLES uses only design tokens for interface colors', () => {
     assert.ok(SETTINGS_STYLES.includes(marker), 'stylesheet is missing ' + marker)
   }
 
-  // Retired controls must stay gone (0.4.x color mode, old swatch cards).
+  // Retired controls must stay gone (0.4.x color mode, old swatch cards, removed cursor hint).
   for (const gone of [
     '.everforest-color-mode',
     '.everforest-color-mode-swatch',
     '.everforest-swatch',
     '.everforest-appearance-cubes',
+    '.everforest-preview-cursor-hint',
   ]) {
     assert.equal(SETTINGS_STYLES.includes(gone), false, 'stylesheet still styles ' + gone)
   }
@@ -409,7 +410,8 @@ test('preview interaction and stable-height styles are present', () => {
   // The workspace rows must keep the same height with and without the island tray.
   assert.match(SETTINGS_STYLES, /\.everforest-preview-row\s*\{[^}]*min-height:\s*33px;/)
   assert.match(SETTINGS_STYLES, /\.everforest-preview-row-end\s*\{[^}]*min-height:\s*20px;/)
-  // Triage preview tabs show the hand cursor; table header dividers show col-resize.
+  // Workspace status pills and triage preview tabs show the hand cursor; table header dividers show col-resize.
+  assert.match(SETTINGS_STYLES, /\.everforest-preview-island\s*\{[^}]*cursor:\s*pointer;/)
   assert.match(SETTINGS_STYLES, /\.everforest-preview-triage-tab\s*\{[^}]*cursor:\s*pointer;/)
   assert.match(SETTINGS_STYLES, /\.everforest-table-resizer\s*\{[^}]*cursor:\s*col-resize;/)
 })
@@ -579,7 +581,6 @@ test('locale dictionaries are complete and mirrored', () => {
     'preview.cursor.line1',
     'preview.cursor.line2',
     'preview.cursor.line3',
-    'preview.cursor.hint',
     'aria.card',
     'aria.group',
   ]
@@ -628,6 +629,7 @@ test('locale dictionaries are complete and mirrored', () => {
     'colorMode.experimental',
     'hint.scheme',
     'hint.storage',
+    'preview.cursor.hint',
   ]) {
     assert.equal(EN[removed], undefined, 'EN still has removed key ' + removed)
     assert.equal(ZH[removed], undefined, 'ZH still has removed key ' + removed)
@@ -1040,9 +1042,20 @@ test('turning a feature off shows its off state in the 2A preview', () => {
   assert.equal(rows[0].props.style.backgroundColor, treeRoles.ongoing.fill)
   assert.equal(rows[1].props.style.backgroundColor, treeRoles.warning.fill)
 
-  // Workspace tree guides: on shows vertical guide bars, off hides them.
+  // Workspace tree guides: on shows vertical guide bars and sidebar open-folder icons, off hides the bars.
   const guidesOn = findOne(workspaceOn, (node) => node.props && node.props['data-feature-card'] === 'workspaceTreeGuides')
   assert.ok(findAll(guidesOn, byClass('everforest-preview-guide-bar')).length > 0)
+  const guideFolders = findAll(guidesOn, byClass('everforest-folder'))
+  assert.equal(guideFolders.length, 3)
+  for (const folder of guideFolders) {
+    const svg = findOne(folder, (node) => node.type === 'svg')
+    assert.ok(svg, 'guide folder row must render an SVG icon')
+    assert.equal(svg.props.width, 14)
+    const paths = findAll(svg, (node) => node.type === 'path')
+    assert.equal(paths.length, 2, 'sidebar open-folder icon has back outline and front flap paths')
+    assert.equal(paths[1].props.fill, 'currentColor')
+    assert.ok(paths[1].props.fillOpacity > 0 && paths[1].props.fillOpacity < 1)
+  }
   const guidesOff = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark', workspaceTreeGuides: false }) }).tree
   const guidesOffCard = findOne(guidesOff, (node) => node.props && node.props['data-feature-card'] === 'workspaceTreeGuides')
   assert.equal(findAll(guidesOffCard, byClass('everforest-preview-guide-bar')).length, 0)
@@ -1102,12 +1115,13 @@ test('turning a feature off shows its off state in the 2A preview', () => {
   assert.ok(cursorBoxOn)
   assert.equal(cursorBoxOn.props['data-cursor-preview'], 'on')
   assert.equal(cursorBoxOn.props['data-cursor-color'], cursorRole.color)
+  assert.equal(cursorBoxOn.props.title, undefined)
   assert.equal(findAll(cursorBoxOn, byClass('everforest-preview-cursor-line')).length, 3)
   const selBands = findAll(cursorBoxOn, byClass('everforest-preview-cursor-sel'))
   assert.equal(selBands.length, 3)
   assert.equal(selBands[0].props.style.backgroundColor, palette.RAMPS.dark.soft.bgVisual)
   assert.ok(findOne(cursorBoxOn, byClass('everforest-preview-cursor-canvas')))
-  assert.equal(textContent(findOne(cursorBoxOn, byClass('everforest-preview-cursor-hint'))), EN['preview.cursor.hint'])
+  assert.equal(findOne(cursorBoxOn, byClass('everforest-preview-cursor-hint')), undefined)
 
   const cursorOff = renderPage({ store: createMockStore({ colorScheme: 'dark', preference: 'dark', cursorAnimation: false }) }).tree
   const cursorOffCard = findOne(cursorOff, (node) => node.props && node.props['data-feature-card'] === 'cursorAnimation')
@@ -1296,10 +1310,10 @@ test('Simplified Chinese renders translated copy and labels', () => {
   const descs = findAll(tree, byClass('everforest-feature-desc'))
   assert.deepEqual(descs.map(textContent), [
     '在工作区右侧展示各状态计数；关闭后仅保留行底色',
-    '在工作区树中为文件夹与会话显示柔和的层级竖线，并高亮当前会话所在路径',
+    '在工作区树中为文件夹与会话显示层级竖线',
     '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
     '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
-    '为页面内的单行与多行输入框启用平滑弹性拖尾光标动画',
+    '为输入框启用平滑弹性拖尾光标动画',
   ])
   const switches = findAll(tree, isSwitch)
   assert.equal(switches.length, 5)
@@ -1585,12 +1599,12 @@ test('observeCursorPreview animates on pointer leap, snaps when disabled, and cl
 
   // An immediate ResizeObserver / fonts.ready callback must not cancel the automatic patrol timer.
   resizeCallback()
-  const stepEntry = [...timers.entries()].find(([, entry]) => entry.delay === 460)
+  const stepEntry = [...timers.entries()].find(([, entry]) => entry.delay === 850)
   assert.ok(stepEntry, 'automatic patrol timer is scheduled on initial mount without clicking')
 
   // Firing the scheduled patrol step moves the cursor automatically with the spring animation.
   timers.delete(stepEntry[0])
-  nowMs += 460
+  nowMs += 850
   stepEntry[1].fn()
   assert.ok(frames.size > 0, 'automatic patrol step starts spring animation loop')
   nowMs += 16
