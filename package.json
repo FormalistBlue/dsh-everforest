@@ -1,6 +1,6 @@
 {
   "name": "dsh-everforest",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "DeepSeek Harness 的 Everforest 配色主题。以森林为基调，温暖柔和的护眼主题。",
   "type": "module",
   "main": "index.js",

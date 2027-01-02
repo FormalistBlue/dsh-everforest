@@ -11,12 +11,24 @@
 
 ## [Unreleased]
 
+## [1.8.2] - 2027-01-02
+
 **中文**
 
 ### Added
 
 - 新增输入框弹性拖尾光标动画及设置开关
+- 设置页光标动画预览支持多行巡游与拖动选中
 - 新增工作区树形竖向连线及设置开关
+
+### Fixed
+
+- 修复选中文字时光标动画消失
+- 修复工作区树形连线与文件夹图标未对齐
+
+### Changed
+
+- 优化设置页功能预览的文案、图标与动画节奏
 
 ---
 
@@ -25,7 +37,17 @@
 ### Added
 
 - Add elastic-trail input cursor animation and setting toggle
+- Cursor animation preview supports multi-line patrol and drag selection
 - Add workspace tree vertical indent guides and setting toggle
+
+### Fixed
+
+- Fix animated cursor disappearing while selecting text
+- Fix workspace tree guides misaligned with folder icons
+
+### Changed
+
+- Refine feature preview copy, icons and animation pacing in Settings
 
 ## [1.8.1] - 2027-01-01
 
