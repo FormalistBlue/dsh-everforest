@@ -11,6 +11,20 @@
 
 ## [Unreleased]
 
+**中文**
+
+### Added
+
+- 支持八种界面语言并即时切换
+
+---
+
+**English**
+
+### Added
+
+- Support all eight UI languages with live switching
+
 ## [1.8.2] - 2027-01-02
 
 **中文**

@@ -391,11 +391,11 @@ test('workspace preview localizes header, states, jump label and plural forms ac
   const { dom, document, popover, island, controller } = createPreviewDom()
   const cases = [
     ['ja', 'ワークスペースのプレビュー', '6 件のセッション', 'api · 確認待ち', '開く →'],
-    ['es', 'Vista previa del espacio', '6 sesiones', 'api · En espera', 'Abrir →'],
-    ['fr', "Aperçu de l'espace", '6 sessions', 'api · En attente', 'Ouvrir →'],
-    ['de', 'Workspace-Vorschau', '6 Sitzungen', 'api · Wartend', 'Öffnen →'],
-    ['ru', 'Предпросмотр области', '6 сессий', 'api · Ожидает', 'Открыть →'],
-    ['pt-PT', 'Prévia do workspace', '6 sessões', 'api · Aguardando', 'Abrir →'],
+    ['es', 'Vista previa del espacio de trabajo', '6 sesiones', 'api · En espera', 'Abrir →'],
+    ['fr', "Aperçu de l'espace de travail", '6 sessions', 'api · En attente', 'Ouvrir →'],
+    ['de', 'Vorschau des Arbeitsbereichs', '6 Sitzungen', 'api · Wartend', 'Öffnen →'],
+    ['ru', 'Предпросмотр рабочего пространства', '6 сессий', 'api · Ожидает', 'Открыть →'],
+    ['pt-PT', 'Prévia do espaço de trabalho', '6 sessões', 'api · Aguardando', 'Abrir →'],
     ['ko', 'Workspace preview', '6 sessions', 'api · Waiting', 'Open →'],
   ]
   island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
@@ -452,7 +452,6 @@ test('Russian preview header handles 1, 2-4, 5-20 and 21 session plural forms an
   activeLocale = 'de'
   controller.update(makeSnapshot(1))
   assert.equal(popover.children[0].children[1].textContent, '1 Sitzung')
-  assert.equal(popover.getAttribute('aria-label'), 'Workspace-Vorschau')
+  assert.equal(popover.getAttribute('aria-label'), 'Vorschau des Arbeitsbereichs')
   controller.dispose()
 })
-
