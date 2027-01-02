@@ -45,11 +45,15 @@ Captured in the real app with the default **Dark · Soft** and **Light · Hard**
 ## 🌿 Highlights
 
 - 🌲 **Forest-inspired eye comfort**: Soft greens and warm cream surfaces with carefully tuned contrast and saturation for long reading sessions.
-- 🖌️ **Rich Markdown colourisation**: Headings, bold/italic text, inline code, code blocks, blockquotes, links, and checklists are individually styled to match the Everforest palette.
-- 📐 **Resizable chat tables**: Clean table borders and subtle row striping; drag any column header's right edge to resize widths, remembered across reloads and sessions.
-- 📌 **Session states at a glance**: Colour-coded workspace rows make active, waiting-for-action, and completed-unread sessions effortless to spot.
+- 🖌️ **Rich Markdown &amp; code highlighting**: Headings, bold/italic text, inline code, code blocks, blockquotes, links, checklists, and file-preview syntax highlighting are all styled to match the Everforest palette.
+- 📐 **Resizable chat tables**: Clean table borders and subtle row striping; drag any column header's right edge to resize widths or double-click to reset, remembered across reloads and sessions.
+- 📌 **Workspace status at a glance**: Colour-coded rows clearly distinguish active, running, waiting, failed, and completed-unread sessions; workspace rows show per-status count pills with hover previews that jump straight to any session.
+- 🧭 **Global jump bar &amp; tree guides**: A persistent status jump bar at the top of the sidebar locates sessions needing attention in one click, while workspace tree indent guides highlight the active session's path.
+- 🪄 **Elastic-trail input cursor**: Smooth elastic-trail cursor animation across text inputs during both typing and drag selection, automatically falling back to the native caret during IME input or reduced motion.
+- 🎛️ **Visual settings &amp; feature toggles**: Live theme and feature previews in Settings let you toggle workspace pills, tree guides, the jump bar, table enhancements, and cursor animation independently.
 - ✨ **Cohesive startup &amp; smooth transitions**: The loading screen matches your active palette without harsh flashes, and switching between light and dark animates with a soft spotlight reveal.
-- ⚡ **Instant apply, synced across browsers**: Theme changes take effect immediately without restarting and stay in sync across browsers sharing the same profile.
+- ⚡ **Instant apply, synced across browsers**: Theme and feature preferences take effect immediately without restarting and stay in sync across browsers sharing the same profile.
+- 🌐 **Eight UI languages, live switching**: Full localisation for all eight built-in DSH languages (ZH / EN / JA / ES / FR / DE / RU / PT), refreshing Settings and sidebar labels immediately on switch.
 
 ## 🎨 Six Palettes
 
@@ -70,10 +74,11 @@ Two base themes across three contrast levels each, defaulting to **Dark Soft + L
 2. Click the arrow next to **Add plugin** and choose **Install a third-party plugin**.
 3. Enter `dsh-everforest` to install, then click **Enable**.
 
-Once enabled, open **Settings → Everforest** to switch between all six contrast strengths and appearance modes (Light / Dark / Follow system).
+Once enabled, open **Settings → Everforest** (or the **Settings** tab on the plugin detail page) to switch between all six contrast strengths and appearance modes (Light / Dark / Follow system), and toggle individual feature enhancements.
 
 ## 📚 Credits &amp; License
 
 - Overall palette based on [sainnhe](https://github.com/sainnhe)'s original [Everforest](https://github.com/sainnhe/everforest) scheme.
 - Select Markdown colours and default pairing inspired by [Everforest Enchanted](https://github.com/FireIsGood/obsidian-everforest-enchanted).
+- Elastic-trail input cursor physics adapted from [vscode-neovide-cursor](https://github.com/LengineerC/vscode-neovide-cursor).
 - Released under the [MIT License](https://github.com/FormalistBlue/dsh-everforest/blob/main/LICENSE).
