@@ -1082,8 +1082,554 @@ const SELF_CHECK_TOKENS = Object.freeze([
   return { AUXILIARY_TOKEN_NAMES, INHERITED_TOKEN_NAMES, COMPAT_ALIAS_NAMES, compatAliasesFor, tokensFor, TOKEN_COVERAGE, SELF_CHECK_TOKENS }
 })()
 
+// ---------------------------------------------------------------- src/locale.js
+const __mod_4_locale_js = (() => {
+const NS = 'settings.everforest'
+
+const DEFAULT_LOCALE = 'en'
+
+const SUPPORTED_LOCALES = Object.freeze(['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])
+
+const SUPPORTED_LOCALE_SET = new Set(SUPPORTED_LOCALES)
+
+function normalizeLocaleId (raw) {
+  if (typeof raw !== 'string') return DEFAULT_LOCALE
+  const trimmed = raw.trim().toLowerCase()
+  if (trimmed === '') return DEFAULT_LOCALE
+  if (SUPPORTED_LOCALE_SET.has(trimmed)) return trimmed
+  const primary = trimmed.split(/[-_]/)[0]
+  return SUPPORTED_LOCALE_SET.has(primary) ? primary : DEFAULT_LOCALE
+}
+
+function resolveDocumentLocale (doc) {
+  try {
+    let lang = ''
+    const root = doc !== null && doc !== undefined ? doc.documentElement : null
+    if (root !== null && root !== undefined) {
+      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
+      if (lang === '' && typeof root.lang === 'string') lang = root.lang
+    }
+    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') {
+      lang = navigator.language
+    }
+    return normalizeLocaleId(lang)
+  } catch {
+    return DEFAULT_LOCALE
+  }
+}
+
+const EN = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'Theme & appearance',
+  'appearance.label': 'Appearance preference',
+  'appearance.system': 'Follow system',
+  'appearance.dark': 'Dark',
+  'appearance.light': 'Light',
+  'appearance.live': 'Live',
+  'appearance.default': 'Default',
+  'appearance.actual': 'Active: {scheme}{system}',
+
+  'group.dark': 'Dark',
+  'group.light': 'Light',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': 'Current pairing',
+  'current.summary': 'Current pairing: {dark} · {light}',
+  'current.system': 'following system',
+
+  'reset': 'Restore defaults',
+
+  'features.title': 'Features',
+  'features.label': 'Feature switches',
+  'feature.workspaceStatusTray': 'Workspace status pills',
+  'feature.workspaceStatusTray.desc': 'Show per-status counts to the right of workspaces; off keeps only the row fill',
+  'feature.workspaceTreeGuides': 'Workspace tree guides',
+  'feature.workspaceTreeGuides.desc': 'Show vertical indent guides for folders and sessions in the workspace tree',
+  'feature.statusTriage': 'Status jump bar',
+  'feature.statusTriage.desc': 'A persistent status summary at the top of the sidebar; click a status to jump to it',
+  'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
+  'feature.tableTools': 'Table enhancements',
+  'feature.tableTools.desc': 'Column borders, header band, zebra striping, column resizing and scrollbar refinements',
+  'feature.cursorAnimation': 'Cursor animation',
+  'feature.cursorAnimation.desc': 'Smooth cursor movement with an elastic trail in text inputs',
+
+  'status.warning': 'Waiting',
+  'status.ongoing': 'Running',
+  'status.unread': 'Completed',
+  'status.failed': 'Failed',
+
+  'preview.table.service': 'Service',
+  'preview.table.description': 'Description',
+  'preview.table.duration': 'Time',
+  'preview.table.status': 'Status',
+  'preview.table.auth': 'Unified auth and token issuing',
+  'preview.table.search': 'Incremental vector and full-text search',
+  'preview.table.sync': 'Async event queue and retries',
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Syncing',
+  'preview.table.resize': 'Drag the header divider to resize columns',
+  'preview.cursor.line1': 'Use exponential backoff on retries,',
+  'preview.cursor.line2': 'keep context logs after a timeout,',
+  'preview.cursor.line3': 'and verify the elastic cursor trail.',
+
+  'aria.card': '{scheme} {strength} palette',
+  'aria.group': '{scheme} palettes',
+}
+
+const ZH = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': '主题与外观',
+  'appearance.label': '外观偏好',
+  'appearance.system': '跟随系统',
+  'appearance.dark': '深色',
+  'appearance.light': '浅色',
+  'appearance.live': '当前生效',
+  'appearance.default': '默认',
+  'appearance.actual': '实际界面：{scheme}{system}',
+
+  'group.dark': '深色',
+  'group.light': '浅色',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': '当前配对',
+  'current.summary': '当前配对：{dark} · {light}',
+  'current.system': '跟随系统',
+
+  'reset': '恢复默认',
+
+  'features.title': '功能',
+  'features.label': '功能开关',
+  'feature.workspaceStatusTray': '工作区状态胶囊',
+  'feature.workspaceStatusTray.desc': '在工作区右侧展示各状态计数；关闭后仅保留行底色',
+  'feature.workspaceTreeGuides': '工作区树形连线',
+  'feature.workspaceTreeGuides.desc': '在工作区树中为文件夹与会话显示层级竖线',
+  'feature.statusTriage': '全局状态跳转条',
+  'feature.statusTriage.desc': '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
+  'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',
+  'feature.tableTools': '表格样式优化',
+  'feature.tableTools.desc': '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
+  'feature.cursorAnimation': '输入框光标动画',
+  'feature.cursorAnimation.desc': '为输入框启用平滑弹性拖尾光标动画',
+
+  'status.warning': '待确认',
+  'status.ongoing': '运行中',
+  'status.unread': '已完成',
+  'status.failed': '已失败',
+
+  'preview.table.service': '服务模块',
+  'preview.table.description': '说明',
+  'preview.table.duration': '耗时',
+  'preview.table.status': '状态',
+  'preview.table.auth': '统一鉴权与令牌签发',
+  'preview.table.search': '增量向量与全文检索',
+  'preview.table.sync': '异步事件队列与重试',
+  'preview.table.ok': '正常',
+  'preview.table.syncing': '同步中',
+  'preview.table.resize': '拖动表头分隔线调整列宽',
+  'preview.cursor.line1': '把接口重试间隔调成指数退避，',
+  'preview.cursor.line2': '并在超时后保留上下文日志；',
+  'preview.cursor.line3': '最后补一条用例验证光标拖尾。',
+
+  'aria.card': '{scheme} {strength} 配色',
+  'aria.group': '{scheme}配色',
+}
+
+const JA = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'テーマと外観',
+  'appearance.label': '外観の設定',
+  'appearance.system': 'システムに従う',
+  'appearance.dark': 'ダーク',
+  'appearance.light': 'ライト',
+  'appearance.live': '適用中',
+  'appearance.default': 'デフォルト',
+  'appearance.actual': '適用中：{scheme}{system}',
+
+  'group.dark': 'ダーク',
+  'group.light': 'ライト',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': '現在の組み合わせ',
+  'current.summary': '現在の組み合わせ：{dark} · {light}',
+  'current.system': 'システムに連動',
+
+  'reset': 'デフォルトに戻す',
+
+  'features.title': '機能',
+  'features.label': '機能スイッチ',
+  'feature.workspaceStatusTray': 'ワークスペースの状態ピル',
+  'feature.workspaceStatusTray.desc': 'ワークスペースの右側に状態ごとの件数を表示。オフにすると行の背景色のみ残します',
+  'feature.workspaceTreeGuides': 'ワークスペースのツリーガイド',
+  'feature.workspaceTreeGuides.desc': 'ワークスペースツリー内のフォルダとセッションに階層の縦線を表示',
+  'feature.statusTriage': '状態ジャンプバー',
+  'feature.statusTriage.desc': 'サイドバー上部に状態集計バーを常時表示し、クリックで該当セッションへ移動',
+  'feature.statusTriage.off': 'オフ：ジャンプバーを非表示にし、サイドバーにワークスペース一覧を直接表示',
+  'feature.tableTools': 'テーブル表示の強化',
+  'feature.tableTools.desc': '列の罫線、ヘッダー帯、ゼブラ配色、列幅ドラッグ調整、スクロールバーを最適化',
+  'feature.cursorAnimation': 'カーソルアニメーション',
+  'feature.cursorAnimation.desc': 'テキスト入力欄で滑らかな弾性トレイル付きカーソルを有効化',
+
+  'status.warning': '確認待ち',
+  'status.ongoing': '実行中',
+  'status.unread': '完了',
+  'status.failed': '失敗',
+
+  'preview.table.service': 'サービス',
+  'preview.table.description': '説明',
+  'preview.table.duration': '所要時間',
+  'preview.table.status': '状態',
+  'preview.table.auth': '統合認証とトークン発行',
+  'preview.table.search': '増分ベクトル検索と全文検索',
+  'preview.table.sync': '非同期イベントキューと再試行',
+  'preview.table.ok': '正常',
+  'preview.table.syncing': '同期中',
+  'preview.table.resize': 'ヘッダー境界をドラッグして列幅を調整',
+  'preview.cursor.line1': 'リトライ間隔に指数バックオフを使い、',
+  'preview.cursor.line2': 'タイムアウト後もコンテキストログを保持し、',
+  'preview.cursor.line3': '弾性カーソルトレイルの動きを確認する。',
+
+  'aria.card': '{scheme} {strength} パレット',
+  'aria.group': '{scheme}パレット',
+}
+
+const ES = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'Tema y apariencia',
+  'appearance.label': 'Preferencia de apariencia',
+  'appearance.system': 'Seguir al sistema',
+  'appearance.dark': 'Oscuro',
+  'appearance.light': 'Claro',
+  'appearance.live': 'Activo',
+  'appearance.default': 'Por defecto',
+  'appearance.actual': 'Activo: {scheme}{system}',
+
+  'group.dark': 'Oscuro',
+  'group.light': 'Claro',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': 'Combinación actual',
+  'current.summary': 'Combinación actual: {dark} · {light}',
+  'current.system': 'siguiendo al sistema',
+
+  'reset': 'Restaurar valores',
+
+  'features.title': 'Funciones',
+  'features.label': 'Interruptores de funciones',
+  'feature.workspaceStatusTray': 'Píldoras de estado del espacio de trabajo',
+  'feature.workspaceStatusTray.desc': 'Muestra los recuentos por estado a la derecha del espacio; al desactivarlo solo queda el fondo de fila',
+  'feature.workspaceTreeGuides': 'Guías del árbol de espacios',
+  'feature.workspaceTreeGuides.desc': 'Muestra líneas verticales de sangría para carpetas y sesiones en el árbol',
+  'feature.statusTriage': 'Barra de salto por estado',
+  'feature.statusTriage.desc': 'Resumen de estados fijo en la parte superior de la barra lateral; haz clic para saltar',
+  'feature.statusTriage.off': 'Desactivado: la barra lateral muestra directamente la lista sin barra de salto',
+  'feature.tableTools': 'Mejoras de tablas',
+  'feature.tableTools.desc': 'Bordes de columna, banda de encabezado, filas alternas, ajuste de ancho y barra de desplazamiento',
+  'feature.cursorAnimation': 'Animación del cursor',
+  'feature.cursorAnimation.desc': 'Movimiento fluido del cursor con estela elástica en los campos de texto',
+
+  'status.warning': 'En espera',
+  'status.ongoing': 'En curso',
+  'status.unread': 'Completado',
+  'status.failed': 'Fallido',
+
+  'preview.table.service': 'Servicio',
+  'preview.table.description': 'Descripción',
+  'preview.table.duration': 'Tiempo',
+  'preview.table.status': 'Estado',
+  'preview.table.auth': 'Autenticación unificada y emisión de tokens',
+  'preview.table.search': 'Búsqueda vectorial incremental y de texto completo',
+  'preview.table.sync': 'Cola de eventos asíncrona y reintentos',
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Sincr.',
+  'preview.table.resize': 'Arrastra el separador del encabezado para ajustar columnas',
+  'preview.cursor.line1': 'Usa retroceso exponencial en los reintentos,',
+  'preview.cursor.line2': 'conserva los registros tras agotar el tiempo',
+  'preview.cursor.line3': 'y comprueba la estela elástica del cursor.',
+
+  'aria.card': 'Paleta {scheme} {strength}',
+  'aria.group': 'Paletas {scheme}',
+}
+
+const FR = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'Thème et apparence',
+  'appearance.label': "Préférence d'apparence",
+  'appearance.system': 'Suivre le système',
+  'appearance.dark': 'Sombre',
+  'appearance.light': 'Clair',
+  'appearance.live': 'Actif',
+  'appearance.default': 'Par défaut',
+  'appearance.actual': 'Actif : {scheme}{system}',
+
+  'group.dark': 'Sombre',
+  'group.light': 'Clair',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': 'Association actuelle',
+  'current.summary': 'Association actuelle : {dark} · {light}',
+  'current.system': 'selon le système',
+
+  'reset': 'Réinitialiser',
+
+  'features.title': 'Fonctionnalités',
+  'features.label': 'Options des fonctionnalités',
+  'feature.workspaceStatusTray': "Pastilles d'état des espaces",
+  'feature.workspaceStatusTray.desc': "Affiche les compteurs d'état à droite des espaces ; désactivé, seule la teinte de ligne reste",
+  'feature.workspaceTreeGuides': "Repères d'arborescence",
+  'feature.workspaceTreeGuides.desc': "Affiche des lignes verticales d'indentation pour les dossiers et sessions de l'arbre",
+  'feature.statusTriage': "Barre d'accès par état",
+  'feature.statusTriage.desc': "Résumé d'états persistant en haut de la barre latérale ; cliquez pour y accéder",
+  'feature.statusTriage.off': "Désactivé : la barre latérale affiche directement les espaces sans barre d'accès",
+  'feature.tableTools': 'Améliorations des tableaux',
+  'feature.tableTools.desc': "Bordures de colonnes, bandeau d'en-tête, rayures, redimensionnement et barre de défilement",
+  'feature.cursorAnimation': 'Animation du curseur',
+  'feature.cursorAnimation.desc': 'Mouvement fluide du curseur avec traînée élastique dans les champs de texte',
+
+  'status.warning': 'En attente',
+  'status.ongoing': 'En cours',
+  'status.unread': 'Terminé',
+  'status.failed': 'Échec',
+
+  'preview.table.service': 'Service',
+  'preview.table.description': 'Description',
+  'preview.table.duration': 'Durée',
+  'preview.table.status': 'État',
+  'preview.table.auth': 'Authentification unifiée et jetons',
+  'preview.table.search': 'Recherche vectorielle incrémentale et plein texte',
+  'preview.table.sync': "File d'événements asynchrone et relances",
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Synchro',
+  'preview.table.resize': "Glissez le séparateur d'en-tête pour redimensionner",
+  'preview.cursor.line1': 'Appliquer un délai exponentiel aux relances,',
+  'preview.cursor.line2': 'conserver les journaux après un délai expiré',
+  'preview.cursor.line3': 'et vérifier la traînée élastique du curseur.',
+
+  'aria.card': 'Palette {scheme} {strength}',
+  'aria.group': 'Palettes {scheme}',
+}
+
+const DE = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'Thema und Aussehen',
+  'appearance.label': 'Aussehenseinstellung',
+  'appearance.system': 'System folgen',
+  'appearance.dark': 'Dunkel',
+  'appearance.light': 'Hell',
+  'appearance.live': 'Aktiv',
+  'appearance.default': 'Standard',
+  'appearance.actual': 'Aktiv: {scheme}{system}',
+
+  'group.dark': 'Dunkel',
+  'group.light': 'Hell',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': 'Aktuelle Kombination',
+  'current.summary': 'Aktuelle Kombination: {dark} · {light}',
+  'current.system': 'folgt dem System',
+
+  'reset': 'Zurücksetzen',
+
+  'features.title': 'Funktionen',
+  'features.label': 'Funktionsschalter',
+  'feature.workspaceStatusTray': 'Workspace-Statuskapseln',
+  'feature.workspaceStatusTray.desc': 'Zeigt Statuszähler rechts neben Workspaces; ausgeschaltet bleibt nur die Zeilenfärbung',
+  'feature.workspaceTreeGuides': 'Workspace-Baumlinien',
+  'feature.workspaceTreeGuides.desc': 'Zeigt vertikale Einzugslinien für Ordner und Sitzungen im Workspace-Baum',
+  'feature.statusTriage': 'Status-Sprungleiste',
+  'feature.statusTriage.desc': 'Dauerhafte Statusübersicht oben in der Seitenleiste; zum Springen auf einen Status klicken',
+  'feature.statusTriage.off': 'Aus: Die Seitenleiste zeigt direkt die Workspace-Liste ohne Sprungleiste',
+  'feature.tableTools': 'Tabellenverbesserungen',
+  'feature.tableTools.desc': 'Spaltenlinien, Kopfzeilenband, Zebrastreifen, Spaltenbreite per Ziehen und Scrollleiste',
+  'feature.cursorAnimation': 'Cursor-Animation',
+  'feature.cursorAnimation.desc': 'Flüssige Cursorbewegung mit elastischer Spur in Textfeldern',
+
+  'status.warning': 'Wartend',
+  'status.ongoing': 'Läuft',
+  'status.unread': 'Fertig',
+  'status.failed': 'Fehler',
+
+  'preview.table.service': 'Dienst',
+  'preview.table.description': 'Beschreibung',
+  'preview.table.duration': 'Zeit',
+  'preview.table.status': 'Status',
+  'preview.table.auth': 'Einheitliche Auth und Token-Ausgabe',
+  'preview.table.search': 'Inkrementelle Vektor- und Volltextsuche',
+  'preview.table.sync': 'Asynchrone Ereigniswarteschlange und Retries',
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Sync…',
+  'preview.table.resize': 'Trennlinie im Tabellenkopf ziehen, um Spalten anzupassen',
+  'preview.cursor.line1': 'Exponentielles Backoff für Wiederholungen nutzen,',
+  'preview.cursor.line2': 'Kontextlogs nach einem Timeout behalten',
+  'preview.cursor.line3': 'und die elastische Cursorspur prüfen.',
+
+  'aria.card': 'Palette {scheme} {strength}',
+  'aria.group': 'Paletten {scheme}',
+}
+
+const RU = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'Тема и внешний вид',
+  'appearance.label': 'Настройка внешнего вида',
+  'appearance.system': 'Как в системе',
+  'appearance.dark': 'Тёмная',
+  'appearance.light': 'Светлая',
+  'appearance.live': 'Активна',
+  'appearance.default': 'По умолч.',
+  'appearance.actual': 'Активно: {scheme}{system}',
+
+  'group.dark': 'Тёмная',
+  'group.light': 'Светлая',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': 'Текущая пара',
+  'current.summary': 'Текущая пара: {dark} · {light}',
+  'current.system': 'как в системе',
+
+  'reset': 'Сбросить',
+
+  'features.title': 'Функции',
+  'features.label': 'Переключатели функций',
+  'feature.workspaceStatusTray': 'Индикаторы статуса рабочих областей',
+  'feature.workspaceStatusTray.desc': 'Показывает счётчики статусов справа от рабочих областей; при отключении остаётся лишь заливка строки',
+  'feature.workspaceTreeGuides': 'Направляющие дерева рабочих областей',
+  'feature.workspaceTreeGuides.desc': 'Показывает вертикальные линии отступов для папок и сессий в дереве',
+  'feature.statusTriage': 'Панель перехода по статусам',
+  'feature.statusTriage.desc': 'Закреплённая сводка статусов вверху боковой панели; нажмите на статус для перехода',
+  'feature.statusTriage.off': 'Выключено: вверху боковой панели сразу отображается список без панели перехода',
+  'feature.tableTools': 'Улучшение таблиц',
+  'feature.tableTools.desc': 'Границы столбцов, шапка, чередование строк, изменение ширины столбцов и прокрутка',
+  'feature.cursorAnimation': 'Анимация курсора',
+  'feature.cursorAnimation.desc': 'Плавное движение курсора с эластичным шлейфом в полях ввода',
+
+  'status.warning': 'Ожидает',
+  'status.ongoing': 'В работе',
+  'status.unread': 'Готово',
+  'status.failed': 'Ошибка',
+
+  'preview.table.service': 'Сервис',
+  'preview.table.description': 'Описание',
+  'preview.table.duration': 'Время',
+  'preview.table.status': 'Статус',
+  'preview.table.auth': 'Единая авторизация и выдача токенов',
+  'preview.table.search': 'Инкрементальный векторный и полнотекстовый поиск',
+  'preview.table.sync': 'Асинхронная очередь событий и повторы',
+  'preview.table.ok': 'ОК',
+  'preview.table.syncing': 'Синхр.',
+  'preview.table.resize': 'Потяните разделитель заголовка, чтобы изменить ширину столбца',
+  'preview.cursor.line1': 'Настроить экспоненциальную задержку повторов,',
+  'preview.cursor.line2': 'сохранить контекстные логи после таймаута',
+  'preview.cursor.line3': 'и проверить эластичный шлейф курсора.',
+
+  'aria.card': 'Палитра {scheme} {strength}',
+  'aria.group': 'Палитры: {scheme}',
+}
+
+const PT = {
+  'nav.title': 'Everforest',
+
+  'appearance.title': 'Tema e aparência',
+  'appearance.label': 'Preferência de aparência',
+  'appearance.system': 'Seguir o sistema',
+  'appearance.dark': 'Escuro',
+  'appearance.light': 'Claro',
+  'appearance.live': 'Ativo',
+  'appearance.default': 'Padrão',
+  'appearance.actual': 'Ativo: {scheme}{system}',
+
+  'group.dark': 'Escuro',
+  'group.light': 'Claro',
+
+  'strength.hard': 'Hard',
+  'strength.medium': 'Medium',
+  'strength.soft': 'Soft',
+
+  'current.label': 'Combinação atual',
+  'current.summary': 'Combinação atual: {dark} · {light}',
+  'current.system': 'seguindo o sistema',
+
+  'reset': 'Restaurar padrões',
+
+  'features.title': 'Recursos',
+  'features.label': 'Opções de recursos',
+  'feature.workspaceStatusTray': 'Indicadores de status do workspace',
+  'feature.workspaceStatusTray.desc': 'Mostra contagens por status à direita dos workspaces; desativado, mantém apenas o fundo da linha',
+  'feature.workspaceTreeGuides': 'Guias da árvore de workspaces',
+  'feature.workspaceTreeGuides.desc': 'Mostra linhas verticais de recuo para pastas e sessões na árvore de workspaces',
+  'feature.statusTriage': 'Barra de salto de status',
+  'feature.statusTriage.desc': 'Resumo fixo de status no topo da barra lateral; clique em um status para ir até ele',
+  'feature.statusTriage.off': 'Desativado: a barra lateral exibe diretamente a lista de workspaces sem a barra de salto',
+  'feature.tableTools': 'Melhorias de tabela',
+  'feature.tableTools.desc': 'Bordas de coluna, faixa de cabeçalho, linhas alternadas, redimensionamento e barra de rolagem',
+  'feature.cursorAnimation': 'Animação do cursor',
+  'feature.cursorAnimation.desc': 'Movimento suave do cursor com rastro elástico nos campos de texto',
+
+  'status.warning': 'Aguardando',
+  'status.ongoing': 'Em curso',
+  'status.unread': 'Concluído',
+  'status.failed': 'Falhou',
+
+  'preview.table.service': 'Serviço',
+  'preview.table.description': 'Descrição',
+  'preview.table.duration': 'Tempo',
+  'preview.table.status': 'Status',
+  'preview.table.auth': 'Autenticação unificada e emissão de tokens',
+  'preview.table.search': 'Busca vetorial incremental e de texto completo',
+  'preview.table.sync': 'Fila assíncrona de eventos e novas tentativas',
+  'preview.table.ok': 'OK',
+  'preview.table.syncing': 'Sincr.',
+  'preview.table.resize': 'Arraste a divisória do cabeçalho para ajustar colunas',
+  'preview.cursor.line1': 'Usar recuo exponencial nas novas tentativas,',
+  'preview.cursor.line2': 'manter os logs de contexto após um tempo limite',
+  'preview.cursor.line3': 'e verificar o rastro elástico do cursor.',
+
+  'aria.card': 'Paleta {scheme} {strength}',
+  'aria.group': 'Paletas {scheme}',
+}
+
+const LOCALES = Object.freeze({
+  zh: ZH,
+  en: EN,
+  ja: JA,
+  es: ES,
+  fr: FR,
+  de: DE,
+  ru: RU,
+  pt: PT,
+})
+
+  return { NS, DEFAULT_LOCALE, SUPPORTED_LOCALES, normalizeLocaleId, resolveDocumentLocale, EN, ZH, JA, ES, FR, DE, RU, PT, LOCALES }
+})()
+
 // ---------------------------------------------------------------- src/color-mode.js
-const __mod_4_color_mode_js = (() => {
+const __mod_5_color_mode_js = (() => {
   const { DEFAULT_STATE, SCHEMES, STRENGTHS, VARIANT_NAMES, resolvePalette } = __mod_0_palette_js
   const { contrastRatio, labLightness, mix } = __mod_1_color_js
   const { tokensFor } = __mod_3_tokens_js
@@ -1546,9 +2092,9 @@ function colorModeStyles () {
 })()
 
 // ---------------------------------------------------------------- src/css-utils.js
-const __mod_5_css_utils_js = (() => {
+const __mod_6_css_utils_js = (() => {
   const { SCHEMES, STRENGTHS } = __mod_0_palette_js
-  const { COLOR_MODE_ATTRS, COLOR_MODE_ON } = __mod_4_color_mode_js
+  const { COLOR_MODE_ATTRS, COLOR_MODE_ON } = __mod_5_color_mode_js
 
 const DSH_ANCHORS = Object.freeze({
   sessionRow: '[role="treeitem"][data-row-key^="session:"]',
@@ -1670,9 +2216,9 @@ function schemeVarBlocks (roles, declarationsOf) {
 })()
 
 // ---------------------------------------------------------------- src/table-tools.js
-const __mod_6_table_tools_js = (() => {
-  const { colorModeRoles } = __mod_4_color_mode_js
-  const { CHROME_SCOPE, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+const __mod_7_table_tools_js = (() => {
+  const { colorModeRoles } = __mod_5_color_mode_js
+  const { CHROME_SCOPE, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const MARKDOWN_CONTAINER = '[class*="markdown"]:not([data-markdown-variant="compact"])'
 
@@ -1766,7 +2312,7 @@ function tableToolsStyles () {
 })()
 
 // ---------------------------------------------------------------- src/colwidth-store.js
-const __mod_7_colwidth_store_js = (() => {
+const __mod_8_colwidth_store_js = (() => {
 const COLWIDTH_STORAGE_KEY = 'dsh-everforest/colwidths/v1'
 
 const COLWIDTH_VERSION = 1
@@ -2052,9 +2598,9 @@ function createColumnWidthMemory(options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/table-resize.js
-const __mod_8_table_resize_js = (() => {
-  const { TABLE_SCOPE } = __mod_6_table_tools_js
-  const { COLWIDTH_STORAGE_KEY, headerSignature, tableWidthKey } = __mod_7_colwidth_store_js
+const __mod_9_table_resize_js = (() => {
+  const { TABLE_SCOPE } = __mod_7_table_tools_js
+  const { COLWIDTH_STORAGE_KEY, headerSignature, tableWidthKey } = __mod_8_colwidth_store_js
 
 const RESIZABLE_ATTR = 'data-everforest-resizable'
 
@@ -2658,7 +3204,7 @@ function installColumnResize (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/table-scrollbar.js
-const __mod_9_table_scrollbar_js = (() => {
+const __mod_10_table_scrollbar_js = (() => {
 const SCROLLBAR_INSET_VARIABLE = '--everforest-table-scrollbar-inset'
 
 const REST_SCROLLBAR_INSET = 5
@@ -2863,9 +3409,9 @@ function installTableScrollbarHover (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/selection.js
-const __mod_10_selection_js = (() => {
+const __mod_11_selection_js = (() => {
   const { RAMPS, SCHEMES, STRENGTHS } = __mod_0_palette_js
-  const { cssRule, variantScope } = __mod_5_css_utils_js
+  const { cssRule, variantScope } = __mod_6_css_utils_js
 
 function selectionRule(scheme, strength) {
   const ramp = RAMPS[scheme][strength]
@@ -2885,9 +3431,9 @@ function selectionStyles() {
 })()
 
 // ---------------------------------------------------------------- src/active-session.js
-const __mod_11_active_session_js = (() => {
+const __mod_12_active_session_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
   const { alpha } = __mod_1_color_js
 
 const ACTIVE_SESSION_ROW =
@@ -2951,9 +3497,9 @@ function activeSessionStyles () {
 })()
 
 // ---------------------------------------------------------------- src/hover-card.js
-const __mod_12_hover_card_js = (() => {
-  const { COLOR_MODE_ON } = __mod_4_color_mode_js
-  const { DSH_ANCHORS } = __mod_5_css_utils_js
+const __mod_13_hover_card_js = (() => {
+  const { COLOR_MODE_ON } = __mod_5_color_mode_js
+  const { DSH_ANCHORS } = __mod_6_css_utils_js
 
 const HOVER_CARD_CONTENT = DSH_ANCHORS.hoverContent
 
@@ -2972,9 +3518,9 @@ function hoverCardStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-accent.js
-const __mod_13_nav_accent_js = (() => {
+const __mod_14_nav_accent_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const SETTINGS_PANEL_ANCHOR = DSH_ANCHORS.settingsModal
 
@@ -3022,9 +3568,9 @@ function navAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/workspace-labels.js
-const __mod_14_workspace_labels_js = (() => {
+const __mod_15_workspace_labels_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_6_css_utils_js
 
 const WORKSPACE_ROW = DSH_ANCHORS.workspaceRow
 
@@ -3116,9 +3662,9 @@ const WORKSPACE_LABEL_SHARED_RULES = 5
 })()
 
 // ---------------------------------------------------------------- src/running-title.js
-const __mod_15_running_title_js = (() => {
+const __mod_16_running_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_6_css_utils_js
   const { mix } = __mod_1_color_js
 
 const RUNNING_SESSION_ROW =
@@ -3220,10 +3766,10 @@ function runningTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/running-spinner.js
-const __mod_16_running_spinner_js = (() => {
+const __mod_17_running_spinner_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
-  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
-  const { RUNNING_SESSION_ROW } = __mod_15_running_title_js
+  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_6_css_utils_js
+  const { RUNNING_SESSION_ROW } = __mod_16_running_title_js
 
 const RUNNING_SPINNER = `${RUNNING_SESSION_ROW} [data-state="ongoing"]`
 
@@ -3257,14 +3803,15 @@ function runningSpinnerStyles () {
 })()
 
 // ---------------------------------------------------------------- src/workspace-tree.js
-const __mod_17_workspace_tree_js = (() => {
+const __mod_18_workspace_tree_js = (() => {
   const { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } = __mod_0_palette_js
-  const { COLOR_MODE_ATTRS, colorModeRoles } = __mod_4_color_mode_js
-  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_5_css_utils_js
+  const { COLOR_MODE_ATTRS, colorModeRoles } = __mod_5_color_mode_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_6_css_utils_js
   const { contrastRatio, mix } = __mod_1_color_js
   const { tokensFor } = __mod_3_tokens_js
-  const { WORKSPACE_CURRENT_ATTR } = __mod_14_workspace_labels_js
-  const { RUNNING_SESSION_ROW, RUNNING_TITLE_BAND_VAR, RUNNING_TITLE_DARK_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_REST_VAR, runningTitleRoles } = __mod_15_running_title_js
+  const { LOCALES, normalizeLocaleId, resolveDocumentLocale } = __mod_4_locale_js
+  const { WORKSPACE_CURRENT_ATTR } = __mod_15_workspace_labels_js
+  const { RUNNING_SESSION_ROW, RUNNING_TITLE_BAND_VAR, RUNNING_TITLE_DARK_BAND_CONTRAST, RUNNING_TITLE_DARK_RESTING_CONTRAST, RUNNING_TITLE_LIGHT_BAND_CONTRAST, RUNNING_TITLE_LIGHT_RESTING_CONTRAST, RUNNING_TITLE_REST_VAR, runningTitleRoles } = __mod_16_running_title_js
 
 const WORKSPACE_TREE_ATTR = 'data-everforest-workspace-tree'
 
@@ -3300,10 +3847,25 @@ const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
 
 const WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST = 2.2
 
-const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成', separator: '，' }),
-  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed', separator: ', ' }),
+const WORKSPACE_STATUS_SEPARATORS = Object.freeze({
+  zh: '，',
+  ja: '、',
 })
+
+const WORKSPACE_STATUS_COPY = Object.freeze(
+  Object.fromEntries(
+    Object.entries(LOCALES).map(([id, dict]) => [
+      id,
+      Object.freeze({
+        warning: dict['status.warning'],
+        ongoing: dict['status.ongoing'],
+        error: dict['status.failed'],
+        done: dict['status.unread'],
+        separator: WORKSPACE_STATUS_SEPARATORS[id] ?? ', ',
+      }),
+    ])
+  )
+)
 
 const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
 
@@ -4098,8 +4660,9 @@ function writeWorkspaceStatusMode (root, mode) {
   writeWorkspaceFlatMode(root, mode === 'flat')
 }
 
-function workspaceStatusSummary (counts, chinese) {
-  const copy = chinese ? WORKSPACE_STATUS_COPY.zh : WORKSPACE_STATUS_COPY.en
+function workspaceStatusSummary (counts, locale = 'en') {
+  const id = typeof locale === 'boolean' ? (locale ? 'zh' : 'en') : normalizeLocaleId(locale)
+  const copy = WORKSPACE_STATUS_COPY[id] ?? WORKSPACE_STATUS_COPY.en
   const parts = []
   for (const state of WORKSPACE_STATUS_STATES) {
     const count = counts !== null && counts !== undefined ? counts[state] ?? 0 : 0
@@ -4149,7 +4712,7 @@ function clusterMatches (cluster, states, counts, label) {
   return true
 }
 
-function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
+function syncWorkspaceBreakdown (row, doc, aggregate, locale) {
   const canBuild = doc !== null && doc !== undefined && typeof doc.createElement === 'function' && typeof row.appendChild === 'function'
   if (!canBuild) {
     clearWorkspaceBreakdown(row)
@@ -4158,7 +4721,7 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
   const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, error: aggregate.error, done: aggregate.done }
   const states = WORKSPACE_STATUS_STATES.filter((state) => counts[state] > 0)
   const signature = states.map((state) => `${state}:${counts[state]}`).join(' ')
-  const label = workspaceStatusSummary(counts, chinese)
+  const label = workspaceStatusSummary(counts, locale)
   const existing = metricsClusters(row)
   if (existing.length === 1) {
     const cluster = existing[0]
@@ -4197,20 +4760,10 @@ function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     : null
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
   const active = nested || mode === 'flat'
-
-  let chinese = false
-  try {
-    const root = doc.documentElement
-    let lang = ''
-    if (root !== null && root !== undefined) {
-      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
-      if (lang === '' && typeof root.lang === 'string') lang = root.lang
-    }
-    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
-    chinese = /^zh/i.test(lang)
-  } catch {
-    chinese = false
-  }
+  const rawLocale = options !== null && typeof options === 'object' ? options.locale : undefined
+  const locale = typeof rawLocale === 'string' && rawLocale.trim() !== ''
+    ? normalizeLocaleId(rawLocale)
+    : resolveDocumentLocale(doc)
   let rows
   try {
     rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
@@ -4265,7 +4818,7 @@ function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
 
     if (tray) {
       if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
-      syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+      syncWorkspaceBreakdown(row, doc, aggregate, locale)
       const showTray = !hasVisibleChild.has(key)
       if (showTray) {
         if (row.getAttribute(WORKSPACE_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_TRAY_ATTR, '')
@@ -4309,6 +4862,7 @@ function installWorkspaceTreeStatus (options = {}) {
   const doc = options.document
   const win = options.window
   const storage = options.storage ?? null
+  const getLocale = typeof options.getLocale === 'function' ? options.getLocale : null
   const noop = {
     update () {},
     clearSources () {},
@@ -4397,7 +4951,16 @@ function installWorkspaceTreeStatus (options = {}) {
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled, parents })
+    let locale = null
+    if (getLocale !== null) {
+      try {
+        const value = getLocale()
+        if (typeof value === 'string' && value.trim() !== '') locale = value
+      } catch {
+        locale = null
+      }
+    }
+    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled, parents, locale })
     markWorkspaceCurrentRows(doc, currentPath)
     if (typeof options.afterApply === 'function') {
       try {
@@ -4457,6 +5020,10 @@ function installWorkspaceTreeStatus (options = {}) {
     }
     return true
   }
+  const isDocumentLangMutation = (record) =>
+    record?.type === 'attributes'
+    && record?.attributeName === 'lang'
+    && record?.target === doc.documentElement
   const touchesSidebar = (record) => {
     if (isOwnMetricsMutation(record)) return false
     const target = record?.target
@@ -4483,13 +5050,13 @@ function installWorkspaceTreeStatus (options = {}) {
       observer = new Observer((records) => {
         if (disposed) return
         for (const record of records) {
-          if (touchesSidebar(record)) {
+          if (isDocumentLangMutation(record) || touchesSidebar(record)) {
             schedule()
             return
           }
         }
       })
-      observer.observe(doc.documentElement, { childList: true, subtree: true })
+      observer.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang'] })
     } catch {
       observer = null
     }
@@ -4594,14 +5161,14 @@ function installWorkspaceTreeStatus (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/workspace-guides.js
-const __mod_18_workspace_guides_js = (() => {
+const __mod_19_workspace_guides_js = (() => {
   const { DEFAULT_STATE, SCHEMES, STRENGTHS, resolvePalette } = __mod_0_palette_js
   const { alpha } = __mod_1_color_js
-  const { COLOR_MODE_ATTRS } = __mod_4_color_mode_js
-  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_5_css_utils_js
+  const { COLOR_MODE_ATTRS } = __mod_5_color_mode_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule } = __mod_6_css_utils_js
   const { tokensFor } = __mod_3_tokens_js
-  const { WORKSPACE_STATUS_ATTR, WORKSPACE_TREE_ATTR, WORKSPACE_TREE_SCOPE, currentRowSessionId, currentWorkspacePath, parentWorkspaceMap, workspaceStatusMode, workspaceTreeRoles } = __mod_17_workspace_tree_js
-  const { WORKSPACE_CURRENT_ATTR } = __mod_14_workspace_labels_js
+  const { WORKSPACE_STATUS_ATTR, WORKSPACE_TREE_ATTR, WORKSPACE_TREE_SCOPE, currentRowSessionId, currentWorkspacePath, parentWorkspaceMap, workspaceStatusMode, workspaceTreeRoles } = __mod_18_workspace_tree_js
+  const { WORKSPACE_CURRENT_ATTR } = __mod_15_workspace_labels_js
 
 const WORKSPACE_HAS_GUIDES_ATTR = 'data-everforest-has-guides'
 
@@ -5139,12 +5706,13 @@ function installWorkspaceGuides (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/session-triage.js
-const __mod_19_session_triage_js = (() => {
+const __mod_20_session_triage_js = (() => {
   const { DEFAULT_STATE, SCHEMES, STRENGTHS } = __mod_0_palette_js
   const { alpha, contrastRatio, mix } = __mod_1_color_js
-  const { cssRule, variantScope } = __mod_5_css_utils_js
+  const { cssRule, variantScope } = __mod_6_css_utils_js
   const { tokensFor } = __mod_3_tokens_js
-  const { currentRowSessionId, orderedListedSessionIds, parentWorkspaceMap, sessionPrimaryState, workspaceStatusMode, workspaceTreeRoles } = __mod_17_workspace_tree_js
+  const { LOCALES, normalizeLocaleId, resolveDocumentLocale } = __mod_4_locale_js
+  const { currentRowSessionId, orderedListedSessionIds, parentWorkspaceMap, sessionPrimaryState, workspaceStatusMode, workspaceTreeRoles } = __mod_18_workspace_tree_js
 
 const TRIAGE_ATTR = 'data-everforest-triage'
 
@@ -5180,22 +5748,77 @@ const EMPTY_TRIAGE = Object.freeze({
   lists: Object.freeze({ warning: Object.freeze([]), ongoing: Object.freeze([]), unread: Object.freeze([]), failed: Object.freeze([]) }),
 })
 
-function triageCopy (chinese) {
-  return chinese
-    ? {
-        groupLabel: '会话状态跳转',
-        chip: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
-        ariaName: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
-        jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
-        jumpEmpty: (name) => `暂无${name}会话`,
-      }
-    : {
-        groupLabel: 'Session status jumps',
-        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Completed', failed: 'Failed' },
-        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' },
-        jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
-        jumpEmpty: (name) => `No ${name} sessions`,
-      }
+function statusChips (id) {
+  const dict = LOCALES[id] ?? LOCALES.en
+  return Object.freeze({
+    warning: dict['status.warning'],
+    ongoing: dict['status.ongoing'],
+    unread: dict['status.unread'],
+    failed: dict['status.failed'],
+  })
+}
+
+const TRIAGE_COPY = Object.freeze({
+  zh: Object.freeze({
+    groupLabel: '会话状态跳转',
+    chip: statusChips('zh'),
+    ariaName: statusChips('zh'),
+    jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
+    jumpEmpty: (name) => `暂无${name}会话`,
+  }),
+  en: Object.freeze({
+    groupLabel: 'Session status jumps',
+    chip: statusChips('en'),
+    ariaName: Object.freeze({ warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' }),
+    jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
+    jumpEmpty: (name) => `No ${name} sessions`,
+  }),
+  ja: Object.freeze({
+    groupLabel: 'セッション状態ジャンプ',
+    chip: statusChips('ja'),
+    ariaName: statusChips('ja'),
+    jumpTitle: (name, count) => `次の${name}セッションへ移動（${count} 件）`,
+    jumpEmpty: (name) => `${name}セッションはありません`,
+  }),
+  es: Object.freeze({
+    groupLabel: 'Saltos de estado de sesión',
+    chip: statusChips('es'),
+    ariaName: statusChips('es'),
+    jumpTitle: (name, count) => `Ir a la siguiente sesión · ${name} (${count})`,
+    jumpEmpty: (name) => `No hay sesiones · ${name}`,
+  }),
+  fr: Object.freeze({
+    groupLabel: 'Accès rapide par état',
+    chip: statusChips('fr'),
+    ariaName: statusChips('fr'),
+    jumpTitle: (name, count) => `Aller à la session suivante · ${name} (${count})`,
+    jumpEmpty: (name) => `Aucune session · ${name}`,
+  }),
+  de: Object.freeze({
+    groupLabel: 'Sitzungsstatus-Sprungleiste',
+    chip: statusChips('de'),
+    ariaName: statusChips('de'),
+    jumpTitle: (name, count) => `Zur nächsten Sitzung springen · ${name} (${count})`,
+    jumpEmpty: (name) => `Keine Sitzungen · ${name}`,
+  }),
+  ru: Object.freeze({
+    groupLabel: 'Переход по статусам сессий',
+    chip: statusChips('ru'),
+    ariaName: statusChips('ru'),
+    jumpTitle: (name, count) => `Перейти к следующей сессии · ${name} (${count})`,
+    jumpEmpty: (name) => `Нет сессий · ${name}`,
+  }),
+  pt: Object.freeze({
+    groupLabel: 'Atalhos de status da sessão',
+    chip: statusChips('pt'),
+    ariaName: statusChips('pt'),
+    jumpTitle: (name, count) => `Ir para a próxima sessão · ${name} (${count})`,
+    jumpEmpty: (name) => `Nenhuma sessão · ${name}`,
+  }),
+})
+
+function triageCopy (locale) {
+  return TRIAGE_COPY[normalizeLocaleId(locale)] ?? TRIAGE_COPY.en
 }
 
 function collectSessionTriage (input = {}, mode = null) {
@@ -5225,21 +5848,6 @@ function nextTriageTarget (triage, status, context = {}) {
   if (anchor < 0 && typeof active === 'string' && active !== '') anchor = list.indexOf(active)
   if (anchor < 0) return list[0]
   return list[(anchor + 1) % list.length]
-}
-
-function documentIsChinese (doc) {
-  try {
-    let lang = ''
-    const root = doc !== null && doc !== undefined ? doc.documentElement : null
-    if (root !== null && root !== undefined) {
-      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
-      if (lang === '' && typeof root.lang === 'string') lang = root.lang
-    }
-    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
-    return /^zh/i.test(lang)
-  } catch {
-    return false
-  }
 }
 
 function guardedStatusInk (color, surface, toward, target = TRIAGE_TEXT_CONTRAST) {
@@ -5594,6 +6202,7 @@ function installSessionTriage (options = {}) {
   const doc = options.document
   const win = options.window
   const storage = options.storage ?? null
+  const getLocale = typeof options.getLocale === 'function' ? options.getLocale : null
   const noop = {
     update () {},
     clearSources () {},
@@ -5622,6 +6231,17 @@ function installSessionTriage (options = {}) {
     getSources: () => sources,
     getMode: () => mode === undefined ? null : mode,
   })
+  const activeLocale = () => {
+    if (getLocale !== null) {
+      try {
+        const value = getLocale()
+        if (typeof value === 'string' && value.trim() !== '') return normalizeLocaleId(value)
+      } catch {
+
+      }
+    }
+    return resolveDocumentLocale(doc)
+  }
   const recompute = () => {
     if (sources === null) {
       triage = EMPTY_TRIAGE
@@ -5718,9 +6338,9 @@ function installSessionTriage (options = {}) {
     const el = ensureMounted()
     if (el === null) return
     const counts = triage.counts
-    const chinese = documentIsChinese(doc)
-    const copy = triageCopy(chinese)
-    const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
+    const locale = activeLocale()
+    const copy = triageCopy(locale)
+    const key = `${locale}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
 
     if (el.getAttribute('hidden') !== null) el.removeAttribute('hidden')
     if (key === lastKey) return
@@ -5792,9 +6412,10 @@ function installSessionTriage (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/workspace-preview.js
-const __mod_20_workspace_preview_js = (() => {
-  const { WORKSPACE_METRICS_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_TRAY_ATTR, workspacePreviewItems, workspaceStatusMode } = __mod_17_workspace_tree_js
-  const { createSessionRevealer } = __mod_19_session_triage_js
+const __mod_21_workspace_preview_js = (() => {
+  const { LOCALES, normalizeLocaleId, resolveDocumentLocale } = __mod_4_locale_js
+  const { WORKSPACE_METRICS_ATTR, WORKSPACE_PREVIEW_ATTR, WORKSPACE_TRAY_ATTR, workspacePreviewItems, workspaceStatusMode } = __mod_18_workspace_tree_js
+  const { createSessionRevealer } = __mod_20_session_triage_js
 
 const PREVIEW_ATTR = 'data-everforest-workspace-preview'
 
@@ -5810,35 +6431,78 @@ const PREVIEW_CLOSE_DELAY = 160
 
 const PREVIEW_SPIN = 'everforest-preview-spin'
 
-function previewCopy (chinese) {
-  return chinese
-    ? {
-        label: '工作区预览',
-        jump: '跳转 →',
-        count: (n) => `${n} 个会话`,
-        states: { warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成' },
-      }
-    : {
-        label: 'Workspace preview',
-        jump: 'Open →',
-        count: (n) => (n === 1 ? '1 session' : `${n} sessions`),
-        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
-      }
+function previewStates (id) {
+  const dict = LOCALES[id] ?? LOCALES.en
+  return Object.freeze({
+    warning: dict['status.warning'],
+    ongoing: dict['status.ongoing'],
+    error: dict['status.failed'],
+    done: dict['status.unread'],
+  })
 }
 
-function documentIsChinese (doc) {
-  try {
-    let lang = ''
-    const root = doc !== null && doc !== undefined ? doc.documentElement : null
-    if (root !== null && root !== undefined) {
-      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
-      if (lang === '' && typeof root.lang === 'string') lang = root.lang
-    }
-    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
-    return /^zh/i.test(lang)
-  } catch {
-    return false
-  }
+function formatRussianSessionCount (n) {
+  const abs = Math.abs(n)
+  const mod10 = abs % 10
+  const mod100 = abs % 100
+  if (mod10 === 1 && mod100 !== 11) return `${n} сессия`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} сессии`
+  return `${n} сессий`
+}
+
+const PREVIEW_COPY = Object.freeze({
+  zh: Object.freeze({
+    label: '工作区预览',
+    jump: '跳转 →',
+    count: (n) => `${n} 个会话`,
+    states: previewStates('zh'),
+  }),
+  en: Object.freeze({
+    label: 'Workspace preview',
+    jump: 'Open →',
+    count: (n) => (n === 1 ? '1 session' : `${n} sessions`),
+    states: previewStates('en'),
+  }),
+  ja: Object.freeze({
+    label: 'ワークスペースのプレビュー',
+    jump: '開く →',
+    count: (n) => `${n} 件のセッション`,
+    states: previewStates('ja'),
+  }),
+  es: Object.freeze({
+    label: 'Vista previa del espacio',
+    jump: 'Abrir →',
+    count: (n) => (n === 1 ? '1 sesión' : `${n} sesiones`),
+    states: previewStates('es'),
+  }),
+  fr: Object.freeze({
+    label: "Aperçu de l'espace",
+    jump: 'Ouvrir →',
+    count: (n) => (n <= 1 ? `${n} session` : `${n} sessions`),
+    states: previewStates('fr'),
+  }),
+  de: Object.freeze({
+    label: 'Workspace-Vorschau',
+    jump: 'Öffnen →',
+    count: (n) => (n === 1 ? '1 Sitzung' : `${n} Sitzungen`),
+    states: previewStates('de'),
+  }),
+  ru: Object.freeze({
+    label: 'Предпросмотр области',
+    jump: 'Открыть →',
+    count: formatRussianSessionCount,
+    states: previewStates('ru'),
+  }),
+  pt: Object.freeze({
+    label: 'Prévia do workspace',
+    jump: 'Abrir →',
+    count: (n) => (n === 1 ? '1 sessão' : `${n} sessões`),
+    states: previewStates('pt'),
+  }),
+})
+
+function previewCopy (locale) {
+  return PREVIEW_COPY[normalizeLocaleId(locale)] ?? PREVIEW_COPY.en
 }
 
 function closestWithAttr (node, attr) {
@@ -6034,6 +6698,7 @@ function installWorkspacePreview (options = {}) {
   const doc = options.document
   const win = options.window
   const storage = options.storage ?? null
+  const getLocale = typeof options.getLocale === 'function' ? options.getLocale : null
   const noop = { update () {}, clearSources () {}, refresh () {}, close () {}, dispose () {} }
   if (
     doc === null || doc === undefined || doc.body === null || doc.body === undefined ||
@@ -6068,6 +6733,17 @@ function installWorkspacePreview (options = {}) {
   try {
     doc.documentElement.setAttribute(WORKSPACE_PREVIEW_ATTR, 'on')
   } catch {  }
+  const activeLocale = () => {
+    if (getLocale !== null) {
+      try {
+        const value = getLocale()
+        if (typeof value === 'string' && value.trim() !== '') return normalizeLocaleId(value)
+      } catch {
+
+      }
+    }
+    return resolveDocumentLocale(doc)
+  }
   const syncMode = () => {
     let next = null
     try { next = workspaceStatusMode(storage) } catch { next = null }
@@ -6120,8 +6796,8 @@ function installWorkspacePreview (options = {}) {
     }
     return null
   }
-  const renderContent = (workspaceId, items, chinese) => {
-    const copy = previewCopy(chinese)
+  const renderContent = (workspaceId, items, locale) => {
+    const copy = previewCopy(locale)
     popover.setAttribute('aria-label', copy.label)
     while (popover.firstChild) popover.removeChild(popover.firstChild)
     const header = doc.createElement('div')
@@ -6240,14 +6916,14 @@ function installWorkspacePreview (options = {}) {
       close()
       return
     }
-    const chinese = documentIsChinese(doc)
-    const signature = `${chinese ? 'zh' : 'en'}|${signatureOf(items)}`
+    const locale = activeLocale()
+    const signature = `${locale}|${signatureOf(items)}`
     activeWsId = workspaceId
     activeAnchor = anchor
     isOpen = true
     if (signature !== activeSignature) {
       activeSignature = signature
-      try { renderContent(workspaceId, items, chinese) } catch {  }
+      try { renderContent(workspaceId, items, locale) } catch {  }
     }
     position(anchor)
     try {
@@ -6273,11 +6949,11 @@ function installWorkspacePreview (options = {}) {
       return
     }
     activeAnchor = anchor
-    const chinese = documentIsChinese(doc)
-    const signature = `${chinese ? 'zh' : 'en'}|${signatureOf(items)}`
+    const locale = activeLocale()
+    const signature = `${locale}|${signatureOf(items)}`
     if (signature !== activeSignature) {
       activeSignature = signature
-      try { renderContent(activeWsId, items, chinese) } catch {  }
+      try { renderContent(activeWsId, items, locale) } catch {  }
     }
     position(anchor)
   }
@@ -6410,9 +7086,9 @@ function installWorkspacePreview (options = {}) {
 })()
 
 // ---------------------------------------------------------------- src/turn-rail.js
-const __mod_21_turn_rail_js = (() => {
+const __mod_22_turn_rail_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, schemeVarBlocks } = __mod_6_css_utils_js
 
 const TURN_RAIL_ROOT = `${DSH_ANCHORS.conversationScroll} nav`
 
@@ -6528,9 +7204,9 @@ const TURN_RAIL_REDUCED_MOTION_BLOCKS = 1
 })()
 
 // ---------------------------------------------------------------- src/question-choices.js
-const __mod_22_question_choices_js = (() => {
+const __mod_23_question_choices_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const QUESTION_COMPOSER = DSH_ANCHORS.questionKey
 
@@ -6584,8 +7260,8 @@ function questionChoiceStyles () {
 })()
 
 // ---------------------------------------------------------------- src/form-checkbox.js
-const __mod_23_form_checkbox_js = (() => {
-  const { DSH_ANCHORS } = __mod_5_css_utils_js
+const __mod_24_form_checkbox_js = (() => {
+  const { DSH_ANCHORS } = __mod_6_css_utils_js
 
 const FORM_CHECKBOX = `:is(${DSH_ANCHORS.checkbox}, ${DSH_ANCHORS.acknowledgement}) input[type="checkbox"]`
 
@@ -6654,9 +7330,9 @@ function formCheckboxStyles () {
 })()
 
 // ---------------------------------------------------------------- src/timeline-panel.js
-const __mod_24_timeline_panel_js = (() => {
+const __mod_25_timeline_panel_js = (() => {
   const { DEFAULT_STATE, resolvePalette, SCHEMES } = __mod_0_palette_js
-  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
+  const { buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_6_css_utils_js
 
 const TIMELINE_PANEL = '.dsh-timeline'
 
@@ -6697,9 +7373,9 @@ const TIMELINE_PANEL_RULES = SCHEMES.length
 })()
 
 // ---------------------------------------------------------------- src/code-viewer.js
-const __mod_25_code_viewer_js = (() => {
+const __mod_26_code_viewer_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_6_css_utils_js
 
 const CODE_VIEWER_SYNTAX_CLASSES = Object.freeze({
   light: Object.freeze({
@@ -6770,9 +7446,9 @@ function codeViewerStyles () {
 })()
 
 // ---------------------------------------------------------------- src/hero-title.js
-const __mod_26_hero_title_js = (() => {
+const __mod_27_hero_title_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, schemeVarBlocks } = __mod_6_css_utils_js
 
 const HERO_HEADLINE = `${DSH_ANCHORS.heroHeadline}:has(${DSH_ANCHORS.heroFishHitbox})`
 
@@ -6808,9 +7484,9 @@ function heroTitleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/ui-accents.js
-const __mod_27_ui_accents_js = (() => {
+const __mod_28_ui_accents_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const MENU_SELECTED = `[role="menu"] [role="menuitem"]${DSH_ANCHORS.menuSelected}`
 
@@ -6875,9 +7551,9 @@ function uiAccentStyles () {
 })()
 
 // ---------------------------------------------------------------- src/plugin-update.js
-const __mod_28_plugin_update_js = (() => {
+const __mod_29_plugin_update_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const PLUGIN_UPDATE_BODY = DSH_ANCHORS.pluginUpdate
 
@@ -6945,11 +7621,11 @@ function pluginUpdateStyles () {
 })()
 
 // ---------------------------------------------------------------- src/chat-bubble.js
-const __mod_29_chat_bubble_js = (() => {
+const __mod_30_chat_bubble_js = (() => {
   const { alpha, contrastRatio, mix, labLightness } = __mod_1_color_js
   const { FOREGROUNDS, RAMPS } = __mod_0_palette_js
-  const { COLOR_MODE_ON } = __mod_4_color_mode_js
-  const { DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { COLOR_MODE_ON } = __mod_5_color_mode_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const CHAT_BUBBLE_LIGHT_FILL_MIX = 0.10
 
@@ -7440,9 +8116,9 @@ function chatBubbleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/work-steps.js
-const __mod_30_work_steps_js = (() => {
+const __mod_31_work_steps_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
-  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { CHROME_SCOPE, DSH_ANCHORS, buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
   const { mix } = __mod_1_color_js
 
 const WORK_STEP_ROW = `${DSH_ANCHORS.chatFlowKey} ${DSH_ANCHORS.disclosureRow}`
@@ -7491,9 +8167,9 @@ function workStepStyles () {
 })()
 
 // ---------------------------------------------------------------- src/home-whale.js
-const __mod_31_home_whale_js = (() => {
+const __mod_32_home_whale_js = (() => {
   const { DEFAULT_STATE, SCHEMES, resolvePalette } = __mod_0_palette_js
-  const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_5_css_utils_js
+  const { DSH_ANCHORS, buildVariantRoles, cssRule, schemeRoleFor, schemeScope } = __mod_6_css_utils_js
 
 const HOME_WHALE_CANVAS = DSH_ANCHORS.homeWhale
 
@@ -7532,7 +8208,7 @@ function homeWhaleStyles () {
 })()
 
 // ---------------------------------------------------------------- src/nav-icon.js
-const __mod_32_nav_icon_js = (() => {
+const __mod_33_nav_icon_js = (() => {
 const NAV_ICON_SLOT = 'settings.section.icon'
 
 const NAV_GLYPH_PATH = 'M8 1.2 3.4 7.6h2.1L2.2 12.4h4.4v2.4h2.8v-2.4h4.4L10.5 7.6h2.1z'
@@ -7560,7 +8236,7 @@ function createSettingsNavIcon ({ h } = {}) {
 })()
 
 // ---------------------------------------------------------------- src/state.js
-const __mod_33_state_js = (() => {
+const __mod_34_state_js = (() => {
   const { DEFAULT_STATE, STRENGTHS } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, normalizeFeatures } = __mod_2_features_js
 
@@ -7699,10 +8375,10 @@ function resetState(storage) {
 })()
 
 // ---------------------------------------------------------------- src/durable.js
-const __mod_34_durable_js = (() => {
+const __mod_35_durable_js = (() => {
   const { DEFAULT_STATE } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, FEATURE_KEYS, isFeatureKey, normalizeFeatures } = __mod_2_features_js
-  const { normalizeStateFields, STATE_VERSION } = __mod_33_state_js
+  const { normalizeStateFields, STATE_VERSION } = __mod_34_state_js
 
 const ENTRY_ID = 'everforest'
 
@@ -7777,142 +8453,11 @@ function bootHintState(hint) {
   return { ENTRY_ID, hasUserLayer, stateFromHost, statesEqual, isDefaultState, stateToSetOps, featureSetOps, featuresToSetOps, stateToFullSetOps, stateToUnsetOps, shouldSeed, bootHintState }
 })()
 
-// ---------------------------------------------------------------- src/locale.js
-const __mod_35_locale_js = (() => {
-const NS = 'settings.everforest'
-
-const EN = {
-  'nav.title': 'Everforest',
-
-  'appearance.title': 'Theme & appearance',
-  'appearance.label': 'Appearance preference',
-  'appearance.system': 'Follow system',
-  'appearance.dark': 'Dark',
-  'appearance.light': 'Light',
-  'appearance.live': 'Live',
-  'appearance.default': 'Default',
-  'appearance.actual': 'Active: {scheme}{system}',
-
-  'group.dark': 'Dark',
-  'group.light': 'Light',
-
-  'strength.hard': 'Hard',
-  'strength.medium': 'Medium',
-  'strength.soft': 'Soft',
-
-  'current.label': 'Current pairing',
-  'current.summary': 'Current pairing: {dark} · {light}',
-  'current.system': 'following system',
-
-  'reset': 'Restore defaults',
-
-  'features.title': 'Features',
-  'features.label': 'Feature switches',
-  'feature.workspaceStatusTray': 'Workspace status pills',
-  'feature.workspaceStatusTray.desc': 'Show per-status counts to the right of workspaces; off keeps only the row fill',
-  'feature.workspaceTreeGuides': 'Workspace tree guides',
-  'feature.workspaceTreeGuides.desc': 'Show vertical indent guides for folders and sessions in the workspace tree',
-  'feature.statusTriage': 'Status jump bar',
-  'feature.statusTriage.desc': 'A persistent status summary at the top of the sidebar; click a status to jump to it',
-  'feature.statusTriage.off': 'Off: the sidebar shows the workspace list directly, without the jump bar',
-  'feature.tableTools': 'Table enhancements',
-  'feature.tableTools.desc': 'Column borders, header band, zebra striping, column resizing and scrollbar refinements',
-  'feature.cursorAnimation': 'Cursor animation',
-  'feature.cursorAnimation.desc': 'Smooth cursor movement with an elastic trail in text inputs',
-
-  'status.warning': 'Waiting',
-  'status.ongoing': 'Running',
-  'status.unread': 'Completed',
-  'status.failed': 'Failed',
-
-  'preview.table.service': 'Service',
-  'preview.table.description': 'Description',
-  'preview.table.duration': 'Time',
-  'preview.table.status': 'Status',
-  'preview.table.auth': 'Unified auth and token issuing',
-  'preview.table.search': 'Incremental vector and full-text search',
-  'preview.table.sync': 'Async event queue and retries',
-  'preview.table.ok': 'OK',
-  'preview.table.syncing': 'Syncing',
-  'preview.table.resize': 'Drag the header divider to resize columns',
-  'preview.cursor.line1': 'Use exponential backoff on retries,',
-  'preview.cursor.line2': 'keep context logs after a timeout,',
-  'preview.cursor.line3': 'and verify the elastic cursor trail.',
-
-  'aria.card': '{scheme} {strength} palette',
-  'aria.group': '{scheme} palettes',
-}
-
-const ZH = {
-  'nav.title': 'Everforest',
-
-  'appearance.title': '主题与外观',
-  'appearance.label': '外观偏好',
-  'appearance.system': '跟随系统',
-  'appearance.dark': '深色',
-  'appearance.light': '浅色',
-  'appearance.live': '当前生效',
-  'appearance.default': '默认',
-  'appearance.actual': '实际界面：{scheme}{system}',
-
-  'group.dark': '深色',
-  'group.light': '浅色',
-
-  'strength.hard': 'Hard',
-  'strength.medium': 'Medium',
-  'strength.soft': 'Soft',
-
-  'current.label': '当前配对',
-  'current.summary': '当前配对：{dark} · {light}',
-  'current.system': '跟随系统',
-
-  'reset': '恢复默认',
-
-  'features.title': '功能',
-  'features.label': '功能开关',
-  'feature.workspaceStatusTray': '工作区状态胶囊',
-  'feature.workspaceStatusTray.desc': '在工作区右侧展示各状态计数；关闭后仅保留行底色',
-  'feature.workspaceTreeGuides': '工作区树形连线',
-  'feature.workspaceTreeGuides.desc': '在工作区树中为文件夹与会话显示层级竖线',
-  'feature.statusTriage': '全局状态跳转条',
-  'feature.statusTriage.desc': '侧栏顶部常驻状态统计条，点击对应状态可快速跳转',
-  'feature.statusTriage.off': '已关闭：侧栏顶部直接展示工作区列表，不显示跳转条',
-  'feature.tableTools': '表格样式优化',
-  'feature.tableTools.desc': '边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化',
-  'feature.cursorAnimation': '输入框光标动画',
-  'feature.cursorAnimation.desc': '为输入框启用平滑弹性拖尾光标动画',
-
-  'status.warning': '待确认',
-  'status.ongoing': '运行中',
-  'status.unread': '已完成',
-  'status.failed': '已失败',
-
-  'preview.table.service': '服务模块',
-  'preview.table.description': '说明',
-  'preview.table.duration': '耗时',
-  'preview.table.status': '状态',
-  'preview.table.auth': '统一鉴权与令牌签发',
-  'preview.table.search': '增量向量与全文检索',
-  'preview.table.sync': '异步事件队列与重试',
-  'preview.table.ok': '正常',
-  'preview.table.syncing': '同步中',
-  'preview.table.resize': '拖动表头分隔线调整列宽',
-  'preview.cursor.line1': '把接口重试间隔调成指数退避，',
-  'preview.cursor.line2': '并在超时后保留上下文日志；',
-  'preview.cursor.line3': '最后补一条用例验证光标拖尾。',
-
-  'aria.card': '{scheme} {strength} 配色',
-  'aria.group': '{scheme}配色',
-}
-
-  return { NS, EN, ZH }
-})()
-
 // ---------------------------------------------------------------- src/cursor-animation.js
 const __mod_36_cursor_animation_js = (() => {
   const { DEFAULT_STATE, resolvePalette } = __mod_0_palette_js
   const { contrastRatio, mix } = __mod_1_color_js
-  const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_5_css_utils_js
+  const { buildVariantRoles, cssRule, variantVarBlocks } = __mod_6_css_utils_js
 
 const MAX_FRAME_DURATION_S = 0.033
 
@@ -9444,10 +9989,10 @@ const __mod_37_settings_page_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
   const { FEATURE_DEFAULTS, FEATURE_KEYS, normalizeFeatures } = __mod_2_features_js
   const { tokensFor } = __mod_3_tokens_js
-  const { tableToolsRoles } = __mod_6_table_tools_js
-  const { sessionTriageRoles } = __mod_19_session_triage_js
-  const { workspaceTreeRoles } = __mod_17_workspace_tree_js
-  const { workspaceGuideRoles } = __mod_18_workspace_guides_js
+  const { tableToolsRoles } = __mod_7_table_tools_js
+  const { sessionTriageRoles } = __mod_20_session_triage_js
+  const { workspaceTreeRoles } = __mod_18_workspace_tree_js
+  const { workspaceGuideRoles } = __mod_19_workspace_guides_js
   const { BLINK_INTERVAL_MS, BLINK_PAUSE_MS, CARET_WIDTH_PX, createCursorSpring, cursorAnimationRoles } = __mod_36_cursor_animation_js
 
 const SETTINGS_STYLES = `
@@ -12268,40 +12813,40 @@ function createThemeSpotlight({
 // ---------------------------------------------------------------- src/client-entry.js
 const __mod_39_client_entry_js = (() => {
   const { DEFAULT_STATE, FOREGROUNDS, RAMPS, STRENGTHS } = __mod_0_palette_js
-  const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_4_color_mode_js
-  const { createColumnWidthMemory } = __mod_7_colwidth_store_js
-  const { tableToolsStyles } = __mod_6_table_tools_js
-  const { installColumnResize, tableResizeStyles } = __mod_8_table_resize_js
-  const { installTableScrollbarHover } = __mod_9_table_scrollbar_js
+  const { COLOR_MODE_ATTRS, colorModeDataset, colorModeStyles } = __mod_5_color_mode_js
+  const { createColumnWidthMemory } = __mod_8_colwidth_store_js
+  const { tableToolsStyles } = __mod_7_table_tools_js
+  const { installColumnResize, tableResizeStyles } = __mod_9_table_resize_js
+  const { installTableScrollbarHover } = __mod_10_table_scrollbar_js
   const { cursorAnimationStyles, installCursorAnimation } = __mod_36_cursor_animation_js
-  const { selectionStyles } = __mod_10_selection_js
-  const { activeSessionStyles } = __mod_11_active_session_js
-  const { navAccentStyles } = __mod_13_nav_accent_js
-  const { workspaceLabelStyles } = __mod_14_workspace_labels_js
-  const { runningTitleStyles } = __mod_15_running_title_js
-  const { runningSpinnerStyles } = __mod_16_running_spinner_js
-  const { installWorkspaceTreeStatus, workspaceTreeStyles } = __mod_17_workspace_tree_js
-  const { installWorkspaceGuides, workspaceGuideStyles } = __mod_18_workspace_guides_js
-  const { installSessionTriage, sessionTriageStyles } = __mod_19_session_triage_js
-  const { installWorkspacePreview, workspacePreviewStyles } = __mod_20_workspace_preview_js
-  const { heroTitleStyles } = __mod_26_hero_title_js
-  const { uiAccentStyles } = __mod_27_ui_accents_js
-  const { pluginUpdateStyles } = __mod_28_plugin_update_js
-  const { chatBubbleStyles } = __mod_29_chat_bubble_js
-  const { workStepStyles } = __mod_30_work_steps_js
-  const { homeWhaleStyles } = __mod_31_home_whale_js
-  const { turnRailStyles } = __mod_21_turn_rail_js
-  const { questionChoiceStyles } = __mod_22_question_choices_js
-  const { formCheckboxStyles } = __mod_23_form_checkbox_js
-  const { hoverCardStyles } = __mod_12_hover_card_js
-  const { timelinePanelStyles } = __mod_24_timeline_panel_js
-  const { codeViewerStyles } = __mod_25_code_viewer_js
-  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_32_nav_icon_js
+  const { selectionStyles } = __mod_11_selection_js
+  const { activeSessionStyles } = __mod_12_active_session_js
+  const { navAccentStyles } = __mod_14_nav_accent_js
+  const { workspaceLabelStyles } = __mod_15_workspace_labels_js
+  const { runningTitleStyles } = __mod_16_running_title_js
+  const { runningSpinnerStyles } = __mod_17_running_spinner_js
+  const { installWorkspaceTreeStatus, workspaceTreeStyles } = __mod_18_workspace_tree_js
+  const { installWorkspaceGuides, workspaceGuideStyles } = __mod_19_workspace_guides_js
+  const { installSessionTriage, sessionTriageStyles } = __mod_20_session_triage_js
+  const { installWorkspacePreview, workspacePreviewStyles } = __mod_21_workspace_preview_js
+  const { heroTitleStyles } = __mod_27_hero_title_js
+  const { uiAccentStyles } = __mod_28_ui_accents_js
+  const { pluginUpdateStyles } = __mod_29_plugin_update_js
+  const { chatBubbleStyles } = __mod_30_chat_bubble_js
+  const { workStepStyles } = __mod_31_work_steps_js
+  const { homeWhaleStyles } = __mod_32_home_whale_js
+  const { turnRailStyles } = __mod_22_turn_rail_js
+  const { questionChoiceStyles } = __mod_23_question_choices_js
+  const { formCheckboxStyles } = __mod_24_form_checkbox_js
+  const { hoverCardStyles } = __mod_13_hover_card_js
+  const { timelinePanelStyles } = __mod_25_timeline_panel_js
+  const { codeViewerStyles } = __mod_26_code_viewer_js
+  const { createSettingsNavIcon, NAV_ICON_SLOT } = __mod_33_nav_icon_js
   const { COMPAT_ALIAS_NAMES, compatAliasesFor, SELF_CHECK_TOKENS, tokensFor } = __mod_3_tokens_js
   const { FEATURE_KEYS, isFeatureKey } = __mod_2_features_js
-  const { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } = __mod_33_state_js
-  const { bootHintState, ENTRY_ID, featureSetOps, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToFullSetOps, stateToSetOps, stateToUnsetOps } = __mod_34_durable_js
-  const { EN, NS, ZH } = __mod_35_locale_js
+  const { createDefaultState, readState, readStoredState, STORAGE_KEY, writeState } = __mod_34_state_js
+  const { bootHintState, ENTRY_ID, featureSetOps, hasUserLayer, shouldSeed, stateFromHost, statesEqual, stateToFullSetOps, stateToSetOps, stateToUnsetOps } = __mod_35_durable_js
+  const { LOCALES, NS } = __mod_4_locale_js
   const { SETTINGS_STYLES, createSettingsComponent } = __mod_37_settings_page_js
   const { createThemeSpotlight, resolveSchemePreference, shouldRevealSystemFlip, themeSpotlightStyles } = __mod_38_theme_spotlight_js
 
@@ -12567,6 +13112,16 @@ function apply(ctx) {
   let guidesController = null
   let triageController = null
   let previewController = null
+  let activeLocaleId = null
+  const getActiveLocale = () => activeLocaleId
+  const refreshSidebarLocale = () => {
+    if (workspaceTreeController !== null && typeof workspaceTreeController.refresh === 'function') {
+      workspaceTreeController.refresh()
+      return
+    }
+    if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
+    if (previewController !== null && typeof previewController.refresh === 'function') previewController.refresh()
+  }
   let browserStorage = null
   try {
     browserStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
@@ -12581,6 +13136,7 @@ function apply(ctx) {
         window: typeof window === 'undefined' ? undefined : window,
         storage: browserStorage,
         tray: state.workspaceStatusTray !== false,
+        getLocale: getActiveLocale,
 
         afterApply: () => {
           if (guidesController !== null && typeof guidesController.refresh === 'function') guidesController.refresh()
@@ -12690,6 +13246,7 @@ function apply(ctx) {
         window: typeof window === 'undefined' ? undefined : window,
         storage: browserStorage,
         openSession: openSessionById,
+        getLocale: getActiveLocale,
       })
       previewController = controller
       if (latestSources !== null) controller.update(latestSources)
@@ -12760,6 +13317,7 @@ function apply(ctx) {
           window: win,
           storage: browserStorage,
           openSession: openSessionById,
+          getLocale: getActiveLocale,
         })
         triageController = controller
         if (latestSources !== null) controller.update(latestSources)
@@ -12896,6 +13454,19 @@ function apply(ctx) {
     const off = ctx.on('theme/change', notify)
     return () => off?.()
   }, 'everforest: theme snapshot refresh')
+
+  ctx.effect(() => {
+    const off = ctx.on('locale/change', (snapshot) => {
+      activeLocaleId = snapshot && typeof snapshot === 'object' && typeof snapshot.active === 'string'
+        ? snapshot.active
+        : null
+      refreshSidebarLocale()
+    })
+    return () => {
+      activeLocaleId = null
+      off?.()
+    }
+  }, 'everforest: locale refresh')
 
   ctx.effect(() => {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
@@ -13248,7 +13819,16 @@ function apply(ctx) {
     if (!locale || !slots) return
 
     if (!settingsUiPrepared) {
-      ctx.effect(() => locale.register(NS, { zh: ZH, en: EN }), 'everforest: dictionaries')
+      ctx.effect(() => locale.register(NS, LOCALES), 'everforest: dictionaries')
+      try {
+        const snapshot = typeof locale.getLocale === 'function' ? locale.getLocale() : null
+        if (snapshot && typeof snapshot.active === 'string' && snapshot.active !== activeLocaleId) {
+          activeLocaleId = snapshot.active
+          refreshSidebarLocale()
+        }
+      } catch {
+
+      }
       const t = locale.bind(NS)
 
       mountStyleSheet(PACKAGE_ID, SETTINGS_STYLES, 'everforest: settings styles')

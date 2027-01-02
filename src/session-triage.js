@@ -36,6 +36,7 @@ import { DEFAULT_STATE, SCHEMES, STRENGTHS } from './palette.js'
 import { alpha, contrastRatio, mix } from './color.js'
 import { cssRule, variantScope } from './css-utils.js'
 import { tokensFor } from './tokens.js'
+import { LOCALES, normalizeLocaleId, resolveDocumentLocale } from './locale.js'
 import {
   currentRowSessionId,
   orderedListedSessionIds,
@@ -103,23 +104,79 @@ const EMPTY_TRIAGE = Object.freeze({
   lists: Object.freeze({ warning: Object.freeze([]), ongoing: Object.freeze([]), unread: Object.freeze([]), failed: Object.freeze([]) }),
 })
 
-/** @param {boolean} chinese */
-function triageCopy (chinese) {
-  return chinese
-    ? {
-        groupLabel: '会话状态跳转',
-        chip: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
-        ariaName: { warning: '待确认', ongoing: '运行中', unread: '已完成', failed: '已失败' },
-        jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
-        jumpEmpty: (name) => `暂无${name}会话`,
-      }
-    : {
-        groupLabel: 'Session status jumps',
-        chip: { warning: 'Waiting', ongoing: 'Running', unread: 'Completed', failed: 'Failed' },
-        ariaName: { warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' },
-        jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
-        jumpEmpty: (name) => `No ${name} sessions`,
-      }
+/** Status chip labels for one shipped locale, kept in sync with `src/locale.js`. */
+function statusChips (id) {
+  const dict = LOCALES[id] ?? LOCALES.en
+  return Object.freeze({
+    warning: dict['status.warning'],
+    ongoing: dict['status.ongoing'],
+    unread: dict['status.unread'],
+    failed: dict['status.failed'],
+  })
+}
+
+const TRIAGE_COPY = Object.freeze({
+  zh: Object.freeze({
+    groupLabel: '会话状态跳转',
+    chip: statusChips('zh'),
+    ariaName: statusChips('zh'),
+    jumpTitle: (name, count) => `跳转到下一个${name}会话（${count} 个）`,
+    jumpEmpty: (name) => `暂无${name}会话`,
+  }),
+  en: Object.freeze({
+    groupLabel: 'Session status jumps',
+    chip: statusChips('en'),
+    ariaName: Object.freeze({ warning: 'waiting', ongoing: 'running', unread: 'completed', failed: 'failed' }),
+    jumpTitle: (name, count) => `Jump to the next ${name} session (${count})`,
+    jumpEmpty: (name) => `No ${name} sessions`,
+  }),
+  ja: Object.freeze({
+    groupLabel: 'セッション状態ジャンプ',
+    chip: statusChips('ja'),
+    ariaName: statusChips('ja'),
+    jumpTitle: (name, count) => `次の${name}セッションへ移動（${count} 件）`,
+    jumpEmpty: (name) => `${name}セッションはありません`,
+  }),
+  es: Object.freeze({
+    groupLabel: 'Saltos de estado de sesión',
+    chip: statusChips('es'),
+    ariaName: statusChips('es'),
+    jumpTitle: (name, count) => `Ir a la siguiente sesión · ${name} (${count})`,
+    jumpEmpty: (name) => `No hay sesiones · ${name}`,
+  }),
+  fr: Object.freeze({
+    groupLabel: 'Accès rapide par état',
+    chip: statusChips('fr'),
+    ariaName: statusChips('fr'),
+    jumpTitle: (name, count) => `Aller à la session suivante · ${name} (${count})`,
+    jumpEmpty: (name) => `Aucune session · ${name}`,
+  }),
+  de: Object.freeze({
+    groupLabel: 'Sitzungsstatus-Sprungleiste',
+    chip: statusChips('de'),
+    ariaName: statusChips('de'),
+    jumpTitle: (name, count) => `Zur nächsten Sitzung springen · ${name} (${count})`,
+    jumpEmpty: (name) => `Keine Sitzungen · ${name}`,
+  }),
+  ru: Object.freeze({
+    groupLabel: 'Переход по статусам сессий',
+    chip: statusChips('ru'),
+    ariaName: statusChips('ru'),
+    jumpTitle: (name, count) => `Перейти к следующей сессии · ${name} (${count})`,
+    jumpEmpty: (name) => `Нет сессий · ${name}`,
+  }),
+  pt: Object.freeze({
+    groupLabel: 'Atalhos de status da sessão',
+    chip: statusChips('pt'),
+    ariaName: statusChips('pt'),
+    jumpTitle: (name, count) => `Ir para a próxima sessão · ${name} (${count})`,
+    jumpEmpty: (name) => `Nenhuma sessão · ${name}`,
+  }),
+})
+
+/** @param {string} locale */
+function triageCopy (locale) {
+  return TRIAGE_COPY[normalizeLocaleId(locale)] ?? TRIAGE_COPY.en
 }
 
 /**
@@ -166,22 +223,6 @@ export function nextTriageTarget (triage, status, context = {}) {
   if (anchor < 0 && typeof active === 'string' && active !== '') anchor = list.indexOf(active)
   if (anchor < 0) return list[0]
   return list[(anchor + 1) % list.length]
-}
-
-/** Whether the document language is Chinese (same rule as workspace-tree). */
-function documentIsChinese (doc) {
-  try {
-    let lang = ''
-    const root = doc !== null && doc !== undefined ? doc.documentElement : null
-    if (root !== null && root !== undefined) {
-      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
-      if (lang === '' && typeof root.lang === 'string') lang = root.lang
-    }
-    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
-    return /^zh/i.test(lang)
-  } catch {
-    return false
-  }
 }
 
 /**
@@ -560,13 +601,14 @@ export function createSessionRevealer (options = {}) {
 
 /**
  * Mount the A1 triage bar and return its controller.
- * @param {{ document?: object, window?: object, storage?: Storage | null, openSession?: (sessionId: string) => boolean }} [options]
+ * @param {{ document?: object, window?: object, storage?: Storage | null, openSession?: (sessionId: string) => boolean, getLocale?: () => string | null | undefined }} [options]
  * @returns {{ update: (sources: object) => void, clearSources: () => void, refresh: () => void, jump: (status: string) => boolean, jumpPrimary: () => boolean, dispose: () => void }}
  */
 export function installSessionTriage (options = {}) {
   const doc = options.document
   const win = options.window
   const storage = options.storage ?? null
+  const getLocale = typeof options.getLocale === 'function' ? options.getLocale : null
   const noop = {
     update () {},
     clearSources () {},
@@ -595,6 +637,17 @@ export function installSessionTriage (options = {}) {
     getSources: () => sources,
     getMode: () => mode === undefined ? null : mode,
   })
+  const activeLocale = () => {
+    if (getLocale !== null) {
+      try {
+        const value = getLocale()
+        if (typeof value === 'string' && value.trim() !== '') return normalizeLocaleId(value)
+      } catch {
+        // Fall back to the document language.
+      }
+    }
+    return resolveDocumentLocale(doc)
+  }
   const recompute = () => {
     if (sources === null) {
       triage = EMPTY_TRIAGE
@@ -691,9 +744,9 @@ export function installSessionTriage (options = {}) {
     const el = ensureMounted()
     if (el === null) return
     const counts = triage.counts
-    const chinese = documentIsChinese(doc)
-    const copy = triageCopy(chinese)
-    const key = `${chinese ? 'zh' : 'en'}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
+    const locale = activeLocale()
+    const copy = triageCopy(locale)
+    const key = `${locale}|${counts.warning}|${counts.ongoing}|${counts.unread}|${counts.failed}`
     // The bar stays mounted and visible even when every count is zero (the
     // user asked for it on 2026-12-31): an empty state still reads as
     // 待确认 0 / 运行中 0 / 已完成 0, with the failed chip omitted.

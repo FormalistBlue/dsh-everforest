@@ -386,3 +386,73 @@ test('English preview header uses singular "1 session" when only one item is lis
   assert.ok(!popover.textContent.includes('1 sessions'))
   controller.dispose()
 })
+
+test('workspace preview localizes header, states, jump label and plural forms across all 8 DSH languages', () => {
+  const { dom, document, popover, island, controller } = createPreviewDom()
+  const cases = [
+    ['ja', 'ワークスペースのプレビュー', '6 件のセッション', 'api · 確認待ち', '開く →'],
+    ['es', 'Vista previa del espacio', '6 sesiones', 'api · En espera', 'Abrir →'],
+    ['fr', "Aperçu de l'espace", '6 sessions', 'api · En attente', 'Ouvrir →'],
+    ['de', 'Workspace-Vorschau', '6 Sitzungen', 'api · Wartend', 'Öffnen →'],
+    ['ru', 'Предпросмотр области', '6 сессий', 'api · Ожидает', 'Открыть →'],
+    ['pt-PT', 'Prévia do workspace', '6 sessões', 'api · Aguardando', 'Abrir →'],
+    ['ko', 'Workspace preview', '6 sessions', 'api · Waiting', 'Open →'],
+  ]
+  island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+  for (const [lang, label, countText, metaText, jumpText] of cases) {
+    document.documentElement.lang = lang
+    controller.refresh()
+    assert.equal(popover.getAttribute('aria-label'), label, lang)
+    assert.equal(popover.children[0].children[1].textContent, countText, lang)
+    const first = popover.querySelectorAll(`[${PREVIEW_ITEM_ATTR}]`)[0]
+    assert.equal(first.children[1].children[1].textContent, metaText, lang)
+    assert.equal(first.children[2].textContent, jumpText, lang)
+  }
+  controller.dispose()
+})
+
+test('Russian preview header handles 1, 2-4, 5-20 and 21 session plural forms and supports live getLocale', () => {
+  const dom = createFakeDom()
+  const { document, window } = dom
+  document.documentElement.lang = 'zh-CN'
+  const tree = document.createElement('div')
+  document.body.appendChild(tree)
+  const rootRow = dom.appendWorkspaceRow(tree, { workspaceId: 'only', expanded: false })
+  rootRow.setAttribute(WORKSPACE_TRAY_ATTR, '')
+  const island = document.createElement('span')
+  island.setAttribute(WORKSPACE_METRICS_ATTR, 'ongoing:1')
+  island.rect = { left: 200, top: 100, right: 240, bottom: 120, width: 40, height: 20 }
+  rootRow.appendChild(island)
+
+  let activeLocale = 'ru'
+  const controller = installWorkspacePreview({
+    document,
+    window,
+    storage: fakeStorage('workspace'),
+    openSession: () => true,
+    getLocale: () => activeLocale,
+  })
+  const makeSnapshot = (n) => {
+    const ids = Array.from({ length: n }, (_, index) => `s-${index + 1}`)
+    return {
+      workspaces: [{ workspaceId: 'only', path: 'C:\\work\\only', title: 'only', sessionIds: ids }],
+      sessions: { ids, byId: Object.fromEntries(ids.map((id) => [id, summary({ title: id })])) },
+      statuses: new Map(ids.map((id) => [id, { running: true }])),
+      archivedSessionIds: [],
+    }
+  }
+  const popover = document.body.children.find((child) => child.getAttribute(PREVIEW_ATTR) !== null)
+  for (const [count, expected] of [[1, '1 сессия'], [2, '2 сессии'], [4, '4 сессии'], [5, '5 сессий'], [11, '11 сессий'], [21, '21 сессия']]) {
+    controller.update(makeSnapshot(count))
+    island.dispatchEvent(dom.makeEvent('pointerover', { relatedTarget: document.body }))
+    assert.equal(popover.children[0].children[1].textContent, expected, `count=${count}`)
+  }
+
+  // Switching `getLocale` refreshes an open card live.
+  activeLocale = 'de'
+  controller.update(makeSnapshot(1))
+  assert.equal(popover.children[0].children[1].textContent, '1 Sitzung')
+  assert.equal(popover.getAttribute('aria-label'), 'Workspace-Vorschau')
+  controller.dispose()
+})
+

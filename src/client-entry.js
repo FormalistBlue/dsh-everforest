@@ -122,7 +122,7 @@ import {
   stateToSetOps,
   stateToUnsetOps,
 } from './durable.js'
-import { EN, NS, ZH } from './locale.js'
+import { LOCALES, NS } from './locale.js'
 import { SETTINGS_STYLES, createSettingsComponent } from './settings-page.js'
 import {
   createThemeSpotlight,
@@ -542,6 +542,16 @@ export function apply(ctx) {
   let guidesController = null
   let triageController = null
   let previewController = null
+  let activeLocaleId = null
+  const getActiveLocale = () => activeLocaleId
+  const refreshSidebarLocale = () => {
+    if (workspaceTreeController !== null && typeof workspaceTreeController.refresh === 'function') {
+      workspaceTreeController.refresh()
+      return
+    }
+    if (triageController !== null && typeof triageController.refresh === 'function') triageController.refresh()
+    if (previewController !== null && typeof previewController.refresh === 'function') previewController.refresh()
+  }
   let browserStorage = null
   try {
     browserStorage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
@@ -556,6 +566,7 @@ export function apply(ctx) {
         window: typeof window === 'undefined' ? undefined : window,
         storage: browserStorage,
         tray: state.workspaceStatusTray !== false,
+        getLocale: getActiveLocale,
         // A1's bar, A2's preview and the tree guides share the Workspace
         // browser DOM, so every sidebar (re)render that the status controller
         // already notices also refreshes them.
@@ -672,6 +683,7 @@ export function apply(ctx) {
         window: typeof window === 'undefined' ? undefined : window,
         storage: browserStorage,
         openSession: openSessionById,
+        getLocale: getActiveLocale,
       })
       previewController = controller
       if (latestSources !== null) controller.update(latestSources)
@@ -758,6 +770,7 @@ export function apply(ctx) {
           window: win,
           storage: browserStorage,
           openSession: openSessionById,
+          getLocale: getActiveLocale,
         })
         triageController = controller
         if (latestSources !== null) controller.update(latestSources)
@@ -899,6 +912,23 @@ export function apply(ctx) {
     const off = ctx.on('theme/change', notify)
     return () => off?.()
   }, 'everforest: theme snapshot refresh')
+
+  // Keep imperative sidebar controllers (workspace-tree aria-label, status
+  // jump bar, folded-workspace hover preview) in sync when DSH switches
+  // language live. `locale/change` fires before DSH updates `<html lang>`, so
+  // pass `snapshot.active` directly into the controllers via `activeLocaleId`.
+  ctx.effect(() => {
+    const off = ctx.on('locale/change', (snapshot) => {
+      activeLocaleId = snapshot && typeof snapshot === 'object' && typeof snapshot.active === 'string'
+        ? snapshot.active
+        : null
+      refreshSidebarLocale()
+    })
+    return () => {
+      activeLocaleId = null
+      off?.()
+    }
+  }, 'everforest: locale refresh')
 
   // Keep every same-origin window on the same strengths. `localStorage` is
   // shared per origin, but each window holds its own copy in memory and the
@@ -1408,7 +1438,16 @@ export function apply(ctx) {
     if (!locale || !slots) return
 
     if (!settingsUiPrepared) {
-      ctx.effect(() => locale.register(NS, { zh: ZH, en: EN }), 'everforest: dictionaries')
+      ctx.effect(() => locale.register(NS, LOCALES), 'everforest: dictionaries')
+      try {
+        const snapshot = typeof locale.getLocale === 'function' ? locale.getLocale() : null
+        if (snapshot && typeof snapshot.active === 'string' && snapshot.active !== activeLocaleId) {
+          activeLocaleId = snapshot.active
+          refreshSidebarLocale()
+        }
+      } catch {
+        // Optional snapshot read; `<html lang>` fallback stays active.
+      }
       const t = locale.bind(NS)
 
       // A plain `<style data-plugin>` element: the model-authored `styles.insert`

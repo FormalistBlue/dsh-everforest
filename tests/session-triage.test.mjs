@@ -411,3 +411,46 @@ test('without uiWorkspace the revealer falls back to clicking the session row', 
   assert.equal(sessionRow.scrollIntoViewCalls.length, 1)
   controller.dispose()
 })
+
+test('installSessionTriage localizes chips and tooltips across all 8 DSH languages and updates live', () => {
+  const { document, window, root, storage } = createSidebarDom()
+  let overrideLocale = null
+  const controller = installSessionTriage({
+    document,
+    window,
+    storage,
+    openSession: () => true,
+    getLocale: () => overrideLocale,
+  })
+  controller.update(fixture())
+  const bar = root.children.find((child) => child.getAttribute(TRIAGE_ATTR) !== null)
+  const cases = [
+    ['ja', 'セッション状態ジャンプ', ['確認待ち', '実行中', '完了', '失敗'], '次の確認待ちセッションへ移動（1 件）'],
+    ['es', 'Saltos de estado de sesión', ['En espera', 'En curso', 'Completado', 'Fallido'], 'Ir a la siguiente sesión · En espera (1)'],
+    ['fr', 'Accès rapide par état', ['En attente', 'En cours', 'Terminé', 'Échec'], 'Aller à la session suivante · En attente (1)'],
+    ['de', 'Sitzungsstatus-Sprungleiste', ['Wartend', 'Läuft', 'Fertig', 'Fehler'], 'Zur nächsten Sitzung springen · Wartend (1)'],
+    ['ru', 'Переход по статусам сессий', ['Ожидает', 'В работе', 'Готово', 'Ошибка'], 'Перейти к следующей сессии · Ожидает (1)'],
+    ['pt-BR', 'Atalhos de status da sessão', ['Aguardando', 'Em curso', 'Concluído', 'Falhou'], 'Ir para a próxima sessão · Aguardando (1)'],
+    ['ko', 'Session status jumps', ['Waiting', 'Running', 'Completed', 'Failed'], 'Jump to the next waiting session (1)'],
+  ]
+  for (const [lang, groupLabel, chips, firstTitle] of cases) {
+    document.documentElement.lang = lang
+    controller.refresh()
+    assert.equal(bar.getAttribute('aria-label'), groupLabel, lang)
+    const buttons = bar.querySelectorAll(`[${TRIAGE_JUMP_ATTR}]`)
+    assert.deepEqual(buttons.map((button) => button.children[0].textContent), chips, lang)
+    assert.equal(buttons[0].title, firstTitle, lang)
+  }
+
+  // `getLocale` takes precedence over `<html lang>` so `locale/change` updates immediately.
+  document.documentElement.lang = 'zh-CN'
+  overrideLocale = 'de'
+  controller.refresh()
+  assert.equal(bar.getAttribute('aria-label'), 'Sitzungsstatus-Sprungleiste')
+  assert.deepEqual(
+    bar.querySelectorAll(`[${TRIAGE_JUMP_ATTR}]`).map((button) => button.children[0].textContent),
+    ['Wartend', 'Läuft', 'Fertig', 'Fehler'],
+  )
+  controller.dispose()
+})
+

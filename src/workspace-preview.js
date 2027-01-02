@@ -19,6 +19,7 @@
 // The controller is DOM-only and reads the same service snapshots as the
 // workspace status controller, updated from `client-entry.js`.
 
+import { LOCALES, normalizeLocaleId, resolveDocumentLocale } from './locale.js'
 import {
   WORKSPACE_METRICS_ATTR,
   WORKSPACE_PREVIEW_ATTR,
@@ -54,37 +55,81 @@ export const PREVIEW_CLOSE_DELAY = 160
 /** Spinner keyframes for the running item in the card. */
 export const PREVIEW_SPIN = 'everforest-preview-spin'
 
-/** @param {boolean} chinese */
-function previewCopy (chinese) {
-  return chinese
-    ? {
-        label: '工作区预览',
-        jump: '跳转 →',
-        count: (n) => `${n} 个会话`,
-        states: { warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成' },
-      }
-    : {
-        label: 'Workspace preview',
-        jump: 'Open →',
-        count: (n) => (n === 1 ? '1 session' : `${n} sessions`),
-        states: { warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed' },
-      }
+/** State names for one shipped locale, kept in sync with `src/locale.js`. */
+function previewStates (id) {
+  const dict = LOCALES[id] ?? LOCALES.en
+  return Object.freeze({
+    warning: dict['status.warning'],
+    ongoing: dict['status.ongoing'],
+    error: dict['status.failed'],
+    done: dict['status.unread'],
+  })
 }
 
-/** @param {object} doc */
-function documentIsChinese (doc) {
-  try {
-    let lang = ''
-    const root = doc !== null && doc !== undefined ? doc.documentElement : null
-    if (root !== null && root !== undefined) {
-      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
-      if (lang === '' && typeof root.lang === 'string') lang = root.lang
-    }
-    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
-    return /^zh/i.test(lang)
-  } catch {
-    return false
-  }
+/** Russian three-form pluralization for "сессия". */
+function formatRussianSessionCount (n) {
+  const abs = Math.abs(n)
+  const mod10 = abs % 10
+  const mod100 = abs % 100
+  if (mod10 === 1 && mod100 !== 11) return `${n} сессия`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} сессии`
+  return `${n} сессий`
+}
+
+const PREVIEW_COPY = Object.freeze({
+  zh: Object.freeze({
+    label: '工作区预览',
+    jump: '跳转 →',
+    count: (n) => `${n} 个会话`,
+    states: previewStates('zh'),
+  }),
+  en: Object.freeze({
+    label: 'Workspace preview',
+    jump: 'Open →',
+    count: (n) => (n === 1 ? '1 session' : `${n} sessions`),
+    states: previewStates('en'),
+  }),
+  ja: Object.freeze({
+    label: 'ワークスペースのプレビュー',
+    jump: '開く →',
+    count: (n) => `${n} 件のセッション`,
+    states: previewStates('ja'),
+  }),
+  es: Object.freeze({
+    label: 'Vista previa del espacio',
+    jump: 'Abrir →',
+    count: (n) => (n === 1 ? '1 sesión' : `${n} sesiones`),
+    states: previewStates('es'),
+  }),
+  fr: Object.freeze({
+    label: "Aperçu de l'espace",
+    jump: 'Ouvrir →',
+    count: (n) => (n <= 1 ? `${n} session` : `${n} sessions`),
+    states: previewStates('fr'),
+  }),
+  de: Object.freeze({
+    label: 'Workspace-Vorschau',
+    jump: 'Öffnen →',
+    count: (n) => (n === 1 ? '1 Sitzung' : `${n} Sitzungen`),
+    states: previewStates('de'),
+  }),
+  ru: Object.freeze({
+    label: 'Предпросмотр области',
+    jump: 'Открыть →',
+    count: formatRussianSessionCount,
+    states: previewStates('ru'),
+  }),
+  pt: Object.freeze({
+    label: 'Prévia do workspace',
+    jump: 'Abrir →',
+    count: (n) => (n === 1 ? '1 sessão' : `${n} sessões`),
+    states: previewStates('pt'),
+  }),
+})
+
+/** @param {string} locale */
+function previewCopy (locale) {
+  return PREVIEW_COPY[normalizeLocaleId(locale)] ?? PREVIEW_COPY.en
 }
 
 /** Find the nearest ancestor (including the node itself) carrying `attr`. */
@@ -289,6 +334,7 @@ export function installWorkspacePreview (options = {}) {
   const doc = options.document
   const win = options.window
   const storage = options.storage ?? null
+  const getLocale = typeof options.getLocale === 'function' ? options.getLocale : null
   const noop = { update () {}, clearSources () {}, refresh () {}, close () {}, dispose () {} }
   if (
     doc === null || doc === undefined || doc.body === null || doc.body === undefined ||
@@ -323,6 +369,17 @@ export function installWorkspacePreview (options = {}) {
   try {
     doc.documentElement.setAttribute(WORKSPACE_PREVIEW_ATTR, 'on')
   } catch { /* marker is optional */ }
+  const activeLocale = () => {
+    if (getLocale !== null) {
+      try {
+        const value = getLocale()
+        if (typeof value === 'string' && value.trim() !== '') return normalizeLocaleId(value)
+      } catch {
+        // Fall back to the document language.
+      }
+    }
+    return resolveDocumentLocale(doc)
+  }
   const syncMode = () => {
     let next = null
     try { next = workspaceStatusMode(storage) } catch { next = null }
@@ -375,8 +432,8 @@ export function installWorkspacePreview (options = {}) {
     }
     return null
   }
-  const renderContent = (workspaceId, items, chinese) => {
-    const copy = previewCopy(chinese)
+  const renderContent = (workspaceId, items, locale) => {
+    const copy = previewCopy(locale)
     popover.setAttribute('aria-label', copy.label)
     while (popover.firstChild) popover.removeChild(popover.firstChild)
     const header = doc.createElement('div')
@@ -495,14 +552,14 @@ export function installWorkspacePreview (options = {}) {
       close()
       return
     }
-    const chinese = documentIsChinese(doc)
-    const signature = `${chinese ? 'zh' : 'en'}|${signatureOf(items)}`
+    const locale = activeLocale()
+    const signature = `${locale}|${signatureOf(items)}`
     activeWsId = workspaceId
     activeAnchor = anchor
     isOpen = true
     if (signature !== activeSignature) {
       activeSignature = signature
-      try { renderContent(workspaceId, items, chinese) } catch { /* the DOM may be tearing down */ }
+      try { renderContent(workspaceId, items, locale) } catch { /* the DOM may be tearing down */ }
     }
     position(anchor)
     try {
@@ -528,11 +585,11 @@ export function installWorkspacePreview (options = {}) {
       return
     }
     activeAnchor = anchor
-    const chinese = documentIsChinese(doc)
-    const signature = `${chinese ? 'zh' : 'en'}|${signatureOf(items)}`
+    const locale = activeLocale()
+    const signature = `${locale}|${signatureOf(items)}`
     if (signature !== activeSignature) {
       activeSignature = signature
-      try { renderContent(activeWsId, items, chinese) } catch { /* the DOM may be tearing down */ }
+      try { renderContent(activeWsId, items, locale) } catch { /* the DOM may be tearing down */ }
     }
     position(anchor)
   }

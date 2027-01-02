@@ -304,6 +304,13 @@ test('workspaceStatusSummary names only the non-zero states in the UI language',
   assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, true), '待确认 2，运行中 1，已失败 2，已完成 3')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 2, done: 0 }, true), '运行中 2')
   assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, error: 1, done: 2 }, false), 'Waiting 1, Failed 1, Completed 2')
+  assert.equal(workspaceStatusSummary({ warning: 2, ongoing: 1, error: 2, done: 3 }, 'ja'), '確認待ち 2、実行中 1、失敗 2、完了 3')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 2, error: 1, done: 3 }, 'es-ES'), 'En espera 1, En curso 2, Fallido 1, Completado 3')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 2, error: 1, done: 3 }, 'fr'), 'En attente 1, En cours 2, Échec 1, Terminé 3')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 2, error: 1, done: 3 }, 'de'), 'Wartend 1, Läuft 2, Fehler 1, Fertig 3')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 2, error: 1, done: 3 }, 'ru'), 'Ожидает 1, В работе 2, Ошибка 1, Готово 3')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 2, error: 1, done: 3 }, 'pt-BR'), 'Aguardando 1, Em curso 2, Falhou 1, Concluído 3')
+  assert.equal(workspaceStatusSummary({ warning: 1, ongoing: 0, error: 0, done: 2 }, 'ko'), 'Waiting 1, Completed 2')
   assert.equal(workspaceStatusSummary({ warning: 0, ongoing: 0, done: 0 }, true), '')
   assert.equal(workspaceStatusSummary(undefined, false), '')
 })
@@ -1170,3 +1177,58 @@ test('workspace-tree pauses polling while hidden, ignores unrelated storage keys
   controller.dispose()
   assert.equal(docListeners.has('visibilitychange'), false)
 })
+
+test('installWorkspaceTreeStatus refreshes aria-label on <html lang> mutation and getLocale changes', () => {
+  const key = `${WORKSPACE_TREE_STORAGE_PREFIX}v5`
+  const storage = fakeStorage({ [key]: JSON.stringify({ groupBy: WORKSPACE_TREE_GROUP_BY }) })
+  const htmlAttributes = new Map()
+  const row = fakeWorkspaceRow('root')
+  const doc = {
+    documentElement: {
+      lang: 'zh-CN',
+      getAttribute: (name) => htmlAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { htmlAttributes.set(name, String(value)) },
+      removeAttribute: (name) => { htmlAttributes.delete(name) },
+    },
+    querySelectorAll: () => [row],
+    createElement: (tag) => fakeElement(tag),
+  }
+  let observerCallback = null
+  let observedOptions = null
+  const windowStub = {
+    MutationObserver: class {
+      constructor (cb) { observerCallback = cb }
+      observe (_target, options) { observedOptions = options }
+      disconnect () {}
+    },
+  }
+  let afterApplyCalls = 0
+  let overrideLocale = null
+  const controller = installWorkspaceTreeStatus({
+    document: doc,
+    window: windowStub,
+    storage,
+    getLocale: () => overrideLocale,
+    afterApply: () => { afterApplyCalls += 1 },
+  })
+  assert.equal(observedOptions?.attributes, true)
+  assert.deepEqual(observedOptions?.attributeFilter, ['lang'])
+
+  controller.update(fixture())
+  assert.equal(row.children[0].getAttribute('aria-label'), '待确认 1，运行中 3，已失败 1，已完成 1')
+
+  // Live `<html lang>` attribute change re-labels the cluster and notifies sibling controllers.
+  const callsBeforeLang = afterApplyCalls
+  doc.documentElement.lang = 'ja'
+  observerCallback([{ type: 'attributes', attributeName: 'lang', target: doc.documentElement }])
+  assert.equal(afterApplyCalls, callsBeforeLang + 1)
+  assert.equal(row.children[0].getAttribute('aria-label'), '確認待ち 1、実行中 3、失敗 1、完了 1')
+
+  // `getLocale` overrides `<html lang>` (used when `locale/change` fires before `<html lang>` updates).
+  overrideLocale = 'ru'
+  controller.refresh()
+  assert.equal(row.children[0].getAttribute('aria-label'), 'Ожидает 1, В работе 3, Ошибка 1, Готово 1')
+
+  controller.dispose()
+})
+

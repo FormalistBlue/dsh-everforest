@@ -98,6 +98,7 @@ import { COLOR_MODE_ATTRS, colorModeRoles } from './color-mode.js'
 import { DSH_ANCHORS, buildVariantRoles, cssRule } from './css-utils.js'
 import { contrastRatio, mix } from './color.js'
 import { tokensFor } from './tokens.js'
+import { LOCALES, normalizeLocaleId, resolveDocumentLocale } from './locale.js'
 import { WORKSPACE_CURRENT_ATTR } from './workspace-labels.js'
 import {
   RUNNING_SESSION_ROW,
@@ -185,16 +186,31 @@ export const WORKSPACE_CURRENT_WARNING_CONTRAST = 4.5
  */
 export const WORKSPACE_ISLAND_WARNING_LIGHT_CONTRAST = 2.2
 
+const WORKSPACE_STATUS_SEPARATORS = Object.freeze({
+  zh: '，',
+  ja: '、',
+})
+
 /**
  * Names used by the cluster's `aria-label` (the visible chips only show the
- * numbers).  Keyed by `document.documentElement.lang`, not the optional host
- * locale service: this controller also runs in profiles where `locale` never
- * arrives, and the counts should still be announced in the UI language.
+ * numbers). Derived from `LOCALES` so every language matches the Settings page
+ * preview, while still working in profiles where the optional host `locale`
+ * service never arrives.
  */
-const WORKSPACE_STATUS_COPY = Object.freeze({
-  zh: Object.freeze({ warning: '待确认', ongoing: '运行中', error: '已失败', done: '已完成', separator: '，' }),
-  en: Object.freeze({ warning: 'Waiting', ongoing: 'Running', error: 'Failed', done: 'Completed', separator: ', ' }),
-})
+const WORKSPACE_STATUS_COPY = Object.freeze(
+  Object.fromEntries(
+    Object.entries(LOCALES).map(([id, dict]) => [
+      id,
+      Object.freeze({
+        warning: dict['status.warning'],
+        ongoing: dict['status.ongoing'],
+        error: dict['status.failed'],
+        done: dict['status.unread'],
+        separator: WORKSPACE_STATUS_SEPARATORS[id] ?? ', ',
+      }),
+    ])
+  )
+)
 
 /** Every Workspace row in the DSH sidebar tree. */
 export const WORKSPACE_TREE_ROW = DSH_ANCHORS.workspaceRow
@@ -1297,12 +1313,15 @@ export function writeWorkspaceStatusMode (root, mode) {
 /**
  * The accessible label of the per-state count cluster, in the UI language.
  * Only non-zero states are mentioned, matching the visible island items.
+ * Accepts any shipped/BCP 47 locale tag or the legacy `boolean` (`true` = `zh`,
+ * `false` = `en`).
  * @param {{ warning?: number, ongoing?: number, error?: number, done?: number } | null | undefined} counts
- * @param {boolean} chinese
+ * @param {string | boolean} [locale]
  * @returns {string}
  */
-export function workspaceStatusSummary (counts, chinese) {
-  const copy = chinese ? WORKSPACE_STATUS_COPY.zh : WORKSPACE_STATUS_COPY.en
+export function workspaceStatusSummary (counts, locale = 'en') {
+  const id = typeof locale === 'boolean' ? (locale ? 'zh' : 'en') : normalizeLocaleId(locale)
+  const copy = WORKSPACE_STATUS_COPY[id] ?? WORKSPACE_STATUS_COPY.en
   const parts = []
   for (const state of WORKSPACE_STATUS_STATES) {
     const count = counts !== null && counts !== undefined ? counts[state] ?? 0 : 0
@@ -1385,9 +1404,9 @@ function clusterMatches (cluster, states, counts, label) {
  * @param {object} row
  * @param {object} doc
  * @param {{ warning: number, ongoing: number, error: number, done: number }} aggregate
- * @param {boolean} chinese
+ * @param {string} locale
  */
-function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
+function syncWorkspaceBreakdown (row, doc, aggregate, locale) {
   const canBuild = doc !== null && doc !== undefined && typeof doc.createElement === 'function' && typeof row.appendChild === 'function'
   if (!canBuild) {
     clearWorkspaceBreakdown(row)
@@ -1396,7 +1415,7 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
   const counts = { warning: aggregate.warning, ongoing: aggregate.ongoing, error: aggregate.error, done: aggregate.done }
   const states = WORKSPACE_STATUS_STATES.filter((state) => counts[state] > 0)
   const signature = states.map((state) => `${state}:${counts[state]}`).join(' ')
-  const label = workspaceStatusSummary(counts, chinese)
+  const label = workspaceStatusSummary(counts, locale)
   const existing = metricsClusters(row)
   if (existing.length === 1) {
     const cluster = existing[0]
@@ -1434,7 +1453,7 @@ function syncWorkspaceBreakdown (row, doc, aggregate, chinese) {
  * @param {Map<string, WorkspaceAggregate>} aggregates
  * @param {'tree' | 'flat' | null | boolean} mode - the active grouping mode
  *   (`true` is accepted as the legacy tree-mode flag).
- * @param {{ tray?: boolean, parents?: Map<string, string | undefined> }} [options] - `tray: false` disables the per-state
+ * @param {{ tray?: boolean, parents?: Map<string, string | undefined>, locale?: string | null }} [options] - `tray: false` disables the per-state
  *   count tray (`workspaceStatusTray`): the folded-row fills, the status marker
  *   and the current-path marking all stay, while the tray and the fallback
  *   status dot / total paint nothing (the row carries the no-tray marker).
@@ -1452,21 +1471,10 @@ export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     : null
   if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return
   const active = nested || mode === 'flat'
-  // The counts' accessible label follows the document language; the optional
-  // host locale service is not needed for it (and may never arrive).
-  let chinese = false
-  try {
-    const root = doc.documentElement
-    let lang = ''
-    if (root !== null && root !== undefined) {
-      lang = typeof root.getAttribute === 'function' ? root.getAttribute('lang') ?? '' : ''
-      if (lang === '' && typeof root.lang === 'string') lang = root.lang
-    }
-    if (lang === '' && typeof navigator !== 'undefined' && navigator !== null && typeof navigator.language === 'string') lang = navigator.language
-    chinese = /^zh/i.test(lang)
-  } catch {
-    chinese = false
-  }
+  const rawLocale = options !== null && typeof options === 'object' ? options.locale : undefined
+  const locale = typeof rawLocale === 'string' && rawLocale.trim() !== ''
+    ? normalizeLocaleId(rawLocale)
+    : resolveDocumentLocale(doc)
   let rows
   try {
     rows = doc.querySelectorAll('[role="treeitem"][data-row-key^="workspace:"]')
@@ -1525,7 +1533,7 @@ export function markWorkspaceStatusRows (doc, aggregates, mode, options = {}) {
     // attributes stay for the row fill, ink and any accessibility scrapers.
     if (tray) {
       if (row.getAttribute(WORKSPACE_NO_TRAY_ATTR) !== null) row.removeAttribute(WORKSPACE_NO_TRAY_ATTR)
-      syncWorkspaceBreakdown(row, doc, aggregate, chinese)
+      syncWorkspaceBreakdown(row, doc, aggregate, locale)
       const showTray = !hasVisibleChild.has(key)
       if (showTray) {
         if (row.getAttribute(WORKSPACE_TRAY_ATTR) === null) row.setAttribute(WORKSPACE_TRAY_ATTR, '')
@@ -1584,13 +1592,14 @@ export function markWorkspaceCurrentRows (doc, path) {
  * latest aggregate on service updates.  Everything is a no-op in DOM-less
  * contexts / when DSH exposes no view store.
  *
- * @param {{ document?: object, window?: object, storage?: Storage | null }} [options]
+ * @param {{ document?: object, window?: object, storage?: Storage | null, tray?: boolean, getLocale?: () => string | null | undefined, afterApply?: () => void }} [options]
  * @returns {{ update: (sources: object) => void, clearSources: () => void, refresh: () => void, setTrayEnabled: (on: boolean) => void, dispose: () => void }}
  */
 export function installWorkspaceTreeStatus (options = {}) {
   const doc = options.document
   const win = options.window
   const storage = options.storage ?? null
+  const getLocale = typeof options.getLocale === 'function' ? options.getLocale : null
   const noop = {
     update () {},
     clearSources () {},
@@ -1679,7 +1688,16 @@ export function installWorkspaceTreeStatus (options = {}) {
     return true
   }
   const apply = () => {
-    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled, parents })
+    let locale = null
+    if (getLocale !== null) {
+      try {
+        const value = getLocale()
+        if (typeof value === 'string' && value.trim() !== '') locale = value
+      } catch {
+        locale = null
+      }
+    }
+    markWorkspaceStatusRows(doc, aggregates, mode, { tray: trayEnabled, parents, locale })
     markWorkspaceCurrentRows(doc, currentPath)
     if (typeof options.afterApply === 'function') {
       try {
@@ -1744,6 +1762,10 @@ export function installWorkspaceTreeStatus (options = {}) {
     }
     return true
   }
+  const isDocumentLangMutation = (record) =>
+    record?.type === 'attributes'
+    && record?.attributeName === 'lang'
+    && record?.target === doc.documentElement
   const touchesSidebar = (record) => {
     if (isOwnMetricsMutation(record)) return false
     const target = record?.target
@@ -1770,13 +1792,13 @@ export function installWorkspaceTreeStatus (options = {}) {
       observer = new Observer((records) => {
         if (disposed) return
         for (const record of records) {
-          if (touchesSidebar(record)) {
+          if (isDocumentLangMutation(record) || touchesSidebar(record)) {
             schedule()
             return
           }
         }
       })
-      observer.observe(doc.documentElement, { childList: true, subtree: true })
+      observer.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang'] })
     } catch {
       observer = null
     }

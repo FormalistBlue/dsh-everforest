@@ -18,10 +18,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 
+import { createFakeDom } from './support/fake-dom.mjs'
 import { BuildError, composeBundle, parseModule, stripComments, verifySourceInventory } from '../scripts/build.mjs'
 import { CHROME_SCOPE, schemeRoleFor, schemeScope, schemeVarBlocks } from '../src/css-utils.js'
 import { FEATURE_DEFAULTS, FEATURE_KEYS } from '../src/features.js'
 import { DEFAULT_STATE } from '../src/palette.js'
+import { SUPPORTED_LOCALES } from '../src/locale.js'
 import { STORAGE_KEY, STATE_VERSION } from '../src/state.js'
 import { tokensFor } from '../src/tokens.js'
 
@@ -178,6 +180,7 @@ function createHarness({ deferUiServices = false, configForms = true, deferConfi
     tokenLayerDisposers: [],
     themeListeners: [],
     themeListenerOptions: [],
+    localeListeners: [],
     slotRegistrations: [],
     slotInjectKeys: [],
     localeRegistrations: [],
@@ -286,7 +289,14 @@ function createHarness({ deferUiServices = false, configForms = true, deferConfi
       return disposer
     },
     on: (event, listener, options) => {
-      assert.equal(event, 'theme/change')
+      assert.ok(event === 'theme/change' || event === 'locale/change', `unexpected event: ${event}`)
+      if (event === 'locale/change') {
+        recorded.localeListeners.push(listener)
+        return () => {
+          const index = recorded.localeListeners.indexOf(listener)
+          if (index >= 0) recorded.localeListeners.splice(index, 1)
+        }
+      }
       recorded.themeListenerOptions.push(options ?? {})
       recorded.themeListeners.push(listener)
       return () => {
@@ -607,8 +617,8 @@ test('ENTRY_ID is one contract across the patch row, the Host Config and the Cli
   assert.equal(durable.ENTRY_ID, patchId)
 })
 
-test('plugin display metadata exists in both locales', () => {
-  for (const localeId of ['en', 'zh']) {
+test('plugin display metadata exists in all 8 DSH locales', () => {
+  for (const localeId of SUPPORTED_LOCALES) {
     const metadata = readJson(`locale/${localeId}.json`)
     assert.equal(typeof metadata.meta.title, 'string')
     assert.equal(typeof metadata.meta.description, 'string')
@@ -1017,8 +1027,10 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   // Locale dictionaries, page stylesheet, Settings page registration.
   assert.equal(recorded.localeRegistrations.length, 1)
   assert.equal(recorded.localeRegistrations[0].ns, 'settings.everforest')
-  assert.ok(recorded.localeRegistrations[0].dictionaries.en)
-  assert.ok(recorded.localeRegistrations[0].dictionaries.zh)
+  for (const localeId of SUPPORTED_LOCALES) {
+    assert.ok(recorded.localeRegistrations[0].dictionaries[localeId], `missing registered locale ${localeId}`)
+  }
+  assert.equal(recorded.localeListeners.length, 1, 'locale/change refresh listener was not subscribed')
   const settingsStylesheets = tagsOwnedBy(styleTags, PACKAGE_ID)
   assert.equal(settingsStylesheets.length, 1, 'settings stylesheet was not injected')
   assert.equal(settingsStylesheets[0].dataset.plugin, PACKAGE_ID)
@@ -1124,6 +1136,7 @@ test('apply() mounts the token layer, settings page, and locale, and cleans up',
   assert.ok(disposedSources.includes(PACKAGE_ID), 'token layer was not disposed on unload')
   assert.equal(styleTags.length, 0, 'settings stylesheet was not removed on unload')
   assert.deepEqual(recorded.localeDisposals, ['settings.everforest'], 'locale dictionaries were not released on unload')
+  assert.equal(recorded.localeListeners.length, 0, 'locale/change listener survived unload')
   assert.equal(window.listenerCount('storage'), 0, 'cross-window storage listener survived unload')
 })
 
@@ -2743,3 +2756,93 @@ test('plugin unload removes data-everforest-* attributes from documentElement', 
   assert.equal(loaded.htmlAttributes.has('data-everforest-light'), false)
   assert.equal(loaded.htmlAttributes.has('data-everforest-dark'), false)
 })
+
+test('live locale/change updates sidebar triage bar and workspace status labels immediately', () => {
+  const dom = createFakeDom()
+  const { document, window } = dom
+  document.documentElement.lang = 'zh-CN'
+  const scrollport = document.createElement('div')
+  scrollport.setAttribute('data-sidebar-scrollport', '')
+  document.body.appendChild(scrollport)
+  const root = document.createElement('div')
+  scrollport.appendChild(root)
+  const header = document.createElement('div')
+  header.setAttribute('data-sidebar-workspace-header', '')
+  root.appendChild(header)
+  const listArea = document.createElement('div')
+  listArea.setAttribute('data-sidebar-list-area', '')
+  root.appendChild(listArea)
+  const wsRow = dom.appendWorkspaceRow(listArea, { workspaceId: 'root', expanded: false })
+
+  const storage = createMemoryStorage({
+    'dsh.workspace.view.v5': JSON.stringify({ groupBy: 'workspace-tree' }),
+  })
+  window.localStorage = storage
+  let definition = null
+  window.__ModuleLoader__ = { load: (value) => { definition = value } }
+  const bundleSource = read('client.js')
+  vm.runInNewContext(bundleSource, { window, document, localStorage: storage, setTimeout, clearTimeout }, { filename: 'client.js' })
+  const module = definition.factory(() => mockReact)
+
+  const harness = createHarness()
+  const { ctx, recorded } = harness
+  ctx.workspaces = {
+    list: {
+      getSnapshot: () => ({
+        items: [{ workspaceId: 'root', path: '/work/repo', title: 'repo', sessionIds: ['s1'] }],
+        archivedSessionIds: [],
+        deletingSessionIds: [],
+      }),
+      subscribe: () => () => {},
+    },
+  }
+  ctx.sessions = {
+    list: {
+      getSnapshot: () => ({
+        ids: ['s1'],
+        byId: { s1: { origin: 'main', blank: false, title: 'Fix' } },
+      }),
+      subscribe: () => () => {},
+    },
+  }
+  ctx.uiSession = {
+    sessionStatus: {
+      getSnapshot: () => new Map([['s1', { pendingInteraction: { kind: 'approval' } }]]),
+      subscribe: () => () => {},
+    },
+  }
+  ctx['uiSession:sessionStatus'] = true
+  const baseGet = ctx.get
+  ctx.get = (name) => {
+    if (name === 'workspaces') return ctx.workspaces
+    if (name === 'sessions') return ctx.sessions
+    if (name === 'uiSession') return ctx.uiSession
+    return baseGet(name)
+  }
+
+  const originalRequire = globalThis.require
+  globalThis.require = () => mockReact
+  try {
+    module.apply(ctx)
+  } finally {
+    globalThis.require = originalRequire
+  }
+
+  const bar = root.children.find((child) => child.getAttribute('data-everforest-triage') !== null)
+  assert.ok(bar, 'triage bar mounted')
+  assert.equal(bar.getAttribute('aria-label'), '会话状态跳转')
+  assert.equal(wsRow.querySelector('[data-everforest-workspace-metrics]').getAttribute('aria-label'), '待确认 1')
+
+  // Emit `locale/change` BEFORE `<html lang>` updates (mirroring DSH's LocaleRuntime.publish order).
+  for (const listener of [...recorded.localeListeners]) listener({ active: 'ja', locales: [], revision: 1 })
+  assert.equal(bar.getAttribute('aria-label'), 'セッション状態ジャンプ')
+  assert.equal(wsRow.querySelector('[data-everforest-workspace-metrics]').getAttribute('aria-label'), '確認待ち 1')
+
+  for (const listener of [...recorded.localeListeners]) listener({ active: 'fr', locales: [], revision: 2 })
+  assert.equal(bar.getAttribute('aria-label'), 'Accès rapide par état')
+  assert.equal(wsRow.querySelector('[data-everforest-workspace-metrics]').getAttribute('aria-label'), 'En attente 1')
+
+  harness.disposeAll()
+  assert.equal(recorded.localeListeners.length, 0)
+})
+

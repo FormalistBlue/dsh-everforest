@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import * as palette from '../src/palette.js'
-import { EN, NS, ZH } from '../src/locale.js'
+import { EN, LOCALES, NS, SUPPORTED_LOCALES, ZH, normalizeLocaleId, resolveDocumentLocale } from '../src/locale.js'
 import {
   SETTINGS_STYLES,
   computeSelectionRanges,
@@ -526,11 +526,11 @@ test('the settings page root carries the ref used by the repaint observer', () =
   assert.ok(tree.props.ref && typeof tree.props.ref === 'object' && 'current' in tree.props.ref)
 })
 
-test('locale dictionaries are complete and mirrored', () => {
+test('locale dictionaries are complete and mirrored across all 8 DSH languages', () => {
   assert.equal(NS, 'settings.everforest')
+  assert.deepEqual([...SUPPORTED_LOCALES], ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])
+  assert.deepEqual(Object.keys(LOCALES).sort(), [...SUPPORTED_LOCALES].sort())
   const enKeys = Object.keys(EN).sort()
-  const zhKeys = Object.keys(ZH).sort()
-  assert.deepEqual(zhKeys, enKeys)
 
   const required = [
     'nav.title',
@@ -584,23 +584,28 @@ test('locale dictionaries are complete and mirrored', () => {
     'aria.card',
     'aria.group',
   ]
+  assert.equal(enKeys.length, required.length)
   for (const key of required) {
     assert.ok(enKeys.includes(key), 'EN is missing key ' + key)
-    assert.ok(zhKeys.includes(key), 'ZH is missing key ' + key)
-  }
-  assert.equal(enKeys.length, required.length)
-
-  for (const dictionary of [EN, ZH]) {
-    for (const [key, value] of Object.entries(dictionary)) {
-      assert.equal(typeof value, 'string', key + ' must be a string')
-      assert.ok(value.trim().length > 0, key + ' must not be empty')
-    }
   }
 
-  // Placeholder names must match between the two languages.
+  // Every shipped dictionary must mirror the English key set and placeholders,
+  // contain non-empty strings, and carry no invisible characters.
   const placeholders = (text) => (text.match(/\{\w+\}/g) ?? []).sort().join(',')
-  for (const key of enKeys) {
-    assert.equal(placeholders(ZH[key]), placeholders(EN[key]), 'placeholders differ for ' + key)
+  for (const id of SUPPORTED_LOCALES) {
+    const dictionary = LOCALES[id]
+    assert.deepEqual(Object.keys(dictionary).sort(), enKeys, id + ' keys differ from EN')
+    for (const key of enKeys) {
+      const value = dictionary[key]
+      assert.equal(typeof value, 'string', `${id}.${key} must be a string`)
+      assert.ok(value.trim().length > 0, `${id}.${key} must not be empty`)
+      assert.doesNotMatch(value, /[\u200b\ufeff]/, `${id}.${key} contains invisible locale characters`)
+      assert.equal(placeholders(value), placeholders(EN[key]), `placeholders differ for ${id}.${key}`)
+    }
+    if (id !== 'en') {
+      assert.notEqual(dictionary['appearance.title'], EN['appearance.title'], `${id} appearance.title looks untranslated`)
+      assert.notEqual(dictionary['reset'], EN['reset'], `${id} reset looks untranslated`)
+    }
   }
 
   assert.match(ZH['appearance.title'], /主题与外观/)
@@ -613,8 +618,14 @@ test('locale dictionaries are complete and mirrored', () => {
   assert.match(ZH['feature.tableTools.desc'], /边框列线、表头色带、斑马纹、列宽拖拽与滚动条优化/)
   assert.match(ZH['feature.cursorAnimation.desc'], /平滑弹性拖尾光标动画/)
   assert.match(EN['appearance.title'], /Theme & appearance/)
+  assert.equal(LOCALES.ja['appearance.title'], 'テーマと外観')
+  assert.equal(LOCALES.es['appearance.title'], 'Tema y apariencia')
+  assert.equal(LOCALES.fr['appearance.title'], 'Thème et apparence')
+  assert.equal(LOCALES.de['appearance.title'], 'Thema und Aussehen')
+  assert.equal(LOCALES.ru['appearance.title'], 'Тема и внешний вид')
+  assert.equal(LOCALES.pt['appearance.title'], 'Tema e aparência')
 
-  // Removed UI copy must stay removed.
+  // Removed UI copy must stay removed from every locale.
   for (const removed of [
     'intro',
     'current.active',
@@ -631,20 +642,47 @@ test('locale dictionaries are complete and mirrored', () => {
     'hint.storage',
     'preview.cursor.hint',
   ]) {
-    assert.equal(EN[removed], undefined, 'EN still has removed key ' + removed)
-    assert.equal(ZH[removed], undefined, 'ZH still has removed key ' + removed)
+    for (const id of SUPPORTED_LOCALES) {
+      assert.equal(LOCALES[id][removed], undefined, `${id} still has removed key ${removed}`)
+    }
   }
 })
 
-test('locale JSON metadata exists for the plugin manager', () => {
+test('normalizeLocaleId and resolveDocumentLocale map BCP 47 tags and fall back to English', () => {
+  assert.equal(normalizeLocaleId('zh-CN'), 'zh')
+  assert.equal(normalizeLocaleId('zh_Hans'), 'zh')
+  assert.equal(normalizeLocaleId('en-US'), 'en')
+  assert.equal(normalizeLocaleId('ja-JP'), 'ja')
+  assert.equal(normalizeLocaleId('es-419'), 'es')
+  assert.equal(normalizeLocaleId('fr-CA'), 'fr')
+  assert.equal(normalizeLocaleId('DE'), 'de')
+  assert.equal(normalizeLocaleId('ru-RU'), 'ru')
+  assert.equal(normalizeLocaleId('pt-BR'), 'pt')
+  assert.equal(normalizeLocaleId('pt-PT'), 'pt')
+  assert.equal(normalizeLocaleId('ko-KR'), 'en')
+  assert.equal(normalizeLocaleId(''), 'en')
+  assert.equal(normalizeLocaleId(null), 'en')
+
+  assert.equal(resolveDocumentLocale({ documentElement: { getAttribute: () => 'ja' } }), 'ja')
+  assert.equal(resolveDocumentLocale({ documentElement: { getAttribute: () => null, lang: 'pt-BR' } }), 'pt')
+  assert.equal(resolveDocumentLocale({ documentElement: { getAttribute: () => 'it-IT' } }), 'en')
+})
+
+test('locale JSON metadata exists for all 8 DSH languages', () => {
   const en = JSON.parse(read('locale/en.json'))
-  const zh = JSON.parse(read('locale/zh.json'))
-  assert.deepEqual(Object.keys(zh), Object.keys(en))
-  for (const [id, metadata] of [['en', en], ['zh', zh]]) {
-    assert.equal(metadata.meta.title, 'Everforest', id + ' meta.title')
-    assert.equal(typeof metadata.meta.description, 'string', id + ' meta.description')
-    assert.ok(metadata.meta.description.length > 30, id + ' meta.description is too short')
-    assert.match(metadata.meta.description, /Everforest/)
+  for (const id of SUPPORTED_LOCALES) {
+    const raw = read(`locale/${id}.json`)
+    assert.doesNotMatch(raw, /[\u200b\ufeff]/, `${id}.json contains invisible locale characters`)
+    const metadata = JSON.parse(raw)
+    assert.deepEqual(Object.keys(metadata), Object.keys(en), `${id}.json top-level keys`)
+    assert.equal(metadata.meta.title, 'Everforest', `${id} meta.title`)
+    assert.equal(typeof metadata.meta.description, 'string', `${id} meta.description`)
+    assert.ok(metadata.meta.description.length > 30, `${id} meta.description is too short`)
+    assert.match(metadata.meta.description, /Everforest/, `${id} meta.description mentions Everforest`)
+    assert.match(metadata.meta.description, /[.!?。]$/, `${id} meta.description ends with sentence punctuation`)
+    if (id !== 'en') {
+      assert.notEqual(metadata.meta.description, en.meta.description, `${id} meta.description looks untranslated`)
+    }
   }
 })
 

@@ -58,6 +58,7 @@ export function createFakeDom () {
       this._text = ''
       this._classes = new Set()
       this.style = {}
+      this.dataset = {}
       this.listeners = new Map()
       this.offsetWidth = 288
       this.offsetHeight = 120
