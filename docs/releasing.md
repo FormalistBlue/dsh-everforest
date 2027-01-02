@@ -207,6 +207,14 @@ npm 只是 **分发渠道**；DSH 用户通过插件管理器按包名安装。�
 > - **验收口径**：`node --test` **524/524**；`npm run check`（palette / build / contrast）全绿；`release-notes --version 1.8.1 --check` 780 字节（中文 + English 合计）；`npm pack --dry-run` 17 个文件（122.4 kB packed / 509.1 kB unpacked，shasum `b69df61dbf2210419422492f7981432260b78b29`）。
 > - **2027-01-01 已发布**：tag `v1.8.1`（commit `38656fc`，兼容修复 commit `527da5c` / `8c04bf4`）→ publish run `53161109062` → npm `latest` = 1.8.1（`dist.shasum` `b69df61dbf2210419422492f7981432260b78b29`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4695922182`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.8.1>，正文取自 CHANGELOG 1.8.1 小节，与本地 `release-notes` 输出一致，780 字节）；verify run `53161109052` 成功（Ubuntu / Windows × Node 20/22/24 六格）。
 
+> **1.8.2 发布注意（已发布，2027-01-02）**
+>
+> - **Client 新功能 + 新增两个 Host 开关字段**：本版发布 1.8.1 之后的两个功能与设置页预览改进——① 输入框弹性拖尾光标动画（`src/cursor-animation.js`，四角弹簧拖尾，覆盖单行 / 多行输入，选中文字时仍保留光标；关闭开关恢复原生光标）；② 工作区树形竖向连线（`src/workspace-guides.js`，文件夹与会话按 16px 层级缩进、当前会话路径绿色高亮，关闭后连线干净移除）；③ 设置页光标动画预览升级为多行实时巡游，支持点击与拖动选中，并调整功能预览文案、文件夹图标与巡游节奏。`index.js` / `src/host-config.js` 源码未改，但 `src/features.js` 新增 `workspaceTreeGuides` / `cursorAnimation` 两个默认开启的开关，Host 的 `Config` schema 由它生成；**刷新页面即可使用新功能与开关**（新 Client 立即生效，Host 未重启时新增开关只写当前浏览器 localStorage），**要让新开关写入 profile patch、跨浏览器与重启保持，需重启一次 DSH** 让 Host 加载新字段。
+> - **升级版本必须重建 `client.js`**：`scripts/build.mjs` 把 `package.json#version` 写进 `client.js` 第一行注释；本次已在发布提交 `0ac0ebf` 里重建（465,541 字节 / 13,347 行）。
+> - **token / API 契约不变**：颜色 token 仍为 **248** 条（82 static + 142 alias + 13 specific + 11 shiki），树形连线与光标动画不新增 DSH token；`engines.dsh` 仍为 `>=0.2.1-rc.2`（不设上限），未抬高下限；`THIRD_PARTY_NOTICES.md` 已补 `vscode-neovide-cursor`（MIT）署名。
+> - **验收口径**：`node --test` **546/546**；`npm run check`（palette / build / contrast）全绿；`release-notes --version 1.8.2 --check` 819 字节（中文 + English 合计）；`npm pack --dry-run` 17 个文件（145.5 kB packed / 619.1 kB unpacked，shasum `bf7578c5a0a6e2f1272c1aac71490ed70478a69d`）。
+> - **2027-01-02 已发布**：tag `v1.8.2`（commit `0ac0ebf`）→ publish run `53273926802` → npm `latest` = 1.8.2（`dist.shasum` `bf7578c5a0a6e2f1272c1aac71490ed70478a69d`，与本地 `npm pack` 一致；SLSA provenance v1，transparency log index `4700727876`），GitHub Release 已由 workflow 自动创建（<https://github.com/FormalistBlue/dsh-everforest/releases/tag/v1.8.2>，正文取自 CHANGELOG 1.8.2 小节，819 字节，与本地 `release-notes` 输出一致）；verify run `53273919069` 成功（Ubuntu / Windows × Node 20/22/24 六格）。registry 传播约 1.5 分钟：发布瞬间 `npm view` 仍显示 1.8.1，08:46 UTC 复核 `1.8.2` 版本端点 200、`dist-tags` 已是 `latest: 1.8.2`、tarball 200。
+
 ## 0. 发布前必须确认
 
 - npm 账号已注册并**验证邮箱**；为账号启用 **2FA**（发布时要求 OTP 或使用自动化 token）。
